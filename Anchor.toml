@@ -1,0 +1,24 @@
+[toolchain]
+package_manager = "yarn"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+merso_master = "CtRE1pbAZgQtLygaviVKCF1UL8EqmG4Rd6LU1hvUoMpP"
+merso_authorization = "9VpTQZxQRKKo4GC6k825EWMwsd2qyaZ925T8V7qEQrHJ"
+merso_limits = "CN4qLmYNvaG3L38sS1hUMRJ2sNZPtJQot8Ld1jFadgvo"
+merso_pool = "3yfqQkNLPoTQ3CmYR4UkeymP3ujyy4tcpXnYQU764cNN"
+merso_bnpl = "CGev5ZJyLT6kL7bwTPgMsQcJsKian8ECd2T3EhqccadJ"
+merso_upfront = "C16m15JbskSDxEXybbY2PetBitd9wN9A1DSyuVT3D2fD"
+
+[registry]
+url = "https://api.apr.dev"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/**/*.ts\""

@@ -1,6 +1,32 @@
 # rwa_protocol_solana
 
+Protocolo RWA en Solana (documentación en `docs/`).
 
+## Entorno de desarrollo (Rust, Solana, Anchor)
+
+En esta máquina puede que ya esté todo instalado. Para instalar desde cero:
+
+- **`docs/INSTALACION_ENTORNO.md`** — pasos y comprobación.
+- **`scripts/install-dev-dependencies.sh`** — script (Ubuntu/Debian + bundle oficial Solana).
+
+---
+
+## Workspace Anchor (Fase 1)
+
+Estructura alineada con **`docs/GUIA_CONSTRUCCION_PROTOCOLO_RWA_SOLANA.md`** (§2.2):
+
+| Ruta | Contenido |
+|------|-----------|
+| `common/` | Crate `merso_common` (constantes, helpers, errores) |
+| `programs/merso_*` | Seis programas: master, authorization, limits, pool, bnpl, upfront |
+| `api/` | Reservado (Fase 3) |
+| `scripts/client`, `scripts/test`, `scripts/utils` | Scripts (Fases 2 y 6) |
+| `tests/` | Tests TS (Fase 2) |
+| `migrations/` | Despliegue |
+
+**Compilar:** `yarn install && anchor build`. Los **program IDs** están en `Anchor.toml`; hace falta que existan los keypairs en `target/deploy/<programa>-keypair.json` (coincidentes con esos IDs) o regenerar con `anchor keys sync` y actualizar `declare_id!` / `Anchor.toml`.
+
+---
 
 ## Getting started
 
