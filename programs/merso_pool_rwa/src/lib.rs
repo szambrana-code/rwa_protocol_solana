@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-declare_id!("3yfqQkNLPoTQ3CmYR4UkeymP3ujyy4tcpXnYQU764cNN");
+declare_id!("GBgDVV6XKxnnr7XWmN43bTpEEbEjjCjaeroBDG1EAUyv");
 
 merso_common::merso_security_txt!("Merso Pool RWA");
 

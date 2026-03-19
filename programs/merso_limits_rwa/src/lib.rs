@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-declare_id!("CN4qLmYNvaG3L38sS1hUMRJ2sNZPtJQot8Ld1jFadgvo");
+declare_id!("8WSjcAkT3w5D69w22ujSKHigmjM3E5NvzEqwCdEvkKaf");
 
 merso_common::merso_security_txt!("Merso Limits RWA");
 

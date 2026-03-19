@@ -32,7 +32,15 @@
   "scripts": {
     "lint:fix": "prettier */*.js \"*/**/*{.js,.ts}\" -w",
     "lint": "prettier */*.js \"*/**/*{.js,.ts}\" --check",
-    "test": "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/**/*.ts\""
+    "lint:check": "prettier */*.js \"*/**/*{.js,.ts}\" --check",
+    "build": "npm run build:ts",
+    "build:ts": "tsc --noEmit",
+    "test": "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/**/*.ts\"",
+    "deploy:master-rwa": "ts-node migrations/test/deploy-merso-master-rwa.ts",
+    "deploy:master-rwa:no-build": "ts-node migrations/test/deploy-merso-master-rwa.ts --skip-build",
+    "deploy:master-rwa:no-init": "ts-node migrations/test/deploy-merso-master-rwa.ts --skip-init",
+    "wallets:roles:create": "ts-node scripts/utils/PreConfigLocalnet/create-role-wallets.ts",
+    "wallets:roles:airdrop": "ts-node scripts/utils/PreConfigLocalnet/airdrop-roles-localnet.ts"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.32.1"
@@ -45,6 +53,7 @@
     "mocha": "^11.7.5",
     "prettier": "^2.6.2",
     "ts-mocha": "^10.0.0",
+    "ts-node": "^10.9.2",
     "typescript": "^5.7.3"
   }
 }
