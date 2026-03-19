@@ -1,0 +1,28 @@
+[package]
+name = "merso_bnpl_rwa"
+version = "0.1.0"
+description = "BNPL RWA — esqueleto (guía §2.8)"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "merso_bnpl_rwa"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+
+[dependencies]
+anchor-lang = "0.32.1"
+merso_common = { path = "../../common" }
+solana-security-txt = { workspace = true }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

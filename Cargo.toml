@@ -1,14 +1,17 @@
 [workspace]
 members = [
     "common",
-    "programs/merso_master",
-    "programs/merso_authorization",
-    "programs/merso_limits",
-    "programs/merso_pool",
-    "programs/merso_bnpl",
-    "programs/merso_upfront",
+    "programs/merso_master_rwa",
+    "programs/merso_authorization_rwa",
+    "programs/merso_limits_rwa",
+    "programs/merso_pool_rwa",
+    "programs/merso_bnpl_rwa",
+    "programs/merso_upfront_rwa",
 ]
 resolver = "2"
+
+[workspace.dependencies]
+solana-security-txt = "1.1.2"
 
 [profile.release]
 overflow-checks = true

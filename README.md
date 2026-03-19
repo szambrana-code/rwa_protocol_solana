@@ -28,6 +28,18 @@ Estructura alineada con **`docs/GUIA_CONSTRUCCION_PROTOCOLO_RWA_SOLANA.md`** (§
 
 ---
 
+## Seguridad, verificación y upgrade
+
+| Recurso | Contenido |
+|---------|-----------|
+| **`SECURITY.md`** | Política de divulgación de vulnerabilidades (programas on-chain). |
+| **`docs/VERIFICACION_BUILD_Y_GOBERNANZA.md`** | **security.txt** incrustado (`solana-security-txt`), **verified builds** / `anchor verify`, **gobernanza** de upgrade authority (multisig Squads / Realms). |
+| **CI** | `.github/workflows/ci.yml` — `fmt`, `clippy`, `cargo build --workspace` (el build **sBPF** sigue con Anchor en local/CI con imagen Solana). |
+
+Los binarios incluyen metadatos vía `merso_common::merso_security_txt!(...)`; actualiza URLs y contactos en `common/src/security_macro.rs` antes de mainnet.
+
+---
+
 ## Getting started
 
 To make it easy for you to get started with GitLab, here's a list of recommended next steps.
