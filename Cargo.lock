@@ -24,6 +24,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "allocator-api2"
+version = "0.2.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
+
+[[package]]
 name = "anchor-attribute-access-control"
 version = "0.32.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -504,6 +510,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2551bf44bc5f776c15044b9b94153a00198be06743e262afaaa61f11ac7523a5"
 
 [[package]]
+name = "foldhash"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
+
+[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -533,6 +545,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "43a3c133739dddd0d2990f9a4bdf8eb4b21ef50e4851ca85ab661199821d510e"
 dependencies = [
  "ahash",
+]
+
+[[package]]
+name = "hashbrown"
+version = "0.15.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bf151400ff0baff5465007dd2f3e717f3fe502074ca563069ce3a6629d07b289"
+dependencies = [
+ "allocator-api2",
+ "equivalent",
+ "foldhash",
 ]
 
 [[package]]
@@ -610,19 +633,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8ca58f447f06ed17d5fc4043ce1b10dd205e060fb3ce5b979b8ed8e59ff3f79"
 
 [[package]]
-name = "merso_authorization"
+name = "merso_authorization_rwa"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "merso_common",
+ "solana-security-txt",
 ]
 
 [[package]]
-name = "merso_bnpl"
+name = "merso_bnpl_rwa"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "merso_common",
+ "solana-security-txt",
 ]
 
 [[package]]
@@ -633,35 +658,39 @@ dependencies = [
 ]
 
 [[package]]
-name = "merso_limits"
+name = "merso_limits_rwa"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "merso_common",
+ "solana-security-txt",
 ]
 
 [[package]]
-name = "merso_master"
+name = "merso_master_rwa"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "merso_common",
+ "solana-security-txt",
 ]
 
 [[package]]
-name = "merso_pool"
+name = "merso_pool_rwa"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "merso_common",
+ "solana-security-txt",
 ]
 
 [[package]]
-name = "merso_upfront"
+name = "merso_upfront_rwa"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "merso_common",
+ "solana-security-txt",
 ]
 
 [[package]]
@@ -1214,6 +1243,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.117",
+]
+
+[[package]]
+name = "solana-security-txt"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "156bb61a96c605fa124e052d630dba2f6fb57e08c7d15b757e1e958b3ed7b3fe"
+dependencies = [
+ "hashbrown 0.15.2",
 ]
 
 [[package]]

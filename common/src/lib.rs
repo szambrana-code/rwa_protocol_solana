@@ -3,3 +3,8 @@
 pub mod constants;
 pub mod errors;
 pub mod helpers;
+pub mod role;
+mod security_macro;
+
+pub use errors::MersoError;
+pub use role::Role;

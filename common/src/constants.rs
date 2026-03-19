@@ -9,10 +9,8 @@ pub const AUTHORIZATION_USED_DIGEST_SEED: &[u8] = b"used_digest";
 pub const MAX_ADMINS: usize = 3;
 pub const MAX_EXECUTORS: usize = 10;
 
-pub const TOKEN_PROGRAM_ID: Pubkey =
-    pubkey!("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
-pub const TOKEN_2022_PROGRAM_ID: Pubkey =
-    pubkey!("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+pub const TOKEN_PROGRAM_ID: Pubkey = pubkey!("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+pub const TOKEN_2022_PROGRAM_ID: Pubkey = pubkey!("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
 
 pub const MAX_PAYMENT_NUMBER: u8 = 5;
 pub const MAX_UNPAYMENT_NUMBER: u8 = 4;
