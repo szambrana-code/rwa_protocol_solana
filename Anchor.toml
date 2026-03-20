@@ -6,12 +6,12 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-merso_master_rwa = "CtRE1pbAZgQtLygaviVKCF1UL8EqmG4Rd6LU1hvUoMpP"
-merso_authorization_rwa = "9VpTQZxQRKKo4GC6k825EWMwsd2qyaZ925T8V7qEQrHJ"
-merso_limits_rwa = "CN4qLmYNvaG3L38sS1hUMRJ2sNZPtJQot8Ld1jFadgvo"
-merso_pool_rwa = "3yfqQkNLPoTQ3CmYR4UkeymP3ujyy4tcpXnYQU764cNN"
-merso_bnpl_rwa = "CGev5ZJyLT6kL7bwTPgMsQcJsKian8ECd2T3EhqccadJ"
-merso_upfront_rwa = "C16m15JbskSDxEXybbY2PetBitd9wN9A1DSyuVT3D2fD"
+merso_authorization_rwa = "5ofj3hA4VrEWAiv3cNfoDRiPq5x2kR5zcooRr41hmJ4d"
+merso_bnpl_rwa = "3YWpmNgfep2Wsxa8Si7KQrnTMmTTmBUKnnYXecK95er4"
+merso_limits_rwa = "8WSjcAkT3w5D69w22ujSKHigmjM3E5NvzEqwCdEvkKaf"
+merso_master_rwa = "3s9KS2qb8zm2A11xpsbNT25sgo9B2q88pei9Jqy8qxP4"
+merso_pool_rwa = "GBgDVV6XKxnnr7XWmN43bTpEEbEjjCjaeroBDG1EAUyv"
+merso_upfront_rwa = "8oks4BcpNuC8F8TU2Z31auTVpoPNpEoKjdhVTZn1ecdv"
 
 [registry]
 url = "https://api.apr.dev"

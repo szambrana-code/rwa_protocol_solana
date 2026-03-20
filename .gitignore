@@ -8,3 +8,7 @@ test-ledger
 docs/
 contracts/
 programas/
+github/
+wallets/
+.env
+output/

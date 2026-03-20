@@ -13,7 +13,7 @@ pub use helpers::{get_master_status, is_admin, is_executor, is_owner};
 pub use instructions::*;
 pub use state::*;
 
-declare_id!("CtRE1pbAZgQtLygaviVKCF1UL8EqmG4Rd6LU1hvUoMpP");
+declare_id!("3s9KS2qb8zm2A11xpsbNT25sgo9B2q88pei9Jqy8qxP4");
 
 merso_common::merso_security_txt!("Merso Master RWA");
 
