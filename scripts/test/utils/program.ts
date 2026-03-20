@@ -1,0 +1,30 @@
+import * as anchor from "@coral-xyz/anchor";
+import { Program } from "@coral-xyz/anchor";
+import * as fs from "fs";
+import * as path from "path";
+
+const IDL_REL = path.join("target", "idl", "merso_master_rwa.json");
+
+/**
+ * Cliente Anchor para `merso_master_rwa` (v0.32+: `new Program(idl, provider)`).
+ * Retorno `any` para evitar tipado genérico de cuentas sin `target/types` generado.
+ */
+export function getMersoMasterRwaProgram(provider: anchor.AnchorProvider): any {
+  const idlPath = path.join(process.cwd(), IDL_REL);
+  if (!fs.existsSync(idlPath)) {
+    throw new Error(`Falta ${idlPath}. Ejecuta \`anchor build\`.`);
+  }
+  const idl = JSON.parse(fs.readFileSync(idlPath, "utf8")) as anchor.Idl;
+  const pidStr = process.env.MERSO_MASTER_RWA_PROGRAM_ID?.trim();
+  if (!pidStr) {
+    throw new Error(
+      "Define MERSO_MASTER_RWA_PROGRAM_ID en .env (program id desplegado)."
+    );
+  }
+  if (idl.address && idl.address !== pidStr) {
+    throw new Error(
+      `MERSO_MASTER_RWA_PROGRAM_ID (${pidStr}) ≠ idl.address (${idl.address}).`
+    );
+  }
+  return new Program(idl, provider) as Program;
+}
