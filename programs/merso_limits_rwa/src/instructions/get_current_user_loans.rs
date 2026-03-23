@@ -1,0 +1,30 @@
+use anchor_lang::prelude::*;
+
+use crate::constants::USER_CUSTOMER_CONFIG_SEED;
+use crate::events::CurrentUserLoansRead;
+use crate::state::UserCustomerConfig;
+
+#[derive(Accounts)]
+#[instruction(user: Pubkey, customer_wallet: Pubkey)]
+pub struct GetCurrentUserLoans<'info> {
+    #[account(
+        seeds = [USER_CUSTOMER_CONFIG_SEED, customer_wallet.as_ref(), user.as_ref()],
+        bump = user_customer_config.bump
+    )]
+    pub user_customer_config: Account<'info, UserCustomerConfig>,
+}
+
+pub fn handler(
+    ctx: Context<GetCurrentUserLoans>,
+    user: Pubkey,
+    customer_wallet: Pubkey,
+) -> Result<()> {
+    let value = ctx.accounts.user_customer_config.current_user_loans;
+    msg!("currentUserLoans[{}][{}] = {}", customer_wallet, user, value);
+    emit!(CurrentUserLoansRead {
+        customer_wallet,
+        user,
+        value
+    });
+    Ok(())
+}
