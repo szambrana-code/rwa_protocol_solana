@@ -2,6 +2,11 @@
 
 use anchor_lang::prelude::*;
 
+/// Program ID de **`merso_master_rwa`** (debe coincidir con `declare_id!` de ese programa y con `[programs.*]` en `Anchor.toml` por red).
+/// Otros programas del stack (p. ej. autorización) pueden fijarlo en constraints para rechazar un “master” falso.
+pub const MERSO_MASTER_RWA_PROGRAM_ID: Pubkey =
+    pubkey!("3s9KS2qb8zm2A11xpsbNT25sgo9B2q88pei9Jqy8qxP4");
+
 pub const MASTER_SEED: &[u8] = b"master";
 pub const ROLES_STATE_SEED: &[u8] = b"roles_state";
 pub const AUTHORIZATION_USED_DIGEST_SEED: &[u8] = b"used_digest";

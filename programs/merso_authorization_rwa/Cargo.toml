@@ -1,7 +1,7 @@
 [package]
 name = "merso_authorization_rwa"
 version = "0.1.0"
-description = "Autorización RWA — esqueleto (guía §2.5)"
+description = "Verificación de autoración firmada por EXECUTOR (paridad Authorization.sol + BNPL merso_authorization)"
 edition = "2021"
 
 [lib]
@@ -21,6 +21,7 @@ custom-panic = []
 
 [dependencies]
 anchor-lang = "0.32.1"
+brine-ed25519 = "0.2"
 merso_common = { path = "../../common" }
 solana-security-txt = { workspace = true }
 
