@@ -24,7 +24,7 @@ Estructura alineada con **`docs/GUIA_CONSTRUCCION_PROTOCOLO_RWA_SOLANA.md`** (§
 | `tests/` | Tests TS (Fase 2) |
 | `migrations/` | Despliegue |
 
-**Compilar:** `yarn install && anchor build`. Los **program IDs** están en `Anchor.toml`; hace falta que existan los keypairs en `target/deploy/<programa>-keypair.json` (coincidentes con esos IDs) o regenerar con `anchor keys sync` y actualizar `declare_id!` / `Anchor.toml`.
+**Compilar:** `yarn install && anchor build`. Los **program IDs** están en `Anchor.toml` y en cada `declare_id!`; los keypairs en `target/deploy/<programa>-keypair.json` deben coincidir (o `anchor keys sync`). En **`.env`** usa `MERSO_MASTER_RWA_PROGRAM_ID` y `MERSO_AUTHORIZATION_RWA_PROGRAM_ID` alineados con esos valores (ver comentarios en `.env` y `docs/GUIA_MERSO_AUTHORIZATION_RWA.md` §10).
 
 ---
 

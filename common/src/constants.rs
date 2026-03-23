@@ -7,6 +7,11 @@ use anchor_lang::prelude::*;
 pub const MERSO_MASTER_RWA_PROGRAM_ID: Pubkey =
     pubkey!("3s9KS2qb8zm2A11xpsbNT25sgo9B2q88pei9Jqy8qxP4");
 
+/// Program ID de **`merso_authorization_rwa`** (mismo valor que `declare_id!` en ese programa y `Anchor.toml`).
+/// Sincronizar con `.env` → `MERSO_AUTHORIZATION_RWA_PROGRAM_ID` y `target/deploy/merso_authorization_rwa-keypair.json`.
+pub const MERSO_AUTHORIZATION_RWA_PROGRAM_ID: Pubkey =
+    pubkey!("5ofj3hA4VrEWAiv3cNfoDRiPq5x2kR5zcooRr41hmJ4d");
+
 pub const MASTER_SEED: &[u8] = b"master";
 pub const ROLES_STATE_SEED: &[u8] = b"roles_state";
 pub const AUTHORIZATION_USED_DIGEST_SEED: &[u8] = b"used_digest";
