@@ -36,7 +36,8 @@
     "build": "npm run build:ts",
     "build:ts": "tsc --noEmit",
     "test": "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/**/*.ts\"",
-    "test:merso-master-rwa": "yarn run ts-mocha -p ./tsconfig.json -t 1000000 --reporter tests/reporters/json-export-reporter.js tests/test/merso_master_rwa.ts",
+    "test:merso-master-rwa": "MERSO_TEST_JSON_SUITE=merso_master_rwa yarn run ts-mocha -p ./tsconfig.json -t 1000000 --reporter tests/reporters/json-export-reporter.js tests/test/merso_master_rwa.ts",
+    "test:merso-authorization-rwa": "MERSO_TEST_JSON_SUITE=merso_authorization_rwa yarn run ts-mocha -p ./tsconfig.json -t 1000000 --reporter tests/reporters/json-export-reporter.js tests/test/merso_authorization_rwa.ts",
     "deploy:master-rwa": "ts-node migrations/test/deploy-merso-master-rwa.ts",
     "deploy:master-rwa:no-build": "ts-node migrations/test/deploy-merso-master-rwa.ts --skip-build",
     "deploy:master-rwa:no-init": "ts-node migrations/test/deploy-merso-master-rwa.ts --skip-init",
@@ -58,6 +59,7 @@
     "prettier": "^2.6.2",
     "ts-mocha": "^10.0.0",
     "ts-node": "^10.9.2",
+    "tweetnacl": "^1.0.3",
     "typescript": "^5.7.3"
   }
 }

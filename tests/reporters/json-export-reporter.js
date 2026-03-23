@@ -1,8 +1,14 @@
 /**
  * Reporter Mocha: muestra progreso por consola (estilo spec) y escribe
- * output/tests/latest.json + output/tests/merso_master_rwa_<timestamp>.json
+ * output/tests/latest.json + output/tests/<suite>_<timestamp>.json
  *
- * Uso: mocha --reporter tests/reporters/json-export-reporter.js ...
+ * Configuración (opcional, vía env):
+ *   MERSO_TEST_JSON_SUITE   — slug del suite y prefijo del archivo (default: merso_master_rwa)
+ *   MERSO_TEST_JSON_PROGRAM_ID — ID del programa en el JSON (si no se define, se infiere del suite:
+ *     *authorization* → MERSO_AUTHORIZATION_RWA_PROGRAM_ID, si no → MERSO_MASTER_RWA_PROGRAM_ID)
+ *
+ * Uso: MERSO_TEST_JSON_SUITE=merso_authorization_rwa yarn test:merso-authorization-rwa
+ *      mocha --reporter tests/reporters/json-export-reporter.js ...
  */
 /* eslint-disable @typescript-eslint/no-var-requires */
 const fs = require("fs");
@@ -86,8 +92,24 @@ module.exports = function JsonExportReporter(runner) {
     const outDir = path.join(process.cwd(), "output", "tests");
     fs.mkdirSync(outDir, { recursive: true });
 
+    const suiteSlug =
+      process.env.MERSO_TEST_JSON_SUITE &&
+      String(process.env.MERSO_TEST_JSON_SUITE).trim()
+        ? String(process.env.MERSO_TEST_JSON_SUITE).trim()
+        : "merso_master_rwa";
+
+    let programId = process.env.MERSO_TEST_JSON_PROGRAM_ID ?? null;
+    if (!programId) {
+      const s = suiteSlug.toLowerCase();
+      if (s.includes("authorization")) {
+        programId = process.env.MERSO_AUTHORIZATION_RWA_PROGRAM_ID ?? null;
+      } else {
+        programId = process.env.MERSO_MASTER_RWA_PROGRAM_ID ?? null;
+      }
+    }
+
     const payload = {
-      suite: "merso_master_rwa",
+      suite: suiteSlug,
       summary: {
         total: passes + failures + pending,
         passed: passes,
@@ -96,7 +118,7 @@ module.exports = function JsonExportReporter(runner) {
         durationMs: elapsed,
       },
       endedAt: new Date().toISOString(),
-      programId: process.env.MERSO_MASTER_RWA_PROGRAM_ID ?? null,
+      programId,
       rpc: process.env.ANCHOR_PROVIDER_URL ?? null,
       tests,
     };
@@ -104,7 +126,7 @@ module.exports = function JsonExportReporter(runner) {
     const json = JSON.stringify(payload, null, 2);
     const latestPath = path.join(outDir, "latest.json");
     fs.writeFileSync(latestPath, json, "utf8");
-    const stamped = path.join(outDir, `merso_master_rwa_${Date.now()}.json`);
+    const stamped = path.join(outDir, `${suiteSlug}_${Date.now()}.json`);
     fs.writeFileSync(stamped, json, "utf8");
 
     console.log("");
