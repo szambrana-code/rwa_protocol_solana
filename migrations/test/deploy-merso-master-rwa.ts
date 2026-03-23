@@ -424,8 +424,9 @@ async function main() {
 
   console.log("\n✨ Despliegue merso_master_rwa completado.");
   console.log("\n📝 Próximos pasos (guía RWA):");
+  console.log("   - yarn deploy:authorization-rwa  (merso_authorization_rwa)");
   console.log(
-    "   - Desplegar e inicializar merso_authorization_rwa, merso_limits_rwa, merso_pool_rwa, etc."
+    "   - merso_limits_rwa, merso_pool_rwa, etc."
   );
   console.log("   - Tests: yarn test");
 }

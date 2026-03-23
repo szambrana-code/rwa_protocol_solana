@@ -2,7 +2,9 @@
 
 pub mod constants;
 
-pub use constants::MERSO_MASTER_RWA_PROGRAM_ID;
+pub use constants::{
+    MERSO_AUTHORIZATION_RWA_PROGRAM_ID, MERSO_MASTER_RWA_PROGRAM_ID,
+};
 pub mod errors;
 pub mod helpers;
 pub mod role;
