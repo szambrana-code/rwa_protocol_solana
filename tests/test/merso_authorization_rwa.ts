@@ -73,8 +73,7 @@ function loadKeypairFromFile(filePath: string): Keypair {
 
 function loadOwnerKeypair(): Keypair {
   const p =
-    process.env.RWA_OWNER_WALLET ??
-    path.join(DEFAULT_ROLES_DIR, "owner.json");
+    process.env.RWA_OWNER_WALLET ?? path.join(DEFAULT_ROLES_DIR, "owner.json");
   return loadKeypairFromFile(p);
 }
 
@@ -85,10 +84,7 @@ function loadExecutorKeypair(): Keypair {
   return loadKeypairFromFile(p);
 }
 
-function txFailedWith(
-  err: unknown,
-  patterns: (string | RegExp)[]
-): boolean {
+function txFailedWith(err: unknown, patterns: (string | RegExp)[]): boolean {
   const e = err as {
     message?: string;
     error?: { errorCode?: { code?: string } };

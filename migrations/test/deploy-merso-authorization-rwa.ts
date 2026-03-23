@@ -77,7 +77,9 @@ function getProgramId(): anchor.web3.PublicKey {
     try {
       return new anchor.web3.PublicKey(fromEnv);
     } catch {
-      console.warn("   ⚠️  MERSO_AUTHORIZATION_RWA_PROGRAM_ID inválido; usando fallback.");
+      console.warn(
+        "   ⚠️  MERSO_AUTHORIZATION_RWA_PROGRAM_ID inválido; usando fallback."
+      );
     }
   }
   return new anchor.web3.PublicKey(PROGRAM_ID_LOCALNET);
@@ -85,8 +87,7 @@ function getProgramId(): anchor.web3.PublicKey {
 
 function getProgram(provider: anchor.AnchorProvider): Program | null {
   const ws = anchor.workspace as Record<string, Program>;
-  const fromWs =
-    ws.mersoAuthorizationRwa ?? ws.merso_authorization_rwa;
+  const fromWs = ws.mersoAuthorizationRwa ?? ws.merso_authorization_rwa;
   if (fromWs) return fromWs;
   const idlPath = path.join(
     process.cwd(),
@@ -215,7 +216,9 @@ async function verifyPostDeploy(
 
   const authInfo = await conn.getAccountInfo(authProgramId, "confirmed");
   if (!authInfo) {
-    console.error("❌ Cuenta del programa authorization no encontrada on-chain.");
+    console.error(
+      "❌ Cuenta del programa authorization no encontrada on-chain."
+    );
     return false;
   }
   if (!authInfo.executable) {
@@ -226,7 +229,10 @@ async function verifyPostDeploy(
   console.log("   Program ID:", authProgramId.toString());
 
   const masterProgramId = getMasterProgramId();
-  const masterProgInfo = await conn.getAccountInfo(masterProgramId, "confirmed");
+  const masterProgInfo = await conn.getAccountInfo(
+    masterProgramId,
+    "confirmed"
+  );
   if (!masterProgInfo?.executable) {
     console.error(
       "❌ merso_master_rwa no está desplegado o no es ejecutable en esta red."
@@ -300,9 +306,7 @@ async function main() {
   if (!walletPath || walletPath === "") {
     walletPath = path.resolve(process.cwd(), DEFAULT_DEPLOYER_WALLET);
     if (!existsSync(walletPath)) {
-      console.error(
-        `❌ Wallet de despliegue no encontrada: ${walletPath}`
-      );
+      console.error(`❌ Wallet de despliegue no encontrada: ${walletPath}`);
       console.log(
         "   Crea wallets: npm run wallets:roles:create -- wallets/localnet/roles"
       );
@@ -332,7 +336,10 @@ async function main() {
 
   console.log("📋 Configuración:");
   console.log("   Cluster:", provider.connection.rpcEndpoint);
-  console.log("   Wallet (payer deploy):", provider.wallet.publicKey.toString());
+  console.log(
+    "   Wallet (payer deploy):",
+    provider.wallet.publicKey.toString()
+  );
   if (skipBuild) console.log("   ⏭️  Saltando compilación");
   if (skipInit) console.log("   ⏭️  Saltando verificación post-deploy");
 
@@ -355,9 +362,13 @@ async function main() {
 
   console.log("\n✨ Despliegue merso_authorization_rwa completado.");
   console.log("\n📝 Próximos pasos:");
-  console.log("   - Integrar verify_authorization en el cliente (mensaje 120 bytes + Ed25519).");
+  console.log(
+    "   - Integrar verify_authorization en el cliente (mensaje 120 bytes + Ed25519)."
+  );
   console.log("   - Ver docs/GUIA_MERSO_AUTHORIZATION_RWA.md");
-  console.log("   - Desplegar el resto del stack (limits, pool, bnpl, upfront) según la guía RWA.");
+  console.log(
+    "   - Desplegar el resto del stack (limits, pool, bnpl, upfront) según la guía RWA."
+  );
 }
 
 main()
