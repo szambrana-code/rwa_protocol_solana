@@ -1,7 +1,7 @@
 [package]
 name = "merso_limits_rwa"
 version = "0.1.0"
-description = "Límites RWA — esqueleto (guía §2.6)"
+description = "Límites RWA (paridad con LimitsRWA.sol)"
 edition = "2021"
 
 [lib]
@@ -20,7 +20,7 @@ custom-heap = []
 custom-panic = []
 
 [dependencies]
-anchor-lang = "0.32.1"
+anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
 merso_common = { path = "../../common" }
 solana-security-txt = { workspace = true }
 
