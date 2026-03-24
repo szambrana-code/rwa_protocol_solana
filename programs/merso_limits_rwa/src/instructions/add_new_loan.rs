@@ -1,10 +1,12 @@
 use anchor_lang::prelude::*;
+use merso_common::constants::{MASTER_SEED, MERSO_MASTER_RWA_PROGRAM_ID, ROLES_STATE_SEED};
 
 use crate::constants::{
     BNPL_CUSTOMER_RELATION_SEED, CUSTOMER_CONFIG_SEED, SECONDS_PER_DAY, USER_CUSTOMER_CONFIG_SEED,
 };
 use crate::error::LimitsError;
 use crate::events::NewLoanAdded;
+use crate::constraints;
 use crate::state::{BNPLCustomerRelation, CustomerConfig, UserCustomerConfig};
 
 #[derive(Accounts)]
@@ -12,6 +14,24 @@ use crate::state::{BNPLCustomerRelation, CustomerConfig, UserCustomerConfig};
 pub struct AddNewLoan<'info> {
     #[account(mut)]
     pub signer: Signer<'info>,
+    /// CHECK: programa master RWA fijado en common
+    #[account(
+        constraint = merso_master_program.key() == MERSO_MASTER_RWA_PROGRAM_ID @ LimitsError::Unauthorized,
+        constraint = merso_master_program.executable @ LimitsError::Unauthorized
+    )]
+    pub merso_master_program: UncheckedAccount<'info>,
+    #[account(
+        seeds = [MASTER_SEED],
+        bump,
+        seeds::program = merso_master_program.key()
+    )]
+    pub master_state: UncheckedAccount<'info>,
+    #[account(
+        seeds = [ROLES_STATE_SEED],
+        bump,
+        seeds::program = merso_master_program.key()
+    )]
+    pub roles_state: UncheckedAccount<'info>,
     #[account(
         seeds = [BNPL_CUSTOMER_RELATION_SEED, merso_bnpl.as_ref(), customer_wallet.as_ref()],
         bump = bnpl_customer_relation.bump
@@ -40,21 +60,18 @@ pub fn handler(
     customer_wallet: Pubkey,
     user: Pubkey,
 ) -> Result<()> {
-    require!(user != Pubkey::default(), LimitsError::ZeroAddress);
-    require!(ctx.accounts.signer.key() == merso_bnpl, LimitsError::Unauthorized);
-    require!(
-        ctx.accounts.bnpl_customer_relation.customer_wallet == customer_wallet
-            && ctx.accounts.bnpl_customer_relation.merso_bnpl == merso_bnpl
-            && ctx.accounts.bnpl_customer_relation.active,
-        LimitsError::BNPLCustomerRelationNotFound
-    );
+    constraints::require_non_default_pubkey(&user)?;
+    constraints::only_allowed_bnpl_on_active_master(
+        ctx.accounts.signer.key(),
+        merso_bnpl,
+        customer_wallet,
+        &ctx.accounts.bnpl_customer_relation,
+        &ctx.accounts.master_state,
+        &ctx.accounts.roles_state,
+    )?;
 
     let now = Clock::get()?.unix_timestamp;
     let customer_cfg = &mut ctx.accounts.customer_config;
-    require!(
-        customer_cfg.customer_wallet == customer_wallet,
-        LimitsError::InvalidCustomer
-    );
 
     if now - customer_cfg.last_time_renewal_customer_loans > SECONDS_PER_DAY {
         customer_cfg.current_customer_loans = 0;
@@ -64,7 +81,10 @@ pub fn handler(
         customer_cfg.current_customer_loans < customer_cfg.customer_max_daily_loans,
         LimitsError::MaximumDailyLoansReached
     );
-    customer_cfg.current_customer_loans += 1;
+    customer_cfg.current_customer_loans = customer_cfg
+        .current_customer_loans
+        .checked_add(1)
+        .ok_or(LimitsError::InvalidLimit)?;
 
     let user_cfg = &mut ctx.accounts.user_customer_config;
     if user_cfg.customer_wallet == Pubkey::default() {
@@ -85,7 +105,10 @@ pub fn handler(
         user_cfg.current_user_loans < user_cfg.specific_user_loans,
         LimitsError::UserLoansLimitReached
     );
-    user_cfg.current_user_loans += 1;
+    user_cfg.current_user_loans = user_cfg
+        .current_user_loans
+        .checked_add(1)
+        .ok_or(LimitsError::InvalidLimit)?;
 
     emit!(NewLoanAdded {
         customer_wallet,

@@ -1,6 +1,7 @@
 use anchor_lang::prelude::*;
 
 use crate::constants::CUSTOMER_CONFIG_SEED;
+use crate::error::LimitsError;
 use crate::events::CustomerUserLoansLimitRead;
 use crate::state::CustomerConfig;
 
@@ -9,7 +10,8 @@ use crate::state::CustomerConfig;
 pub struct GetCustomerUserLoansLimit<'info> {
     #[account(
         seeds = [CUSTOMER_CONFIG_SEED, customer_wallet.as_ref()],
-        bump = customer_config.bump
+        bump = customer_config.bump,
+        constraint = customer_config.customer_wallet == customer_wallet @ LimitsError::InvalidCustomer
     )]
     pub customer_config: Account<'info, CustomerConfig>,
 }

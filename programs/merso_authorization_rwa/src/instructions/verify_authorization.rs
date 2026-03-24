@@ -1,7 +1,7 @@
 //! Verificación Ed25519 + SHA256 + anti-replay. Campos alineados con `AuthorizationRWA` en
 //! `contracts/Authorization.sol` (customer, itemId, itemToken, itemPrice, userAddress, nonce).
 //!
-//! Constraints Anchor (equivalente a “modifiers”): PDAs del master vía `seeds::program`, ID del
+//! Constraints Anchor: PDAs del master vía `seeds::program`, ID del
 //! programa master fijado en `common`, `authority_signer` no nulo; el handler valida pausa y enlace
 //! `master.roles_state` (no expresable solo con constraints).
 

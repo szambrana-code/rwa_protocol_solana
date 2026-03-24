@@ -1,9 +1,9 @@
 use anchor_lang::prelude::*;
 use merso_common::constants::{MASTER_SEED, MERSO_MASTER_RWA_PROGRAM_ID, ROLES_STATE_SEED};
-use merso_common::helpers::try_parse_roles_state_data;
 
 use crate::constants::{BNPL_CUSTOMER_RELATION_SEED, USER_CUSTOMER_CONFIG_SEED};
 use crate::error::LimitsError;
+use crate::constraints;
 use crate::state::{BNPLCustomerRelation, UserCustomerConfig};
 
 #[derive(Accounts)]
@@ -47,26 +47,23 @@ pub struct SubtractLoanFromUser<'info> {
 pub fn handler(
     ctx: Context<SubtractLoanFromUser>,
     merso_bnpl: Pubkey,
-    user: Pubkey,
+    _user: Pubkey,
     customer_wallet: Pubkey,
 ) -> Result<()> {
-    let signer = ctx.accounts.signer.key();
-    let roles_data = ctx.accounts.roles_state.try_borrow_data()?;
-    let (_owner, _admins, executors) =
-        try_parse_roles_state_data(&roles_data).map_err(|_| error!(LimitsError::Unauthorized))?;
-    let is_executor = executors.iter().any(|e| *e == signer);
-    let is_allowed_bnpl = signer == merso_bnpl
-        && ctx.accounts.bnpl_customer_relation.customer_wallet == customer_wallet
-        && ctx.accounts.bnpl_customer_relation.merso_bnpl == merso_bnpl
-        && ctx.accounts.bnpl_customer_relation.active;
-    require!(is_executor || is_allowed_bnpl, LimitsError::Unauthorized);
+    constraints::only_executor_or_bnpl_on_active_master(
+        ctx.accounts.signer.key(),
+        merso_bnpl,
+        customer_wallet,
+        &ctx.accounts.bnpl_customer_relation,
+        &ctx.accounts.master_state,
+        &ctx.accounts.roles_state,
+    )?;
 
     let user_cfg = &mut ctx.accounts.user_customer_config;
-    require!(
-        user_cfg.customer_wallet == customer_wallet && user_cfg.user == user,
-        LimitsError::InvalidUserConfig
-    );
     require!(user_cfg.current_user_loans > 0, LimitsError::NoLoansToSubtract);
-    user_cfg.current_user_loans -= 1;
+    user_cfg.current_user_loans = user_cfg
+        .current_user_loans
+        .checked_sub(1)
+        .ok_or(LimitsError::NoLoansToSubtract)?;
     Ok(())
 }

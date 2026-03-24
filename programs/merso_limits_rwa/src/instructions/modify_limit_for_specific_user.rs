@@ -1,9 +1,9 @@
 use anchor_lang::prelude::*;
 use merso_common::constants::{MASTER_SEED, MERSO_MASTER_RWA_PROGRAM_ID, ROLES_STATE_SEED};
-use merso_common::helpers::{assert_master_roles_state_matches, try_parse_roles_state_data};
 
 use crate::constants::USER_CUSTOMER_CONFIG_SEED;
 use crate::error::LimitsError;
+use crate::constraints;
 use crate::state::UserCustomerConfig;
 
 #[derive(Accounts)]
@@ -34,34 +34,27 @@ pub struct ModifyLimitForSpecificUser<'info> {
     #[account(
         mut,
         seeds = [USER_CUSTOMER_CONFIG_SEED, customer_wallet.as_ref(), user.as_ref()],
-        bump = user_customer_config.bump
+        bump = user_customer_config.bump,
+        constraint = user_customer_config.customer_wallet == customer_wallet @ LimitsError::InvalidUserConfig,
+        constraint = user_customer_config.user == user @ LimitsError::InvalidUserConfig
     )]
     pub user_customer_config: Account<'info, UserCustomerConfig>,
 }
 
 pub fn handler(
     ctx: Context<ModifyLimitForSpecificUser>,
-    user: Pubkey,
-    customer_wallet: Pubkey,
+    _user: Pubkey,
+    _customer_wallet: Pubkey,
     limit: u64,
 ) -> Result<()> {
     require!(limit > 0, LimitsError::UserLoansLimitCannotBeZero);
-    assert_master_roles_state_matches(&ctx.accounts.master_state.to_account_info(), &ctx.accounts.roles_state.key())
-        .map_err(|_| error!(LimitsError::Unauthorized))?;
-    let data = ctx.accounts.roles_state.try_borrow_data()?;
-    let (owner, admins, _executors) =
-        try_parse_roles_state_data(&data).map_err(|_| error!(LimitsError::Unauthorized))?;
-    let signer = ctx.accounts.signer.key();
-    require!(
-        signer == owner || admins.iter().any(|a| *a == signer),
-        LimitsError::Unauthorized
-    );
+    constraints::only_owner_or_admin_on_active_master(
+        ctx.accounts.signer.key(),
+        &ctx.accounts.master_state,
+        &ctx.accounts.roles_state,
+    )?;
 
     let user_cfg = &mut ctx.accounts.user_customer_config;
-    require!(
-        user_cfg.customer_wallet == customer_wallet && user_cfg.user == user,
-        LimitsError::InvalidUserConfig
-    );
     user_cfg.specific_user_loans = limit;
     Ok(())
 }

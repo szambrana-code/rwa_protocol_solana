@@ -1,9 +1,9 @@
 use anchor_lang::prelude::*;
 use merso_common::constants::{MASTER_SEED, MERSO_MASTER_RWA_PROGRAM_ID, ROLES_STATE_SEED};
-use merso_common::helpers::{assert_master_roles_state_matches, try_parse_roles_state_data};
 
 use crate::constants::LIMITS_AUTHORITY_SEED;
 use crate::error::LimitsError;
+use crate::constraints;
 use crate::state::LimitsAuthority;
 
 #[derive(Accounts)]
@@ -39,17 +39,12 @@ pub struct SetAuthority<'info> {
 }
 
 pub fn handler(ctx: Context<SetAuthority>, new_authority: Pubkey) -> Result<()> {
-    require!(new_authority != Pubkey::default(), LimitsError::ZeroAddress);
-    assert_master_roles_state_matches(&ctx.accounts.master_state.to_account_info(), &ctx.accounts.roles_state.key())
-        .map_err(|_| error!(LimitsError::Unauthorized))?;
-    let data = ctx.accounts.roles_state.try_borrow_data()?;
-    let (owner, admins, _executors) =
-        try_parse_roles_state_data(&data).map_err(|_| error!(LimitsError::Unauthorized))?;
-    let signer = ctx.accounts.signer.key();
-    require!(
-        signer == owner || admins.iter().any(|a| *a == signer),
-        LimitsError::Unauthorized
-    );
+    constraints::require_non_default_pubkey(&new_authority)?;
+    constraints::only_owner_or_admin_on_active_master(
+        ctx.accounts.signer.key(),
+        &ctx.accounts.master_state,
+        &ctx.accounts.roles_state,
+    )?;
 
     ctx.accounts.limits_authority.authority = new_authority;
     Ok(())

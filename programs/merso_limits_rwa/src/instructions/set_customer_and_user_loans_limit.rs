@@ -1,8 +1,10 @@
 use anchor_lang::prelude::*;
+use merso_common::constants::{MASTER_SEED, MERSO_MASTER_RWA_PROGRAM_ID, ROLES_STATE_SEED};
 
 use crate::constants::{BNPL_CUSTOMER_RELATION_SEED, CUSTOMER_CONFIG_SEED};
 use crate::error::LimitsError;
 use crate::events::CustomerAndUserLoansLimitSet;
+use crate::constraints;
 use crate::state::{BNPLCustomerRelation, CustomerConfig};
 
 #[derive(Accounts)]
@@ -10,6 +12,26 @@ use crate::state::{BNPLCustomerRelation, CustomerConfig};
 pub struct SetCustomerAndUserLoansLimit<'info> {
     #[account(mut)]
     pub signer: Signer<'info>,
+    /// CHECK: programa master RWA fijado en common (§16.1 sustitución de cuenta)
+    #[account(
+        constraint = merso_master_program.key() == MERSO_MASTER_RWA_PROGRAM_ID @ LimitsError::Unauthorized,
+        constraint = merso_master_program.executable @ LimitsError::Unauthorized
+    )]
+    pub merso_master_program: UncheckedAccount<'info>,
+    /// CHECK: PDA `master_state` del master
+    #[account(
+        seeds = [MASTER_SEED],
+        bump,
+        seeds::program = merso_master_program.key()
+    )]
+    pub master_state: UncheckedAccount<'info>,
+    /// CHECK: PDA `roles_state` del master
+    #[account(
+        seeds = [ROLES_STATE_SEED],
+        bump,
+        seeds::program = merso_master_program.key()
+    )]
+    pub roles_state: UncheckedAccount<'info>,
     #[account(
         seeds = [BNPL_CUSTOMER_RELATION_SEED, merso_bnpl.as_ref(), customer_wallet.as_ref()],
         bump = bnpl_customer_relation.bump
@@ -33,16 +55,16 @@ pub fn handler(
     customer_daily_limit: u64,
     maximum_user_limit: u64,
 ) -> Result<()> {
-    require!(customer_wallet != Pubkey::default(), LimitsError::ZeroAddress);
     require!(customer_daily_limit > 0, LimitsError::InvalidLimit);
     require!(maximum_user_limit > 0, LimitsError::InvalidLimit);
-    require!(ctx.accounts.signer.key() == merso_bnpl, LimitsError::Unauthorized);
-    require!(
-        ctx.accounts.bnpl_customer_relation.customer_wallet == customer_wallet
-            && ctx.accounts.bnpl_customer_relation.merso_bnpl == merso_bnpl
-            && ctx.accounts.bnpl_customer_relation.active,
-        LimitsError::BNPLCustomerRelationNotFound
-    );
+    constraints::only_allowed_bnpl_on_active_master(
+        ctx.accounts.signer.key(),
+        merso_bnpl,
+        customer_wallet,
+        &ctx.accounts.bnpl_customer_relation,
+        &ctx.accounts.master_state,
+        &ctx.accounts.roles_state,
+    )?;
 
     let customer = &mut ctx.accounts.customer_config;
     if customer.customer_max_daily_loans != 0 {

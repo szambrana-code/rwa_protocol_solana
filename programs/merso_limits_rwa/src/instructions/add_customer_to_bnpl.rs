@@ -1,10 +1,10 @@
 use anchor_lang::prelude::*;
 use merso_common::constants::{MASTER_SEED, MERSO_MASTER_RWA_PROGRAM_ID, ROLES_STATE_SEED};
-use merso_common::helpers::{assert_master_roles_state_matches, try_parse_roles_state_data};
 
 use crate::constants::BNPL_CUSTOMER_RELATION_SEED;
 use crate::error::LimitsError;
 use crate::events::CustomerAddedToBNPL;
+use crate::constraints;
 use crate::state::BNPLCustomerRelation;
 
 #[derive(Accounts)]
@@ -48,19 +48,13 @@ pub fn handler(
     merso_bnpl: Pubkey,
     customer_wallet: Pubkey,
 ) -> Result<()> {
-    require!(merso_bnpl != Pubkey::default(), LimitsError::ZeroAddress);
-    require!(customer_wallet != Pubkey::default(), LimitsError::ZeroAddress);
-
-    assert_master_roles_state_matches(&ctx.accounts.master_state.to_account_info(), &ctx.accounts.roles_state.key())
-        .map_err(|_| error!(LimitsError::Unauthorized))?;
-    let data = ctx.accounts.roles_state.try_borrow_data()?;
-    let (owner, admins, _executors) =
-        try_parse_roles_state_data(&data).map_err(|_| error!(LimitsError::Unauthorized))?;
-    let signer = ctx.accounts.signer.key();
-    require!(
-        signer == owner || admins.iter().any(|a| *a == signer),
-        LimitsError::Unauthorized
-    );
+    constraints::require_non_default_pubkey(&merso_bnpl)?;
+    constraints::require_non_default_pubkey(&customer_wallet)?;
+    constraints::only_owner_or_admin_on_active_master(
+        ctx.accounts.signer.key(),
+        &ctx.accounts.master_state,
+        &ctx.accounts.roles_state,
+    )?;
 
     let relation = &mut ctx.accounts.bnpl_customer_relation;
     relation.customer_wallet = customer_wallet;
