@@ -44,6 +44,9 @@
     "deploy:authorization-rwa": "ts-node migrations/test/deploy-merso-authorization-rwa.ts",
     "deploy:authorization-rwa:no-build": "ts-node migrations/test/deploy-merso-authorization-rwa.ts --skip-build",
     "deploy:authorization-rwa:no-init": "ts-node migrations/test/deploy-merso-authorization-rwa.ts --skip-init",
+    "deploy:limits-rwa": "ts-node migrations/test/deploy-merso-limits-rwa.ts",
+    "deploy:limits-rwa:no-build": "ts-node migrations/test/deploy-merso-limits-rwa.ts --skip-build",
+    "deploy:limits-rwa:no-init": "ts-node migrations/test/deploy-merso-limits-rwa.ts --skip-init",
     "wallets:roles:create": "ts-node scripts/utils/PreConfigLocalnet/create-role-wallets.ts",
     "wallets:roles:airdrop": "ts-node scripts/utils/PreConfigLocalnet/airdrop-roles-localnet.ts"
   },
