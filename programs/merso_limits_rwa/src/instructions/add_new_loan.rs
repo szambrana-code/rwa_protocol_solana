@@ -20,12 +20,14 @@ pub struct AddNewLoan<'info> {
         constraint = merso_master_program.executable @ LimitsError::Unauthorized
     )]
     pub merso_master_program: UncheckedAccount<'info>,
+    /// CHECK: PDA master_state del programa master; validada por seeds::program + checks runtime en `constraints`.
     #[account(
         seeds = [MASTER_SEED],
         bump,
         seeds::program = merso_master_program.key()
     )]
     pub master_state: UncheckedAccount<'info>,
+    /// CHECK: PDA roles_state del programa master; validada por seeds::program + checks runtime en `constraints`.
     #[account(
         seeds = [ROLES_STATE_SEED],
         bump,
