@@ -5,7 +5,12 @@
  * - Override de firmante: `SIGNER_WALLET=/ruta/a/keypair.json`
  */
 import * as anchor from "@coral-xyz/anchor";
-import { Connection, Keypair } from "@solana/web3.js";
+import {
+  Connection,
+  Keypair,
+  LAMPORTS_PER_SOL,
+  PublicKey,
+} from "@solana/web3.js";
 import * as fs from "fs";
 import * as path from "path";
 import {
@@ -40,6 +45,42 @@ export async function getConnection(): Promise<Connection> {
   return connection;
 }
 
+/** `localhost` / `127.0.0.1` — no aplicar airdrop automático en devnet/mainnet. */
+function rpcLooksLikeLocalValidator(url: string): boolean {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Si el RPC es un validador local y el firmante no tiene SOL, pide airdrop.
+ * Desactivar: `SCRIPT_SKIP_AUTO_AIRDROP=1`.
+ */
+export async function ensureSignerFundedIfLocal(
+  connection: Connection,
+  publicKey: PublicKey,
+  minSol = 1
+): Promise<void> {
+  const url = process.env.ANCHOR_PROVIDER_URL ?? "";
+  if (!rpcLooksLikeLocalValidator(url)) return;
+  if (process.env.SCRIPT_SKIP_AUTO_AIRDROP === "1") return;
+
+  const minLamports = Math.floor(minSol * LAMPORTS_PER_SOL);
+  const bal = await connection.getBalance(publicKey);
+  if (bal >= minLamports) return;
+
+  const need = minLamports - bal;
+  console.warn(
+    `Saldo bajo (${bal} lamports). Airdrop local de ${need} lamports a ${publicKey.toBase58()}…`
+  );
+  const sig = await connection.requestAirdrop(publicKey, need);
+  await connection.confirmTransaction(sig, "confirmed");
+}
+
 export function getProviderForKeypair(
   kp: Keypair,
   connection: Connection
@@ -58,6 +99,7 @@ export async function getProvider(): Promise<anchor.AnchorProvider> {
   const walletPath = expandWalletPath(process.env.ANCHOR_WALLET!);
   const kp = loadKeypairFromFile(walletPath);
   console.log("Wallet (ANCHOR_WALLET):", kp.publicKey.toBase58());
+  await ensureSignerFundedIfLocal(connection, kp.publicKey);
   return getProviderForKeypair(kp, connection);
 }
 
@@ -71,5 +113,6 @@ export async function getScriptProvider(): Promise<anchor.AnchorProvider> {
     process.env.SIGNER_WALLET?.trim() || process.env.ANCHOR_WALLET!;
   const kp = loadKeypairFromFile(expandWalletPath(signerPath));
   console.log("Wallet (script):", kp.publicKey.toBase58());
+  await ensureSignerFundedIfLocal(connection, kp.publicKey);
   return getProviderForKeypair(kp, connection);
 }
