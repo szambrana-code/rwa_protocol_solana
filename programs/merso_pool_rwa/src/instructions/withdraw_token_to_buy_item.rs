@@ -5,7 +5,7 @@ use merso_common::constants::{MASTER_SEED, MERSO_MASTER_RWA_PROGRAM_ID, ROLES_ST
 use crate::constants::{ALLOWED_BUYER_SEED, POOL_STATE_SEED};
 use crate::error::PoolError;
 use crate::events::TokenWithdrawn;
-use crate::helpers::assert_master_active;
+use crate::helpers::{assert_master_active, assert_master_roles_linked};
 use crate::state::{AllowedBuyer, PoolState};
 
 /// `withdrawTokenToBuyItem` — `onlyAllowedBuyer` + `onlyNotStopped`.
@@ -14,17 +14,20 @@ use crate::state::{AllowedBuyer, PoolState};
 pub struct WithdrawTokenToBuyItem<'info> {
     pub buyer: Signer<'info>,
 
+    /// CHECK: se valida id ejecutable del master RWA.
     #[account(
         constraint = merso_master_program.key() == MERSO_MASTER_RWA_PROGRAM_ID @ PoolError::InvalidMasterState,
         constraint = merso_master_program.executable @ PoolError::InvalidMasterState
     )]
     pub merso_master_program: UncheckedAccount<'info>,
+    /// CHECK: PDA del master RWA validada por seeds + `assert_master_active`.
     #[account(
         seeds = [MASTER_SEED],
         bump,
         seeds::program = merso_master_program.key()
     )]
     pub master_state: UncheckedAccount<'info>,
+    /// CHECK: PDA roles del master validada por seeds + linkage contra master_state.
     #[account(
         seeds = [ROLES_STATE_SEED],
         bump,
@@ -41,6 +44,8 @@ pub struct WithdrawTokenToBuyItem<'info> {
     #[account(
         seeds = [ALLOWED_BUYER_SEED, pool_state.key().as_ref(), buyer.key().as_ref()],
         bump = allowed_buyer.bump,
+        constraint = allowed_buyer.pool_state == pool_state.key() @ PoolError::TransferFailed,
+        constraint = allowed_buyer.buyer == buyer.key() @ PoolError::TransferFailed,
         constraint = allowed_buyer.is_allowed @ PoolError::NotAllowedBuyer
     )]
     pub allowed_buyer: Account<'info, AllowedBuyer>,
@@ -64,7 +69,13 @@ pub struct WithdrawTokenToBuyItem<'info> {
 
 pub fn handler(ctx: Context<WithdrawTokenToBuyItem>, token_mint: Pubkey, amount: u64) -> Result<()> {
     assert_master_active(&ctx.accounts.master_state.to_account_info())?;
+    assert_master_roles_linked(&ctx.accounts.master_state, &ctx.accounts.roles_state)?;
+
     require!(amount > 0, PoolError::ZeroAmount);
+    require!(
+        ctx.accounts.pool_state_signer.key() == ctx.accounts.pool_state.key(),
+        PoolError::TransferFailed
+    );
     require!(
         ctx.accounts.token_mint.key() == token_mint,
         PoolError::TransferFailed
@@ -79,6 +90,10 @@ pub fn handler(ctx: Context<WithdrawTokenToBuyItem>, token_mint: Pubkey, amount:
     );
     require!(
         ctx.accounts.buyer_token_account.mint == token_mint,
+        PoolError::TransferFailed
+    );
+    require!(
+        ctx.accounts.buyer_token_account.owner == ctx.accounts.buyer.key(),
         PoolError::TransferFailed
     );
     require!(
