@@ -1,7 +1,7 @@
 [package]
 name = "merso_pool_rwa"
 version = "0.1.0"
-description = "Token Pool RWA — esqueleto (guía §2.7)"
+description = "Token Pool RWA — paridad merso_pool BNPL + TokenPool.sol, master merso_master_rwa"
 edition = "2021"
 
 [lib]
@@ -20,7 +20,8 @@ custom-heap = []
 custom-panic = []
 
 [dependencies]
-anchor-lang = "0.32.1"
+anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
+anchor-spl = { version = "0.32.1", features = ["associated_token", "token"] }
 merso_common = { path = "../../common" }
 solana-security-txt = { workspace = true }
 
