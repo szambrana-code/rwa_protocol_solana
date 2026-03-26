@@ -60,7 +60,9 @@ function removeStalePoolIdlIfNeeded(): void {
     const names = (raw.instructions ?? []).map((i) => i.name);
     if (!names.includes("initialize")) {
       console.warn(
-        `⚠️  IDL obsoleto en ${idlPath} (instrucciones: ${names.join(", ") || "ninguna"}). Se elimina para regenerar con anchor build.`
+        `⚠️  IDL obsoleto en ${idlPath} (instrucciones: ${
+          names.join(", ") || "ninguna"
+        }). Se elimina para regenerar con anchor build.`
       );
       fs.unlinkSync(idlPath);
     }
@@ -157,10 +159,9 @@ async function buildProgram(): Promise<boolean> {
 
   console.log(`🔨 Compilando ${PROGRAM_NAME} (anchor build -p)...`);
   try {
-    const buildOutput = execSync(
-      `anchor build -p ${PROGRAM_NAME} 2>&1`,
-      { encoding: "utf-8" }
-    );
+    const buildOutput = execSync(`anchor build -p ${PROGRAM_NAME} 2>&1`, {
+      encoding: "utf-8",
+    });
     const ok =
       buildOutput.includes("Finished `release` profile") &&
       existsSync(`target/deploy/${PROGRAM_NAME}.so`);
