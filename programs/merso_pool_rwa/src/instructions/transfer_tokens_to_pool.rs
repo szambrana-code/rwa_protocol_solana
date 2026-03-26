@@ -4,6 +4,7 @@ use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
 
 use crate::constants::POOL_STATE_SEED;
 use crate::error::PoolError;
+use crate::helpers::require_pool_token_account_is_canonical_vault;
 use crate::state::PoolState;
 
 /// En Solidity cualquiera puede enviar ERC20 al contrato; aquí el usuario transfiere al vault del pool.
@@ -59,6 +60,11 @@ pub fn handler(ctx: Context<TransferTokensToPool>, token_mint: Pubkey, amount: u
         ctx.accounts.pool_token_account.owner == ctx.accounts.pool_state.key(),
         PoolError::TransferFailed
     );
+    require_pool_token_account_is_canonical_vault(
+        &ctx.accounts.pool_state.key(),
+        &token_mint,
+        &ctx.accounts.pool_token_account.key(),
+    )?;
 
     let cpi = CpiContext::new(
         ctx.accounts.token_program.to_account_info(),

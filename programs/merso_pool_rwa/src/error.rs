@@ -23,4 +23,7 @@ pub enum PoolError {
 
     #[msg("Invalid master state account")]
     InvalidMasterState,
+
+    #[msg("Pool vault must be the canonical ATA for pool_state and mint (SPL Token program)")]
+    InvalidPoolVault,
 }

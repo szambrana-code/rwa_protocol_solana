@@ -4,6 +4,7 @@ use anchor_spl::token::{Mint, TokenAccount};
 use crate::constants::POOL_STATE_SEED;
 use crate::error::PoolError;
 use crate::events::TokenLiquiditySnapshot;
+use crate::helpers::require_pool_token_account_is_canonical_vault;
 use crate::state::PoolState;
 
 /// Paridad con `getTokenLiquidity` (lectura de `IERC20.balanceOf(address(this))`).
@@ -27,6 +28,13 @@ pub struct GetTokenLiquidity<'info> {
 }
 
 pub fn handler(ctx: Context<GetTokenLiquidity>) -> Result<()> {
+    let token_mint = ctx.accounts.token_mint.key();
+    require_pool_token_account_is_canonical_vault(
+        &ctx.accounts.pool_state.key(),
+        &token_mint,
+        &ctx.accounts.pool_token_account.key(),
+    )?;
+
     let liquidity = ctx.accounts.pool_token_account.amount;
     emit!(TokenLiquiditySnapshot {
         token: ctx.accounts.token_mint.key(),

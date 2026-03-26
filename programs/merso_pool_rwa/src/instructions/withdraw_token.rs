@@ -5,7 +5,9 @@ use merso_common::constants::{MASTER_SEED, MERSO_MASTER_RWA_PROGRAM_ID, ROLES_ST
 use crate::constants::POOL_STATE_SEED;
 use crate::error::PoolError;
 use crate::events::TokenWithdrawn;
-use crate::helpers::{assert_master_roles_linked, require_protocol_owner};
+use crate::helpers::{
+    assert_master_roles_linked, require_pool_token_account_is_canonical_vault, require_protocol_owner,
+};
 use crate::state::PoolState;
 
 /// `withdrawToken` — **solo `onlyOwner`**; en Solidity **no** exige master activo.
@@ -91,6 +93,11 @@ pub fn handler(ctx: Context<WithdrawToken>, token_mint: Pubkey, amount: u64) -> 
         ctx.accounts.pool_token_account.amount >= amount,
         PoolError::TransferFailed
     );
+    require_pool_token_account_is_canonical_vault(
+        &ctx.accounts.pool_state.key(),
+        &token_mint,
+        &ctx.accounts.pool_token_account.key(),
+    )?;
 
     let seeds = &[POOL_STATE_SEED, &[ctx.accounts.pool_state.bump]];
     let signer = &[&seeds[..]];

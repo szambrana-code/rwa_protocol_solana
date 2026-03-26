@@ -5,7 +5,9 @@ use merso_common::constants::{MASTER_SEED, MERSO_MASTER_RWA_PROGRAM_ID, ROLES_ST
 use crate::constants::{ALLOWED_BUYER_SEED, POOL_STATE_SEED};
 use crate::error::PoolError;
 use crate::events::TokenWithdrawn;
-use crate::helpers::{assert_master_active, assert_master_roles_linked};
+use crate::helpers::{
+    assert_master_active, assert_master_roles_linked, require_pool_token_account_is_canonical_vault,
+};
 use crate::state::{AllowedBuyer, PoolState};
 
 /// `withdrawTokenToBuyItem` — `onlyAllowedBuyer` + `onlyNotStopped`.
@@ -100,6 +102,11 @@ pub fn handler(ctx: Context<WithdrawTokenToBuyItem>, token_mint: Pubkey, amount:
         ctx.accounts.pool_token_account.amount >= amount,
         PoolError::TransferFailed
     );
+    require_pool_token_account_is_canonical_vault(
+        &ctx.accounts.pool_state.key(),
+        &token_mint,
+        &ctx.accounts.pool_token_account.key(),
+    )?;
 
     let seeds = &[POOL_STATE_SEED, &[ctx.accounts.pool_state.bump]];
     let signer = &[&seeds[..]];
