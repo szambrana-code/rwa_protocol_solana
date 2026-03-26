@@ -6,6 +6,8 @@ const LIMITS_AUTHORITY_SEED = Buffer.from("limits_authority");
 const CUSTOMER_CONFIG_SEED = Buffer.from("customer_config");
 const USER_CUSTOMER_CONFIG_SEED = Buffer.from("user_customer_config");
 const BNPL_CUSTOMER_RELATION_SEED = Buffer.from("bnpl_customer_relation");
+const POOL_STATE_SEED = Buffer.from("pool_state");
+const ALLOWED_BUYER_SEED = Buffer.from("allowed_buyer");
 
 export function masterStatePda(programId: PublicKey): PublicKey {
   const [pda] = PublicKey.findProgramAddressSync([MASTER_SEED], programId);
@@ -59,6 +61,23 @@ export function bnplCustomerRelationPda(
       mersoBnpl.toBuffer(),
       customerWallet.toBuffer(),
     ],
+    programId
+  );
+  return pda;
+}
+
+export function poolStatePda(programId: PublicKey): PublicKey {
+  const [pda] = PublicKey.findProgramAddressSync([POOL_STATE_SEED], programId);
+  return pda;
+}
+
+export function allowedBuyerPda(
+  programId: PublicKey,
+  poolState: PublicKey,
+  buyer: PublicKey
+): PublicKey {
+  const [pda] = PublicKey.findProgramAddressSync(
+    [ALLOWED_BUYER_SEED, poolState.toBuffer(), buyer.toBuffer()],
     programId
   );
   return pda;
