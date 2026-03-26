@@ -1,5 +1,7 @@
 use anchor_lang::prelude::*;
-use anchor_spl::associated_token::get_associated_token_address;
+use anchor_spl::associated_token::get_associated_token_address_with_program_id;
+use anchor_spl::token;
+use anchor_spl::token_2022;
 
 use merso_common::constants::MERSO_MASTER_RWA_PROGRAM_ID;
 use merso_common::helpers::{
@@ -45,14 +47,41 @@ pub fn require_protocol_admin(signer: Pubkey, roles_state: &UncheckedAccount) ->
     Ok(())
 }
 
-/// El vault del pool debe ser el ATA canonico del PDA `pool_state` para el `mint` (programa SPL Token).
+/// Solo `spl_token` o `spl_token_2022` como programa de token en CPI / ATA.
+pub fn require_allowed_spl_token_program(program_id: &Pubkey) -> Result<()> {
+    require!(
+        *program_id == token::ID || *program_id == token_2022::ID,
+        PoolError::InvalidTokenProgram
+    );
+    Ok(())
+}
+
+/// Mint y cuentas de token deben estar bajo el mismo `token_program` indicado.
+pub fn require_mint_and_token_accounts_program<'info>(
+    mint: &AccountInfo<'info>,
+    token_program_key: &Pubkey,
+    token_accounts: &[&AccountInfo<'info>],
+) -> Result<()> {
+    require!(mint.owner == token_program_key, PoolError::InvalidTokenProgram);
+    for a in token_accounts {
+        require!(a.owner == token_program_key, PoolError::InvalidTokenProgram);
+    }
+    Ok(())
+}
+
+/// El vault del pool debe ser el ATA canonico del PDA `pool_state` para el `mint` y el programa de token usado.
 /// Evita pasar otra `TokenAccount` con `owner == pool_state` y el mismo mint (cuenta paralela no prevista).
 pub fn require_pool_token_account_is_canonical_vault(
     pool_state: &Pubkey,
     token_mint: &Pubkey,
     pool_token_account: &Pubkey,
+    token_program_id: &Pubkey,
 ) -> Result<()> {
-    let expected = get_associated_token_address(pool_state, token_mint);
+    let expected = get_associated_token_address_with_program_id(
+        pool_state,
+        token_mint,
+        token_program_id,
+    );
     require!(
         *pool_token_account == expected,
         PoolError::InvalidPoolVault
