@@ -39,6 +39,7 @@
     "test:merso-master-rwa": "MERSO_TEST_JSON_SUITE=merso_master_rwa yarn run ts-mocha -p ./tsconfig.json -t 1000000 --reporter tests/reporters/json-export-reporter.js tests/test/merso_master_rwa.ts",
     "test:merso-authorization-rwa": "MERSO_TEST_JSON_SUITE=merso_authorization_rwa yarn run ts-mocha -p ./tsconfig.json -t 1000000 --reporter tests/reporters/json-export-reporter.js tests/test/merso_authorization_rwa.ts",
     "test:merso-limits-rwa": "MERSO_TEST_JSON_SUITE=merso_limits_rwa yarn run ts-mocha -p ./tsconfig.json -t 1000000 --reporter tests/reporters/json-export-reporter.js tests/test/merso_limits_rwa.ts",
+    "test:merso-pool-rwa": "MERSO_TEST_JSON_SUITE=merso_pool_rwa yarn run ts-mocha -p ./tsconfig.json -t 1000000 --reporter tests/reporters/json-export-reporter.js tests/test/merso_pool_rwa.ts",
     "deploy:master-rwa": "ts-node migrations/test/deploy-merso-master-rwa.ts",
     "deploy:master-rwa:no-build": "ts-node migrations/test/deploy-merso-master-rwa.ts --skip-build",
     "deploy:master-rwa:no-init": "ts-node migrations/test/deploy-merso-master-rwa.ts --skip-init",
@@ -48,6 +49,9 @@
     "deploy:limits-rwa": "ts-node migrations/test/deploy-merso-limits-rwa.ts",
     "deploy:limits-rwa:no-build": "ts-node migrations/test/deploy-merso-limits-rwa.ts --skip-build",
     "deploy:limits-rwa:no-init": "ts-node migrations/test/deploy-merso-limits-rwa.ts --skip-init",
+    "deploy:pool-rwa": "ts-node migrations/test/deploy-merso-pool-rwa.ts",
+    "deploy:pool-rwa:no-build": "ts-node migrations/test/deploy-merso-pool-rwa.ts --skip-build",
+    "deploy:pool-rwa:no-init": "ts-node migrations/test/deploy-merso-pool-rwa.ts --skip-init",
     "wallets:roles:create": "ts-node scripts/utils/PreConfigLocalnet/create-role-wallets.ts",
     "wallets:roles:airdrop": "ts-node scripts/utils/PreConfigLocalnet/airdrop-roles-localnet.ts"
   },
@@ -55,6 +59,7 @@
     "@coral-xyz/anchor": "^0.32.1"
   },
   "devDependencies": {
+    "@solana/spl-token": "^0.4.14",
     "@types/bn.js": "^5.1.0",
     "@types/chai": "^4.3.0",
     "@types/mocha": "^9.0.0",

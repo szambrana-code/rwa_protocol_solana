@@ -8,7 +8,7 @@ pub mod state;
 use anchor_lang::prelude::*;
 pub use instructions::*;
 
-declare_id!("8WSjcAkT3w5D69w22ujSKHigmjM3E5NvzEqwCdEvkKaf");
+declare_id!("Cn2ihv4aLWDwKX9Z1R3FzJj5Vh2oJx4RWLzo5PeUgxgw");
 merso_common::merso_security_txt!("Merso Limits RWA");
 
 #[program]

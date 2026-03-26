@@ -5,6 +5,7 @@ use crate::state::MasterState;
 use merso_common::constants::MASTER_SEED;
 use merso_common::errors::MersoError;
 use merso_common::helpers::get_rent_exempt_minimum_for_2_years;
+use anchor_lang::system_program::{self, Transfer};
 
 #[derive(Accounts)]
 pub struct InitializeMaster<'info> {
@@ -37,16 +38,16 @@ pub fn handler(ctx: Context<InitializeMaster>, version: u8) -> Result<()> {
     let lamports = ctx.accounts.master_state.to_account_info().lamports();
     if lamports < rent_target {
         let extra = rent_target - lamports;
-        **ctx
-            .accounts
-            .master_state
-            .to_account_info()
-            .try_borrow_mut_lamports()? += extra;
-        **ctx
-            .accounts
-            .authority
-            .to_account_info()
-            .try_borrow_mut_lamports()? -= extra;
+        system_program::transfer(
+            CpiContext::new(
+                ctx.accounts.system_program.to_account_info(),
+                Transfer {
+                    from: ctx.accounts.authority.to_account_info(),
+                    to: ctx.accounts.master_state.to_account_info(),
+                },
+            ),
+            extra,
+        )?;
     }
 
     let ms = &mut ctx.accounts.master_state;

@@ -5,12 +5,12 @@ use anchor_lang::prelude::*;
 /// Program ID de **`merso_master_rwa`** (debe coincidir con `declare_id!` de ese programa y con `[programs.*]` en `Anchor.toml` por red).
 /// Otros programas del stack (p. ej. autorización) pueden fijarlo en constraints para rechazar un “master” falso.
 pub const MERSO_MASTER_RWA_PROGRAM_ID: Pubkey =
-    pubkey!("3s9KS2qb8zm2A11xpsbNT25sgo9B2q88pei9Jqy8qxP4");
+    pubkey!("Hy8twh1kPC1VG8zZpEh3qA8hSnAR2hajGkeWXRuF4xdH");
 
 /// Program ID de **`merso_authorization_rwa`** (mismo valor que `declare_id!` en ese programa y `Anchor.toml`).
 /// Sincronizar con `.env` → `MERSO_AUTHORIZATION_RWA_PROGRAM_ID` y `target/deploy/merso_authorization_rwa-keypair.json`.
 pub const MERSO_AUTHORIZATION_RWA_PROGRAM_ID: Pubkey =
-    pubkey!("5ofj3hA4VrEWAiv3cNfoDRiPq5x2kR5zcooRr41hmJ4d");
+    pubkey!("4Pce7HVoMp6bnaN3HRuqZxRcRyDPRQDPBbiTvMJRMa27");
 
 pub const MASTER_SEED: &[u8] = b"master";
 pub const ROLES_STATE_SEED: &[u8] = b"roles_state";

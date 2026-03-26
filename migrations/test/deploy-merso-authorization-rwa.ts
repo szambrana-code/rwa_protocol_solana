@@ -36,11 +36,11 @@ const DEFAULT_ROLES_DIR = path.join("wallets", "localnet", "roles");
 const DEFAULT_DEPLOYER_WALLET = path.join(DEFAULT_ROLES_DIR, "owner.json");
 
 /** Fallback si no hay keypair ni MERSO_AUTHORIZATION_RWA_PROGRAM_ID en .env (alinear con merso_common). */
-const PROGRAM_ID_LOCALNET = "5ofj3hA4VrEWAiv3cNfoDRiPq5x2kR5zcooRr41hmJ4d";
+const PROGRAM_ID_LOCALNET = "4Pce7HVoMp6bnaN3HRuqZxRcRyDPRQDPBbiTvMJRMa27";
 
 /** Debe coincidir con merso_common::MERSO_MASTER_RWA_PROGRAM_ID y merso_master_rwa declare_id!. */
 const DEFAULT_MERSO_MASTER_PROGRAM_ID =
-  "3s9KS2qb8zm2A11xpsbNT25sgo9B2q88pei9Jqy8qxP4";
+  "Hy8twh1kPC1VG8zZpEh3qA8hSnAR2hajGkeWXRuF4xdH";
 
 const MASTER_SEED = Buffer.from("master");
 const ROLES_STATE_SEED = Buffer.from("roles_state");

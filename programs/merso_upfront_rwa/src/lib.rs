@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-declare_id!("8oks4BcpNuC8F8TU2Z31auTVpoPNpEoKjdhVTZn1ecdv");
+declare_id!("FVad2nFv7uuurZ9scbapFxqweaRELgXrDXMDNWQrcRVm");
 
 merso_common::merso_security_txt!("Merso Upfront RWA");
 
