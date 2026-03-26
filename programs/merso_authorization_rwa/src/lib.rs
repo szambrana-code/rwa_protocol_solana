@@ -16,7 +16,7 @@ pub use error::*;
 pub use instructions::*;
 pub use state::*;
 
-declare_id!("5ofj3hA4VrEWAiv3cNfoDRiPq5x2kR5zcooRr41hmJ4d");
+declare_id!("4Pce7HVoMp6bnaN3HRuqZxRcRyDPRQDPBbiTvMJRMa27");
 
 merso_common::merso_security_txt!("Merso Authorization RWA");
 

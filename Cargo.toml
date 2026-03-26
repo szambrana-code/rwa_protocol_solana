@@ -15,7 +15,10 @@ solana-security-txt = "1.1.2"
 
 [profile.release]
 overflow-checks = true
-lto = "fat"
+# `lto = "fat"` + `codegen-units = 1` en dependencias release puede provocar ICE al compilar
+# proc-macros (p. ej. serde_derive) con `rustc` de platform-tools (*-sbpf-solana-*).
+# `thin` mantiene buen tamaño del .so y evita fallos del tipo "Missing SyntaxContext ... std".
+lto = "thin"
 codegen-units = 1
 
 [profile.release.build-override]

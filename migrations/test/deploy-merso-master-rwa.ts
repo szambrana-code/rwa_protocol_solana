@@ -52,7 +52,7 @@ interface RolesStateAccount {
 }
 
 // Program ID por defecto si no existe keypair (debe coincidir con declare_id! tras keys sync)
-const PROGRAM_ID_LOCALNET = "CtRE1pbAZgQtLygaviVKCF1UL8EqmG4Rd6LU1hvUoMpP";
+const PROGRAM_ID_LOCALNET = "Hy8twh1kPC1VG8zZpEh3qA8hSnAR2hajGkeWXRuF4xdH";
 
 // Seeds (alineados con common/constants y merso_master_rwa)
 const MASTER_SEED = Buffer.from("master");

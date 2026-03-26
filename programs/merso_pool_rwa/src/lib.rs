@@ -15,7 +15,7 @@ pub mod state;
 use anchor_lang::prelude::*;
 pub use instructions::*;
 
-declare_id!("GBgDVV6XKxnnr7XWmN43bTpEEbEjjCjaeroBDG1EAUyv");
+declare_id!("AWs9QDRPWWHXnCDNHjoZFuqudS8f7TN6tyDcNoJ2CZEc");
 merso_common::merso_security_txt!("Merso Pool RWA");
 
 #[program]

@@ -30,9 +30,9 @@ const DEFAULT_ROLES_DIR = path.join("wallets", "localnet", "roles");
 const DEFAULT_DEPLOYER_WALLET = path.join(DEFAULT_ROLES_DIR, "owner.json");
 
 // Fallback local si no hay keypair ni env.
-const PROGRAM_ID_LOCALNET = "8WSjcAkT3w5D69w22ujSKHigmjM3E5NvzEqwCdEvkKaf";
+const PROGRAM_ID_LOCALNET = "Cn2ihv4aLWDwKX9Z1R3FzJj5Vh2oJx4RWLzo5PeUgxgw";
 const DEFAULT_MERSO_MASTER_PROGRAM_ID =
-  "3s9KS2qb8zm2A11xpsbNT25sgo9B2q88pei9Jqy8qxP4";
+  "Hy8twh1kPC1VG8zZpEh3qA8hSnAR2hajGkeWXRuF4xdH";
 
 const MASTER_SEED = Buffer.from("master");
 const ROLES_STATE_SEED = Buffer.from("roles_state");
