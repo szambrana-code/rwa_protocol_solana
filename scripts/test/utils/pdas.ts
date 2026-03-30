@@ -6,6 +6,10 @@ const LIMITS_AUTHORITY_SEED = Buffer.from("limits_authority");
 const CUSTOMER_CONFIG_SEED = Buffer.from("customer_config");
 const USER_CUSTOMER_CONFIG_SEED = Buffer.from("user_customer_config");
 const BNPL_CUSTOMER_RELATION_SEED = Buffer.from("bnpl_customer_relation");
+const AUTHORIZATION_USED_DIGEST_SEED = Buffer.from("used_digest");
+const BNPL_STATE_SEED = Buffer.from("bnpl_state");
+const ALLOWED_ITEM_MINT_SEED = Buffer.from("allowed_item_mint");
+const LOAN_SEED = Buffer.from("loan");
 const POOL_STATE_SEED = Buffer.from("pool_state");
 const ALLOWED_BUYER_SEED = Buffer.from("allowed_buyer");
 
@@ -79,6 +83,48 @@ export function allowedBuyerPda(
   const [pda] = PublicKey.findProgramAddressSync(
     [ALLOWED_BUYER_SEED, poolState.toBuffer(), buyer.toBuffer()],
     programId
+  );
+  return pda;
+}
+
+export function authorizationUsedDigestPda(
+  authorizationProgramId: PublicKey,
+  digest: Buffer
+): PublicKey {
+  const [pda] = PublicKey.findProgramAddressSync(
+    [AUTHORIZATION_USED_DIGEST_SEED, digest],
+    authorizationProgramId
+  );
+  return pda;
+}
+
+export function bnplStatePda(programId: PublicKey): PublicKey {
+  const [pda] = PublicKey.findProgramAddressSync([BNPL_STATE_SEED], programId);
+  return pda;
+}
+
+export function allowedItemMintPda(
+  bnplProgramId: PublicKey,
+  itemMint: PublicKey
+): PublicKey {
+  const [pda] = PublicKey.findProgramAddressSync(
+    [ALLOWED_ITEM_MINT_SEED, itemMint.toBuffer()],
+    bnplProgramId
+  );
+  return pda;
+}
+
+export function loanPda(
+  bnplProgramId: PublicKey,
+  customerWallet: PublicKey,
+  userWallet: PublicKey,
+  itemId: bigint
+): PublicKey {
+  const itemIdLe = Buffer.alloc(8);
+  itemIdLe.writeBigUInt64LE(itemId);
+  const [pda] = PublicKey.findProgramAddressSync(
+    [LOAN_SEED, customerWallet.toBuffer(), userWallet.toBuffer(), itemIdLe],
+    bnplProgramId
   );
   return pda;
 }
