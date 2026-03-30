@@ -16,7 +16,9 @@ use crate::constants::{
 };
 use crate::error::BnplError;
 use crate::events::BnplPurchaseOpened;
-use crate::helpers::{require_master_and_roles, require_used_digest_matches};
+use crate::helpers::{
+    require_master_and_roles, require_spl_mint_account, require_used_digest_matches,
+};
 use crate::state::{BnplLoan, BnplState, CustomerAllowedMint};
 
 #[derive(Accounts)]
@@ -72,6 +74,12 @@ pub struct OpenBnplPurchase<'info> {
         constraint = customer_allowed_mint.mint == item_token @ BnplError::InvalidMint
     )]
     pub customer_allowed_mint: Account<'info, CustomerAllowedMint>,
+
+    /// CHECK: mint SPL real; anti mint con owner arbitrario (guía §14 / §16.1).
+    #[account(
+        constraint = item_mint.key() == item_token @ BnplError::InvalidMint
+    )]
+    pub item_mint: UncheckedAccount<'info>,
 
     #[account(
         init,
@@ -141,6 +149,8 @@ pub fn handler(
     require!(item_price % 2 == 0, BnplError::InvalidItemPriceDivisors);
     require!(item_price % 100 == 0, BnplError::InvalidItemPriceDivisors);
 
+    require_spl_mint_account(&ctx.accounts.item_mint.to_account_info())?;
+
     require_master_and_roles(
         &ctx.accounts.merso_master_program.to_account_info(),
         &ctx.accounts.master_state.to_account_info(),
@@ -167,7 +177,10 @@ pub fn handler(
         require!(rel.merso_bnpl == bnpl_key, BnplError::InactiveRelation);
     }
 
-    let split_payment = item_price / 8;
+    let split_payment = item_price
+        .checked_div(8)
+        .ok_or(BnplError::InvalidItemPrice)?;
+    require!(split_payment > 0, BnplError::InvalidItemPrice);
 
     let cfg_ai = ctx.accounts.user_customer_config.to_account_info();
     if cfg_ai.data_is_empty() {

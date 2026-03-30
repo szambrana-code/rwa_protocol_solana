@@ -7,7 +7,7 @@ use merso_common::helpers::try_parse_roles_state_data;
 use merso_limits_rwa::constants::{BNPL_CUSTOMER_RELATION_SEED, CUSTOMER_CONFIG_SEED as LIMITS_CUSTOMER_CONFIG_SEED};
 use crate::error::BnplError;
 use crate::events::NewCustomerAdded;
-use crate::helpers::require_master_and_roles;
+use crate::helpers::{require_master_and_roles, require_spl_mint_account};
 use crate::state::{BnplState, CustomerAllowedMint, CustomerConfig};
 
 use merso_limits_rwa::state::BNPLCustomerRelation;
@@ -89,6 +89,12 @@ pub struct AddNewCustomer<'info> {
     )]
     pub customer_config: Account<'info, CustomerConfig>,
 
+    /// CHECK: mint SPL del primer token (guía §14 / §19.3).
+    #[account(
+        constraint = first_mint_account.key() == first_item_mint @ BnplError::InvalidMint
+    )]
+    pub first_mint_account: UncheckedAccount<'info>,
+
     #[account(
         init,
         payer = authority,
@@ -120,6 +126,8 @@ pub fn handler(
         customer_daily_limit > 0 && maximum_user_limit > 0,
         BnplError::InvalidLoanLimit
     );
+
+    require_spl_mint_account(&ctx.accounts.first_mint_account.to_account_info())?;
 
     require_master_and_roles(
         &ctx.accounts.merso_master_program.to_account_info(),

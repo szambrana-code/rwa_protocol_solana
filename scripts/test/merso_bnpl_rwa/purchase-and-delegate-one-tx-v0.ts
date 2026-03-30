@@ -254,6 +254,7 @@ async function main(): Promise<void> {
       rolesState,
       bnplState,
       customerAllowedMint,
+      itemMint: itemTokenMint,
       loan,
       usedDigest,
       limitsProgram: limits.programId,

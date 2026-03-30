@@ -2,6 +2,7 @@ use anchor_lang::prelude::*;
 
 use merso_common::constants::{
     AUTHORIZATION_USED_DIGEST_SEED, MERSO_AUTHORIZATION_RWA_PROGRAM_ID, MERSO_MASTER_RWA_PROGRAM_ID,
+    TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID,
 };
 use merso_common::helpers::{
     assert_master_active, assert_master_roles_state_matches, authorization_message_digest,
@@ -53,6 +54,15 @@ pub fn require_used_digest_matches(
     require!(
         used_digest.data_len() >= 8 + 1,
         BnplError::InvalidUsedDigest
+    );
+    Ok(())
+}
+
+/// Owner del mint = Token Program o Token-2022 oficial (guía §14.1 / §16.1).
+pub fn require_spl_mint_account(mint_ai: &AccountInfo) -> Result<()> {
+    require!(
+        *mint_ai.owner == TOKEN_PROGRAM_ID || *mint_ai.owner == TOKEN_2022_PROGRAM_ID,
+        BnplError::InvalidMint
     );
     Ok(())
 }
