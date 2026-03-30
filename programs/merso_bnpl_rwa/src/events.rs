@@ -8,12 +8,14 @@ pub struct BnplInitialized {
 }
 
 #[event]
-pub struct AllowedItemMintAdded {
+pub struct CustomerAllowedMintAdded {
+    pub customer_wallet: Pubkey,
     pub mint: Pubkey,
 }
 
 #[event]
-pub struct AllowedItemMintRemoved {
+pub struct CustomerAllowedMintRemoved {
+    pub customer_wallet: Pubkey,
     pub mint: Pubkey,
 }
 
@@ -21,6 +23,16 @@ pub struct AllowedItemMintRemoved {
 pub struct CustomerFeeSet {
     pub customer_wallet: Pubkey,
     pub fee_bps_1000: u16,
+}
+
+/// Paridad con `NewCustomerAdded` en Solidity: alta atómica de relación en límites + fee + primer mint.
+#[event]
+pub struct NewCustomerAdded {
+    pub customer_wallet: Pubkey,
+    pub first_item_mint: Pubkey,
+    pub fee_bps_1000: u16,
+    pub customer_daily_limit: u64,
+    pub maximum_user_limit: u64,
 }
 
 #[event]

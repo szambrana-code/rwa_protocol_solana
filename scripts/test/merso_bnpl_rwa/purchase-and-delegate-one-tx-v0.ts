@@ -31,7 +31,7 @@ import {
 } from "../utils/program";
 import {
   allowedBuyerPda,
-  allowedItemMintPda,
+  customerAllowedMintPda,
   authorizationUsedDigestPda,
   bnplCustomerRelationPda,
   bnplStatePda,
@@ -147,7 +147,11 @@ async function main(): Promise<void> {
   const poolState = poolStatePda(pool.programId);
   const masterState = masterStatePda(master.programId);
   const rolesState = rolesStatePda(master.programId);
-  const allowedItemMint = allowedItemMintPda(bnpl.programId, itemTokenMint);
+  const customerAllowedMint = customerAllowedMintPda(
+    bnpl.programId,
+    customerWallet,
+    itemTokenMint
+  );
   const loan = loanPda(
     bnpl.programId,
     customerWallet,
@@ -249,7 +253,7 @@ async function main(): Promise<void> {
       masterState,
       rolesState,
       bnplState,
-      allowedItemMint,
+      customerAllowedMint,
       loan,
       usedDigest,
       limitsProgram: limits.programId,

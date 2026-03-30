@@ -12,12 +12,12 @@ use anchor_lang::AccountDeserialize;
 use merso_limits_rwa::state::BNPLCustomerRelation;
 
 use crate::constants::{
-    ALLOWED_ITEM_MINT_SEED, BNPL_INSTALLMENT_COUNT, BNPL_STATE_SEED, LOAN_SEED,
+    BNPL_INSTALLMENT_COUNT, BNPL_STATE_SEED, CUSTOMER_ALLOWED_MINT_SEED, LOAN_SEED,
 };
 use crate::error::BnplError;
 use crate::events::BnplPurchaseOpened;
 use crate::helpers::{require_master_and_roles, require_used_digest_matches};
-use crate::state::{AllowedItemMint, BnplLoan, BnplState};
+use crate::state::{BnplLoan, BnplState, CustomerAllowedMint};
 
 #[derive(Accounts)]
 #[instruction(
@@ -66,11 +66,12 @@ pub struct OpenBnplPurchase<'info> {
     pub bnpl_state: Account<'info, BnplState>,
 
     #[account(
-        seeds = [ALLOWED_ITEM_MINT_SEED, item_token.as_ref()],
-        bump = allowed_item_mint.bump,
-        constraint = allowed_item_mint.mint == item_token @ BnplError::InvalidMint
+        seeds = [CUSTOMER_ALLOWED_MINT_SEED, customer_wallet.as_ref(), item_token.as_ref()],
+        bump = customer_allowed_mint.bump,
+        constraint = customer_allowed_mint.customer_wallet == customer_wallet @ BnplError::Unauthorized,
+        constraint = customer_allowed_mint.mint == item_token @ BnplError::InvalidMint
     )]
-    pub allowed_item_mint: Account<'info, AllowedItemMint>,
+    pub customer_allowed_mint: Account<'info, CustomerAllowedMint>,
 
     #[account(
         init,

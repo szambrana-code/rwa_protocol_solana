@@ -1,14 +1,14 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::{ALLOWED_ITEM_MINT_SEED, BNPL_STATE_SEED};
+use crate::constants::{BNPL_STATE_SEED, CUSTOMER_ALLOWED_MINT_SEED, CUSTOMER_CONFIG_SEED};
 use crate::error::BnplError;
-use crate::events::AllowedItemMintAdded;
+use crate::events::CustomerAllowedMintRemoved;
 use crate::helpers::require_master_and_roles;
-use crate::state::{AllowedItemMint, BnplState};
+use crate::state::{BnplState, CustomerAllowedMint, CustomerConfig};
 
 #[derive(Accounts)]
-#[instruction(mint: Pubkey)]
-pub struct AddAllowedItemMint<'info> {
+#[instruction(customer_wallet: Pubkey, mint: Pubkey)]
+pub struct RemoveCustomerAllowedMint<'info> {
     #[account(mut)]
     pub authority: Signer<'info>,
 
@@ -18,14 +18,12 @@ pub struct AddAllowedItemMint<'info> {
         constraint = merso_master_program.executable @ BnplError::WrongMasterProgram
     )]
     pub merso_master_program: UncheckedAccount<'info>,
-    /// CHECK: PDA `master_state` del master RWA.
     #[account(
         seeds = [merso_common::constants::MASTER_SEED],
         bump,
         seeds::program = merso_master_program.key()
     )]
     pub master_state: UncheckedAccount<'info>,
-    /// CHECK: PDA `roles_state` del master RWA.
     #[account(
         seeds = [merso_common::constants::ROLES_STATE_SEED],
         bump,
@@ -43,18 +41,25 @@ pub struct AddAllowedItemMint<'info> {
     pub bnpl_state: Account<'info, BnplState>,
 
     #[account(
-        init,
-        payer = authority,
-        space = 8 + AllowedItemMint::LEN,
-        seeds = [ALLOWED_ITEM_MINT_SEED, mint.as_ref()],
-        bump
+        seeds = [CUSTOMER_CONFIG_SEED, customer_wallet.as_ref()],
+        bump = registered_customer.bump,
+        constraint = registered_customer.customer_wallet == customer_wallet @ BnplError::Unauthorized
     )]
-    pub allowed_item_mint: Account<'info, AllowedItemMint>,
+    pub registered_customer: Account<'info, CustomerConfig>,
 
-    pub system_program: Program<'info, System>,
+    #[account(
+        mut,
+        close = authority,
+        seeds = [CUSTOMER_ALLOWED_MINT_SEED, customer_wallet.as_ref(), mint.as_ref()],
+        bump = customer_allowed_mint.bump,
+        constraint = customer_allowed_mint.customer_wallet == customer_wallet @ BnplError::Unauthorized,
+        constraint = customer_allowed_mint.mint == mint @ BnplError::InvalidMint
+    )]
+    pub customer_allowed_mint: Account<'info, CustomerAllowedMint>,
 }
 
-pub fn handler(ctx: Context<AddAllowedItemMint>, mint: Pubkey) -> Result<()> {
+pub fn handler(ctx: Context<RemoveCustomerAllowedMint>, customer_wallet: Pubkey, mint: Pubkey) -> Result<()> {
+    require!(customer_wallet != Pubkey::default(), BnplError::Unauthorized);
     require!(mint != Pubkey::default(), BnplError::InvalidMint);
     require_master_and_roles(
         &ctx.accounts.merso_master_program.to_account_info(),
@@ -62,10 +67,9 @@ pub fn handler(ctx: Context<AddAllowedItemMint>, mint: Pubkey) -> Result<()> {
         &ctx.accounts.roles_state.to_account_info(),
     )?;
 
-    let allowed = &mut ctx.accounts.allowed_item_mint;
-    allowed.mint = mint;
-    allowed.bump = ctx.bumps.allowed_item_mint;
-
-    emit!(AllowedItemMintAdded { mint });
+    emit!(CustomerAllowedMintRemoved {
+        customer_wallet,
+        mint,
+    });
     Ok(())
 }

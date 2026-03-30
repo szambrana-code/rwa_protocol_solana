@@ -23,18 +23,20 @@ pub mod merso_bnpl_rwa {
         instructions::initialize::handler(ctx)
     }
 
-    pub fn add_allowed_item_mint(
-        ctx: Context<AddAllowedItemMint>,
+    pub fn add_customer_allowed_mint(
+        ctx: Context<AddCustomerAllowedMint>,
+        customer_wallet: Pubkey,
         mint: Pubkey,
     ) -> Result<()> {
-        instructions::add_allowed_item_mint::handler(ctx, mint)
+        instructions::add_customer_allowed_mint::handler(ctx, customer_wallet, mint)
     }
 
-    pub fn remove_allowed_item_mint(
-        ctx: Context<RemoveAllowedItemMint>,
+    pub fn remove_customer_allowed_mint(
+        ctx: Context<RemoveCustomerAllowedMint>,
+        customer_wallet: Pubkey,
         mint: Pubkey,
     ) -> Result<()> {
-        instructions::remove_allowed_item_mint::handler(ctx, mint)
+        instructions::remove_customer_allowed_mint::handler(ctx, customer_wallet, mint)
     }
 
     pub fn set_customer_fee(
@@ -43,6 +45,26 @@ pub mod merso_bnpl_rwa {
         fee_bps_1000: u16,
     ) -> Result<()> {
         instructions::set_customer_fee::handler(ctx, customer_wallet, fee_bps_1000)
+    }
+
+    /// Orquesta en una sola instrucción: CPI `add_customer_to_bnpl` + `set_customer_and_user_loans_limit`
+    /// (firmando como PDA `bnpl_state`) y crea `CustomerConfig` + primer `CustomerAllowedMint`.
+    pub fn add_new_customer(
+        ctx: Context<AddNewCustomer>,
+        customer_wallet: Pubkey,
+        first_item_mint: Pubkey,
+        fee_bps_1000: u16,
+        customer_daily_limit: u64,
+        maximum_user_limit: u64,
+    ) -> Result<()> {
+        instructions::add_new_customer::handler(
+            ctx,
+            customer_wallet,
+            first_item_mint,
+            fee_bps_1000,
+            customer_daily_limit,
+            maximum_user_limit,
+        )
     }
 
     pub fn set_pause(ctx: Context<SetPause>, stopped: bool) -> Result<()> {

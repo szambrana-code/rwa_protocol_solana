@@ -1,8 +1,10 @@
 //! Semillas del programa BNPL RWA. Las de relación / config con límites deben coincidir con
 //! `programs/merso_limits_rwa/src/constants.rs`.
+//!
+//! `customer_allowed_mint`: PDA por par (cliente, mint), paridad con `customerAllowedTokens` en Solidity.
 
 pub const BNPL_STATE_SEED: &[u8] = b"bnpl_state";
-pub const ALLOWED_ITEM_MINT_SEED: &[u8] = b"allowed_item_mint";
+pub const CUSTOMER_ALLOWED_MINT_SEED: &[u8] = b"customer_allowed_mint";
 pub const CUSTOMER_CONFIG_SEED: &[u8] = b"customer_config";
 pub const LOAN_SEED: &[u8] = b"loan";
 

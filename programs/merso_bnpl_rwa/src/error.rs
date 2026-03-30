@@ -50,4 +50,8 @@ pub enum BnplError {
     UnpaymentTooSoon,
     #[msg("Invalid customer fee (must be between 1 and 1000)")]
     InvalidCustomerFee,
+    #[msg("Customer already registered for this BNPL")]
+    CustomerAlreadyRegistered,
+    #[msg("Invalid loans limit (must be > 0)")]
+    InvalidLoanLimit,
 }
