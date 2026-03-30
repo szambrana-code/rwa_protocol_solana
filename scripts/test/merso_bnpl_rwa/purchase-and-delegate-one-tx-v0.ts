@@ -254,6 +254,7 @@ async function main(): Promise<void> {
       rolesState,
       bnplState,
       customerAllowedMint,
+      bnplCustomerConfig: customerConfigBnpl,
       itemMint: itemTokenMint,
       loan,
       usedDigest,

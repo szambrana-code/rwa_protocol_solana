@@ -3,11 +3,12 @@ use anchor_lang::system_program;
 use merso_common::constants::{
     MASTER_SEED, MERSO_LIMITS_RWA_PROGRAM_ID, MERSO_MASTER_RWA_PROGRAM_ID, ROLES_STATE_SEED,
 };
-use merso_common::helpers::try_parse_roles_state_data;
 use merso_limits_rwa::constants::{BNPL_CUSTOMER_RELATION_SEED, CUSTOMER_CONFIG_SEED as LIMITS_CUSTOMER_CONFIG_SEED};
 use crate::error::BnplError;
 use crate::events::NewCustomerAdded;
-use crate::helpers::{require_master_and_roles, require_spl_mint_account};
+use crate::helpers::{
+    require_master_and_roles, require_owner_or_admin_master, require_spl_mint_account,
+};
 use crate::state::{BnplState, CustomerAllowedMint, CustomerConfig};
 
 use merso_limits_rwa::state::BNPLCustomerRelation;
@@ -49,7 +50,6 @@ pub struct AddNewCustomer<'info> {
         mut,
         seeds = [BNPL_STATE_SEED],
         bump = bnpl_state.bump,
-        constraint = bnpl_state.authority == authority.key() @ BnplError::Unauthorized,
         constraint = bnpl_state.limits_program == MERSO_LIMITS_RWA_PROGRAM_ID @ BnplError::WrongLimitsProgram,
         constraint = !bnpl_state.is_stopped @ BnplError::Stopped
     )]
@@ -135,16 +135,7 @@ pub fn handler(
         &ctx.accounts.roles_state.to_account_info(),
     )?;
 
-    {
-        let data = ctx.accounts.roles_state.try_borrow_data()?;
-        let (owner, admins, _) =
-            try_parse_roles_state_data(&data).map_err(|_| error!(BnplError::Unauthorized))?;
-        let signer = ctx.accounts.authority.key();
-        require!(
-            signer == owner || admins.iter().any(|a| *a == signer),
-            BnplError::Unauthorized
-        );
-    }
+    require_owner_or_admin_master(ctx.accounts.authority.key(), &ctx.accounts.roles_state.to_account_info())?;
 
     let bnpl_key = ctx.accounts.bnpl_state.key();
 

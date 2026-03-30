@@ -54,4 +54,6 @@ pub enum BnplError {
     CustomerAlreadyRegistered,
     #[msg("Invalid loans limit (must be > 0)")]
     InvalidLoanLimit,
+    #[msg("Item / loan not registered for this customer")]
+    ItemNotRegistered,
 }

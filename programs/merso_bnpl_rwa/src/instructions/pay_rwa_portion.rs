@@ -9,12 +9,13 @@ use merso_limits_rwa::constants::{BNPL_CUSTOMER_RELATION_SEED, USER_CUSTOMER_CON
 use merso_pool_rwa::constants::POOL_STATE_SEED;
 
 use crate::constants::{
-    BNPL_STATE_SEED, LOAN_SEED, MIN_SECONDS_BETWEEN_INSTALLMENTS, MIN_SECONDS_BETWEEN_UNPAYMENTS,
+    BNPL_STATE_SEED, CUSTOMER_ALLOWED_MINT_SEED, LOAN_SEED, MIN_SECONDS_BETWEEN_INSTALLMENTS,
+    MIN_SECONDS_BETWEEN_UNPAYMENTS,
 };
 use crate::error::BnplError;
 use crate::events::RwaPortionPaid;
 use crate::helpers::require_master_and_roles;
-use crate::state::{BnplLoan, BnplState};
+use crate::state::{BnplLoan, BnplState, CustomerAllowedMint};
 
 fn require_allowed_token_program(tp: &Pubkey) -> Result<()> {
     require!(
@@ -73,9 +74,20 @@ pub struct PayRwaPortion<'info> {
         constraint = loan.customer_wallet == customer_wallet @ BnplError::Unauthorized,
         constraint = loan.item_token_mint == item_token @ BnplError::InvalidMint,
         constraint = loan.pool_leg_complete @ BnplError::PoolLegIncomplete,
-        constraint = !loan.completed @ BnplError::LoanAlreadyCompleted
+        constraint = !loan.completed @ BnplError::LoanAlreadyCompleted,
+        constraint = loan.split_payment > 0 @ BnplError::ItemNotRegistered,
+        constraint = loan.last_payment_ts > 0 @ BnplError::ItemNotRegistered,
     )]
     pub loan: Account<'info, BnplLoan>,
+
+    /// `onlyAllowedToken`: el mint del préstamo sigue en la lista del cliente (paridad Solidity).
+    #[account(
+        seeds = [CUSTOMER_ALLOWED_MINT_SEED, customer_wallet.as_ref(), item_token.as_ref()],
+        bump = customer_allowed_mint.bump,
+        constraint = customer_allowed_mint.customer_wallet == customer_wallet @ BnplError::Unauthorized,
+        constraint = customer_allowed_mint.mint == item_token @ BnplError::InvalidMint,
+    )]
+    pub customer_allowed_mint: Account<'info, CustomerAllowedMint>,
 
     /// CHECK: ejecutable `merso_limits_rwa`.
     #[account(

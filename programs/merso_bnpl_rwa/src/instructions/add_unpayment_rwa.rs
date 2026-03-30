@@ -57,7 +57,9 @@ pub struct AddUnpaymentRwa<'info> {
         constraint = loan.user == borrower @ BnplError::UserMismatch,
         constraint = loan.customer_wallet == customer_wallet @ BnplError::Unauthorized,
         constraint = loan.pool_leg_complete @ BnplError::PoolLegIncomplete,
-        constraint = !loan.completed @ BnplError::LoanAlreadyCompleted
+        constraint = !loan.completed @ BnplError::LoanAlreadyCompleted,
+        constraint = loan.split_payment > 0 @ BnplError::ItemNotRegistered,
+        constraint = loan.last_payment_ts > 0 @ BnplError::ItemNotRegistered,
     )]
     pub loan: Account<'info, BnplLoan>,
 

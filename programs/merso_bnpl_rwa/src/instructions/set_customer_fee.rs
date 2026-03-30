@@ -3,7 +3,7 @@ use anchor_lang::prelude::*;
 use crate::constants::{BNPL_STATE_SEED, CUSTOMER_CONFIG_SEED};
 use crate::error::BnplError;
 use crate::events::CustomerFeeSet;
-use crate::helpers::require_master_and_roles;
+use crate::helpers::{require_master_and_roles, require_owner_or_admin_master};
 use crate::state::{BnplState, CustomerConfig};
 
 #[derive(Accounts)]
@@ -36,7 +36,6 @@ pub struct SetCustomerFee<'info> {
     #[account(
         seeds = [BNPL_STATE_SEED],
         bump = bnpl_state.bump,
-        constraint = bnpl_state.authority == authority.key() @ BnplError::Unauthorized,
         constraint = !bnpl_state.is_stopped @ BnplError::Stopped
     )]
     pub bnpl_state: Account<'info, BnplState>,
@@ -69,6 +68,10 @@ pub fn handler(
     require_master_and_roles(
         &ctx.accounts.merso_master_program.to_account_info(),
         &ctx.accounts.master_state.to_account_info(),
+        &ctx.accounts.roles_state.to_account_info(),
+    )?;
+    require_owner_or_admin_master(
+        ctx.accounts.authority.key(),
         &ctx.accounts.roles_state.to_account_info(),
     )?;
 

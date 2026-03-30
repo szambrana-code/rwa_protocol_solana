@@ -11,15 +11,13 @@ use merso_limits_rwa::constants::{
 use anchor_lang::AccountDeserialize;
 use merso_limits_rwa::state::BNPLCustomerRelation;
 
-use crate::constants::{
-    BNPL_INSTALLMENT_COUNT, BNPL_STATE_SEED, CUSTOMER_ALLOWED_MINT_SEED, LOAN_SEED,
-};
+use crate::constants::{BNPL_INSTALLMENT_COUNT, BNPL_STATE_SEED, CUSTOMER_ALLOWED_MINT_SEED, LOAN_SEED};
 use crate::error::BnplError;
 use crate::events::BnplPurchaseOpened;
 use crate::helpers::{
     require_master_and_roles, require_spl_mint_account, require_used_digest_matches,
 };
-use crate::state::{BnplLoan, BnplState, CustomerAllowedMint};
+use crate::state::{BnplLoan, BnplState, CustomerAllowedMint, CustomerConfig};
 
 #[derive(Accounts)]
 #[instruction(
@@ -74,6 +72,16 @@ pub struct OpenBnplPurchase<'info> {
         constraint = customer_allowed_mint.mint == item_token @ BnplError::InvalidMint
     )]
     pub customer_allowed_mint: Account<'info, CustomerAllowedMint>,
+
+    /// Cliente registrado en BNPL con fee válido (`onlyAllowedCustomer` en Solidity).
+    #[account(
+        seeds = [crate::constants::CUSTOMER_CONFIG_SEED, customer_wallet.as_ref()],
+        bump = bnpl_customer_config.bump,
+        constraint = bnpl_customer_config.customer_wallet == customer_wallet @ BnplError::Unauthorized,
+        constraint = bnpl_customer_config.fee_bps_1000 > 0 @ BnplError::InvalidCustomerFee,
+        constraint = bnpl_customer_config.fee_bps_1000 <= 1000 @ BnplError::InvalidCustomerFee,
+    )]
+    pub bnpl_customer_config: Account<'info, CustomerConfig>,
 
     /// CHECK: mint SPL real; anti mint con owner arbitrario (guía §14 / §16.1).
     #[account(

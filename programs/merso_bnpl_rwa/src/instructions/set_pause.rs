@@ -3,7 +3,7 @@ use anchor_lang::prelude::*;
 use crate::constants::BNPL_STATE_SEED;
 use crate::error::BnplError;
 use crate::events::BnplPauseSet;
-use crate::helpers::require_master_and_roles;
+use crate::helpers::{require_master_and_roles, require_owner_or_admin_master};
 use crate::state::BnplState;
 
 #[derive(Accounts)]
@@ -36,7 +36,6 @@ pub struct SetPause<'info> {
         mut,
         seeds = [BNPL_STATE_SEED],
         bump = bnpl_state.bump,
-        constraint = bnpl_state.authority == authority.key() @ BnplError::Unauthorized
     )]
     pub bnpl_state: Account<'info, BnplState>,
 }
@@ -45,6 +44,10 @@ pub fn handler(ctx: Context<SetPause>, stopped: bool) -> Result<()> {
     require_master_and_roles(
         &ctx.accounts.merso_master_program.to_account_info(),
         &ctx.accounts.master_state.to_account_info(),
+        &ctx.accounts.roles_state.to_account_info(),
+    )?;
+    require_owner_or_admin_master(
+        ctx.accounts.authority.key(),
         &ctx.accounts.roles_state.to_account_info(),
     )?;
     ctx.accounts.bnpl_state.is_stopped = stopped;

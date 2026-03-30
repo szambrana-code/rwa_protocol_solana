@@ -58,7 +58,9 @@ pub struct ForwardBnplPoolPayoutToMerchant<'info> {
     #[account(
         seeds = [CUSTOMER_CONFIG_SEED, customer_wallet.as_ref()],
         bump = customer_config.bump,
-        constraint = customer_config.customer_wallet == customer_wallet @ BnplError::Unauthorized
+        constraint = customer_config.customer_wallet == customer_wallet @ BnplError::Unauthorized,
+        constraint = customer_config.fee_bps_1000 > 0 @ BnplError::InvalidCustomerFee,
+        constraint = customer_config.fee_bps_1000 <= 1000 @ BnplError::InvalidCustomerFee,
     )]
     pub customer_config: Account<'info, CustomerConfig>,
 

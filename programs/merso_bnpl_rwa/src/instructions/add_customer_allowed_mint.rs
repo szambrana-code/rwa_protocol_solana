@@ -3,7 +3,9 @@ use anchor_lang::prelude::*;
 use crate::constants::{BNPL_STATE_SEED, CUSTOMER_ALLOWED_MINT_SEED, CUSTOMER_CONFIG_SEED};
 use crate::error::BnplError;
 use crate::events::CustomerAllowedMintAdded;
-use crate::helpers::{require_master_and_roles, require_spl_mint_account};
+use crate::helpers::{
+    require_master_and_roles, require_owner_or_admin_master, require_spl_mint_account,
+};
 use crate::state::{BnplState, CustomerAllowedMint, CustomerConfig};
 
 #[derive(Accounts)]
@@ -32,10 +34,8 @@ pub struct AddCustomerAllowedMint<'info> {
     pub roles_state: UncheckedAccount<'info>,
 
     #[account(
-        mut,
         seeds = [BNPL_STATE_SEED],
         bump = bnpl_state.bump,
-        constraint = bnpl_state.authority == authority.key() @ BnplError::Unauthorized,
         constraint = !bnpl_state.is_stopped @ BnplError::Stopped
     )]
     pub bnpl_state: Account<'info, BnplState>,
@@ -71,6 +71,10 @@ pub fn handler(ctx: Context<AddCustomerAllowedMint>, customer_wallet: Pubkey, mi
     require_master_and_roles(
         &ctx.accounts.merso_master_program.to_account_info(),
         &ctx.accounts.master_state.to_account_info(),
+        &ctx.accounts.roles_state.to_account_info(),
+    )?;
+    require_owner_or_admin_master(
+        ctx.accounts.authority.key(),
         &ctx.accounts.roles_state.to_account_info(),
     )?;
 

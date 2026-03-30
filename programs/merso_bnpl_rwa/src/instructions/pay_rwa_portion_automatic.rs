@@ -19,13 +19,13 @@ use merso_pool_rwa::constants::POOL_STATE_SEED;
 use anchor_lang::solana_program::program_option::COption;
 
 use crate::constants::{
-    BNPL_STATE_SEED, LOAN_SEED, MAX_UNPAYMENTS_BEFORE_LIQUIDATION, MIN_SECONDS_BETWEEN_INSTALLMENTS,
-    MIN_SECONDS_BETWEEN_UNPAYMENTS,
+    BNPL_STATE_SEED, CUSTOMER_ALLOWED_MINT_SEED, LOAN_SEED, MAX_UNPAYMENTS_BEFORE_LIQUIDATION,
+    MIN_SECONDS_BETWEEN_INSTALLMENTS, MIN_SECONDS_BETWEEN_UNPAYMENTS,
 };
 use crate::error::BnplError;
 use crate::events::{RwaLoanLiquidatedByUnpayment, RwaPortionPaid, RwaUnpaymentRecorded};
 use crate::helpers::require_master_and_roles;
-use crate::state::{BnplLoan, BnplState};
+use crate::state::{BnplLoan, BnplState, CustomerAllowedMint};
 
 /// Mínimo de lamports recomendado en el fee payer (executor), alineado con BNPL legacy.
 const MIN_EXECUTOR_LAMPORTS: u64 = 10_000_000;
@@ -89,9 +89,20 @@ pub struct PayRwaPortionAutomatic<'info> {
         constraint = loan.customer_wallet == customer_wallet @ BnplError::Unauthorized,
         constraint = loan.item_token_mint == item_token @ BnplError::InvalidMint,
         constraint = loan.pool_leg_complete @ BnplError::PoolLegIncomplete,
-        constraint = !loan.completed @ BnplError::LoanAlreadyCompleted
+        constraint = !loan.completed @ BnplError::LoanAlreadyCompleted,
+        constraint = loan.split_payment > 0 @ BnplError::ItemNotRegistered,
+        constraint = loan.last_payment_ts > 0 @ BnplError::ItemNotRegistered,
     )]
     pub loan: Account<'info, BnplLoan>,
+
+    /// `onlyAllowedToken` para el token cobrado (`payUserItemPortion` Solidity).
+    #[account(
+        seeds = [CUSTOMER_ALLOWED_MINT_SEED, customer_wallet.as_ref(), item_token.as_ref()],
+        bump = customer_allowed_mint.bump,
+        constraint = customer_allowed_mint.customer_wallet == customer_wallet @ BnplError::Unauthorized,
+        constraint = customer_allowed_mint.mint == item_token @ BnplError::InvalidMint,
+    )]
+    pub customer_allowed_mint: Account<'info, CustomerAllowedMint>,
 
     /// CHECK: ejecutable `merso_limits_rwa`.
     #[account(

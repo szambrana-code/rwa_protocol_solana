@@ -82,12 +82,15 @@ pub struct DepositAndWithdrawPoolForBnpl<'info> {
     )]
     pub bnpl_state: Account<'info, BnplState>,
 
-    /// CHECK: customer_config de BNPL; se valida owner, PDA y contenido en handler.
+    /// `onlyAllowedCustomer`: cuenta BNPL del comercio con fee válido (paridad Solidity).
     #[account(
         seeds = [CUSTOMER_CONFIG_SEED, customer_wallet.as_ref()],
-        bump
+        bump = customer_config.bump,
+        constraint = customer_config.customer_wallet == customer_wallet @ BnplError::Unauthorized,
+        constraint = customer_config.fee_bps_1000 > 0 @ BnplError::InvalidCustomerFee,
+        constraint = customer_config.fee_bps_1000 <= 1000 @ BnplError::InvalidCustomerFee,
     )]
-    pub customer_config: UncheckedAccount<'info>,
+    pub customer_config: Account<'info, CustomerConfig>,
 
     /// CHECK: ejecutable `merso_pool_rwa`.
     #[account(
@@ -176,18 +179,7 @@ pub fn handler(
     let down_payment_to_pool = item_price
         .checked_div(2)
         .ok_or(BnplError::InvalidItemPrice)?;
-    let fee_bps_1000 = {
-        require!(
-            ctx.accounts.customer_config.owner == &crate::ID,
-            BnplError::Unauthorized
-        );
-        let data = ctx.accounts.customer_config.try_borrow_data()?;
-        let mut d: &[u8] = &data;
-        let cfg = CustomerConfig::try_deserialize(&mut d)?;
-        require!(cfg.customer_wallet == customer_wallet, BnplError::Unauthorized);
-        require!(cfg.fee_bps_1000 > 0 && cfg.fee_bps_1000 <= 1000, BnplError::InvalidCustomerFee);
-        cfg.fee_bps_1000
-    };
+    let fee_bps_1000 = ctx.accounts.customer_config.fee_bps_1000;
     let percentage_to_pay = 1000u64
         .checked_sub(fee_bps_1000 as u64)
         .ok_or(BnplError::InvalidCustomerFee)?;

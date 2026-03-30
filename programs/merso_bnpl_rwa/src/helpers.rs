@@ -6,6 +6,7 @@ use merso_common::constants::{
 };
 use merso_common::helpers::{
     assert_master_active, assert_master_roles_state_matches, authorization_message_digest,
+    try_parse_roles_state_data,
 };
 
 use crate::error::BnplError;
@@ -54,6 +55,18 @@ pub fn require_used_digest_matches(
     require!(
         used_digest.data_len() >= 8 + 1,
         BnplError::InvalidUsedDigest
+    );
+    Ok(())
+}
+
+/// Paridad `onlyAdmin` / `ProtocolMaster.isAdmin` en Solidity: owner o admin del master RWA.
+pub fn require_owner_or_admin_master(signer: Pubkey, roles_state: &AccountInfo) -> Result<()> {
+    let data = roles_state.try_borrow_data()?;
+    let (owner, admins, _) =
+        try_parse_roles_state_data(&data).map_err(|_| error!(BnplError::Unauthorized))?;
+    require!(
+        signer == owner || admins.iter().any(|a| *a == signer),
+        BnplError::Unauthorized
     );
     Ok(())
 }
