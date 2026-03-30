@@ -12,6 +12,21 @@ pub const MERSO_MASTER_RWA_PROGRAM_ID: Pubkey =
 pub const MERSO_AUTHORIZATION_RWA_PROGRAM_ID: Pubkey =
     pubkey!("4Pce7HVoMp6bnaN3HRuqZxRcRyDPRQDPBbiTvMJRMa27");
 
+/// Program ID de **`merso_limits_rwa`** (debe coincidir con `declare_id!` y `Anchor.toml`).
+pub const MERSO_LIMITS_RWA_PROGRAM_ID: Pubkey =
+    pubkey!("Cn2ihv4aLWDwKX9Z1R3FzJj5Vh2oJx4RWLzo5PeUgxgw");
+
+/// Program ID de **`merso_pool_rwa`** (`declare_id!` + `Anchor.toml`).
+pub const MERSO_POOL_RWA_PROGRAM_ID: Pubkey =
+    pubkey!("AWs9QDRPWWHXnCDNHjoZFuqudS8f7TN6tyDcNoJ2CZEc");
+
+/// Program ID de **`merso_bnpl_rwa`**. Usado p. ej. por el pool para PDAs BNPL si hiciera falta.
+pub const MERSO_BNPL_RWA_PROGRAM_ID: Pubkey =
+    pubkey!("2HuQzZfPGK2fqkTyiMcVk9oxHXr1PCYBQnRBnq6nJqAh");
+
+/// Semilla del estado global BNPL (misma en `programs/merso_bnpl_rwa`).
+pub const BNPL_STATE_SEED: &[u8] = b"bnpl_state";
+
 pub const MASTER_SEED: &[u8] = b"master";
 pub const ROLES_STATE_SEED: &[u8] = b"roles_state";
 pub const AUTHORIZATION_USED_DIGEST_SEED: &[u8] = b"used_digest";

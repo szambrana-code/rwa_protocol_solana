@@ -71,6 +71,21 @@ pub fn has_role(
     }
 }
 
+/// Solo comprueba que el signer tenga el rol indicado (Owner, Admin o Executor).
+pub fn assert_role_only(
+    signer: &Pubkey,
+    owner: &Pubkey,
+    admins: &[Pubkey],
+    executors: &[Pubkey],
+    required_role: Role,
+) -> Result<()> {
+    require!(
+        has_role(signer, owner, admins, executors, required_role),
+        MersoError::Unauthorized
+    );
+    Ok(())
+}
+
 /// Pool/BNPL/authorization: master PDA del programa master, protocolo activo (`is_active`).
 pub fn assert_master_active(
     master_state_info: &AccountInfo,
