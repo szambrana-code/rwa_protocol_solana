@@ -74,4 +74,28 @@ pub mod merso_upfront_rwa {
             nonce,
         )
     }
+
+    // --- Lecturas tipo `view` (eventos + `msg!`, como `merso_limits_rwa` / `get_token_liquidity` en pool) ---
+
+    pub fn get_customer_payout_wallet(
+        ctx: Context<GetCustomerPayoutWallet>,
+        customer_wallet: Pubkey,
+    ) -> Result<()> {
+        instructions::get_customer_payout_wallet::handler(ctx, customer_wallet)
+    }
+
+    pub fn get_customer_fee(
+        ctx: Context<GetCustomerFee>,
+        customer_wallet: Pubkey,
+    ) -> Result<()> {
+        instructions::get_customer_fee::handler(ctx, customer_wallet)
+    }
+
+    pub fn get_authorization_program(ctx: Context<GetAuthorizationProgram>) -> Result<()> {
+        instructions::get_authorization_program::handler(ctx)
+    }
+
+    pub fn get_merso_treasury(ctx: Context<GetMersoTreasury>) -> Result<()> {
+        instructions::get_merso_treasury::handler(ctx)
+    }
 }

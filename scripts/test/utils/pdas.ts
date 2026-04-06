@@ -105,7 +105,10 @@ export function bnplStatePda(programId: PublicKey): PublicKey {
 }
 
 export function upfrontStatePda(programId: PublicKey): PublicKey {
-  const [pda] = PublicKey.findProgramAddressSync([UPFRONT_STATE_SEED], programId);
+  const [pda] = PublicKey.findProgramAddressSync(
+    [UPFRONT_STATE_SEED],
+    programId
+  );
   return pda;
 }
 
