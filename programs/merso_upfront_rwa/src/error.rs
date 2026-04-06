@@ -20,6 +20,7 @@ pub enum UpfrontError {
     ZeroAddress,
     #[msg("Invalid item price")]
     InvalidItemPrice,
+    /// Paridad Solidity `MersoRWA__InvalidSignature` / digest de autorización inválido o ausente.
     #[msg("Used digest does not match authorization")]
     InvalidUsedDigest,
     #[msg("User address does not match signer")]

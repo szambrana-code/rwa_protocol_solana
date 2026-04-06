@@ -5,9 +5,13 @@ use merso_common::constants::{MASTER_SEED, ROLES_STATE_SEED};
 use crate::constants::UPFRONT_STATE_SEED;
 use crate::error::UpfrontError;
 use crate::events::UpfrontPauseSet;
-use crate::helpers::{require_master_and_roles, require_owner_or_admin_master};
+use crate::helpers::{
+    require_master_program_and_roles_linked, require_owner_or_admin_master,
+};
 use crate::state::UpfrontState;
 
+/// Paridad Solidity `stopContractTemporary` / `startContractTemporary`: **solo** `onlyAdmin` (aquí
+/// owner∪admin como en BNPL); **no** `onlyNotStopped` — el master puede estar inactivo.
 #[derive(Accounts)]
 pub struct SetPause<'info> {
     #[account(mut)]
@@ -43,7 +47,7 @@ pub struct SetPause<'info> {
 }
 
 pub fn handler(ctx: Context<SetPause>, stopped: bool) -> Result<()> {
-    require_master_and_roles(
+    require_master_program_and_roles_linked(
         &ctx.accounts.merso_master_program.to_account_info(),
         &ctx.accounts.master_state.to_account_info(),
         &ctx.accounts.roles_state.to_account_info(),

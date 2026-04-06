@@ -5,9 +5,12 @@ use merso_common::constants::{MASTER_SEED, ROLES_STATE_SEED};
 use crate::constants::{MAX_FEE_BPS_1000, MIN_FEE_BPS_1000, UPFRONT_CUSTOMER_SEED, UPFRONT_STATE_SEED};
 use crate::error::UpfrontError;
 use crate::events::CustomerFeeUpdated;
-use crate::helpers::{require_master_and_roles, require_owner_or_admin_master};
+use crate::helpers::{
+    require_master_and_roles, require_nonzero_pubkey, require_owner_or_admin_master,
+};
 use crate::state::{UpfrontCustomer, UpfrontState};
 
+/// Paridad Solidity: `onlyAdmin` + `onlyNotStopped` + `InvalidFee` en handler.
 #[derive(Accounts)]
 #[instruction(customer_wallet: Pubkey)]
 pub struct ModifyCustomerFee<'info> {
@@ -56,6 +59,7 @@ pub fn handler(
     customer_wallet: Pubkey,
     fee_bps_1000: u16,
 ) -> Result<()> {
+    require_nonzero_pubkey(&customer_wallet)?;
     require!(
         fee_bps_1000 >= MIN_FEE_BPS_1000 && fee_bps_1000 <= MAX_FEE_BPS_1000,
         UpfrontError::InvalidCustomerFee
