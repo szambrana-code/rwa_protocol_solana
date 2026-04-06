@@ -26,6 +26,10 @@ pub enum UpfrontError {
     UserMismatch,
     #[msg("Invalid mint")]
     InvalidMint,
+    #[msg("Invalid token program for mint or token accounts")]
+    InvalidTokenProgram,
+    #[msg("Token account is not the canonical ATA for owner and mint")]
+    InvalidAssociatedToken,
     #[msg("Token transfer failed")]
     TransferFailed,
 }

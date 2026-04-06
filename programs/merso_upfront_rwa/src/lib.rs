@@ -1,6 +1,10 @@
 //! **merso_upfront_rwa** — pago al contado con comisión Merso (paridad `MersoUpfrontRWA.sol`):
 //! alta de cliente y fee, `buy_item_from` tras `verify_authorization` + `used_digest`,
 //! reparto SPL usuario → tesorería Merso + cartera de payout del comercio.
+//!
+//! Validaciones alineadas con **`docs/GUIA_ECOSISTEMA_SOLANA_DESARROLLO_PROGRAMAS.md`** (§14 mint/ATA,
+//! §16.1 cuentas y programa de token, §16.2 aritmética y orden) y con el patrón de `merso_pool_rwa` /
+//! `merso_bnpl_rwa`.
 
 pub mod constants;
 pub mod error;

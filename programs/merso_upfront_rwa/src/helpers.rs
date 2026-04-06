@@ -1,4 +1,7 @@
 use anchor_lang::prelude::*;
+use anchor_spl::associated_token::get_associated_token_address_with_program_id;
+use anchor_spl::token;
+use anchor_spl::token_2022;
 
 use merso_common::constants::{
     AUTHORIZATION_USED_DIGEST_SEED, MERSO_AUTHORIZATION_RWA_PROGRAM_ID, MERSO_MASTER_RWA_PROGRAM_ID,
@@ -84,10 +87,45 @@ pub fn require_spl_mint_account(mint_ai: &AccountInfo) -> Result<()> {
     Ok(())
 }
 
+/// Solo Token Program o Token-2022 oficiales (guía §14.1 / §16.1).
 pub fn require_allowed_token_program(tp: &Pubkey) -> Result<()> {
     require!(
-        *tp == TOKEN_PROGRAM_ID || *tp == TOKEN_2022_PROGRAM_ID,
-        UpfrontError::TransferFailed
+        *tp == token::ID || *tp == token_2022::ID,
+        UpfrontError::InvalidTokenProgram
+    );
+    Ok(())
+}
+
+/// Mint y cuentas SPL deben pertenecer al mismo `token_program` pasado (guía §16.1 «Program ID del Token»).
+pub fn require_mint_and_token_accounts_program<'info>(
+    mint: &AccountInfo<'info>,
+    token_program_key: &Pubkey,
+    token_accounts: &[&AccountInfo<'info>],
+) -> Result<()> {
+    require!(
+        mint.owner == token_program_key,
+        UpfrontError::InvalidTokenProgram
+    );
+    for a in token_accounts {
+        require!(
+            a.owner == token_program_key,
+            UpfrontError::InvalidTokenProgram
+        );
+    }
+    Ok(())
+}
+
+/// ATA canónico para `(wallet, mint)` y el programa de token usado (guía §14.1 «ATA correcto»).
+pub fn require_canonical_associated_token_address(
+    wallet: &Pubkey,
+    mint: &Pubkey,
+    token_program: &Pubkey,
+    token_account: &Pubkey,
+) -> Result<()> {
+    let expected = get_associated_token_address_with_program_id(wallet, mint, token_program);
+    require!(
+        *token_account == expected,
+        UpfrontError::InvalidAssociatedToken
     );
     Ok(())
 }

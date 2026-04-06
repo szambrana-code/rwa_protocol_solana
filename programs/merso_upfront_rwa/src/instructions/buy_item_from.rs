@@ -7,7 +7,8 @@ use crate::constants::{UPFRONT_CUSTOMER_SEED, UPFRONT_STATE_SEED};
 use crate::error::UpfrontError;
 use crate::events::ItemSold;
 use crate::helpers::{
-    require_allowed_token_program, require_master_and_roles, require_spl_mint_account,
+    require_allowed_token_program, require_canonical_associated_token_address,
+    require_master_and_roles, require_mint_and_token_accounts_program, require_spl_mint_account,
     require_used_digest_matches,
 };
 use crate::state::{UpfrontCustomer, UpfrontState};
@@ -95,6 +96,8 @@ pub struct BuyItemFrom<'info> {
     pub token_program: Interface<'info, TokenInterface>,
 }
 
+/// Compra al contado: validaciones §14.1 / §16.1–16.2 de la guía del repo (mint SPL, token program
+/// coherente, ATAs canónicos, `used_digest`, aritmética `checked_*`).
 pub fn handler(
     ctx: Context<BuyItemFrom>,
     customer_wallet: Pubkey,
@@ -119,7 +122,17 @@ pub fn handler(
         UpfrontError::InvalidMint
     );
     require_spl_mint_account(&ctx.accounts.item_mint.to_account_info())?;
-    require_allowed_token_program(&ctx.accounts.token_program.key())?;
+    let token_program_key = ctx.accounts.token_program.key();
+    require_allowed_token_program(&token_program_key)?;
+    require_mint_and_token_accounts_program(
+        &ctx.accounts.item_mint.to_account_info(),
+        &token_program_key,
+        &[
+            &ctx.accounts.user_token_account.to_account_info(),
+            &ctx.accounts.customer_token_account.to_account_info(),
+            &ctx.accounts.merso_treasury_token_account.to_account_info(),
+        ],
+    )?;
 
     require_used_digest_matches(
         &ctx.accounts.used_digest.to_account_info(),
@@ -156,6 +169,25 @@ pub fn handler(
         require!(mint == item_token, UpfrontError::TransferFailed);
         require!(owner == treasury_owner, UpfrontError::TransferFailed);
     }
+
+    require_canonical_associated_token_address(
+        &ctx.accounts.user.key(),
+        &item_token,
+        &token_program_key,
+        &ctx.accounts.user_token_account.key(),
+    )?;
+    require_canonical_associated_token_address(
+        &payout,
+        &item_token,
+        &token_program_key,
+        &ctx.accounts.customer_token_account.key(),
+    )?;
+    require_canonical_associated_token_address(
+        &treasury_owner,
+        &item_token,
+        &token_program_key,
+        &ctx.accounts.merso_treasury_token_account.key(),
+    )?;
 
     let fee_bps = ctx.accounts.customer.fee_bps_1000;
     let merso_amount = (item_price as u128)
