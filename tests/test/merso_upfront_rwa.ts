@@ -149,7 +149,9 @@ describe("merso_upfront_rwa", () => {
       );
     }
 
-    const m = await (masterProgram.account as any).masterState.fetch(masterStatePda);
+    const m = await (masterProgram.account as any).masterState.fetch(
+      masterStatePda
+    );
     if (!m.isActive) {
       await (masterProgram.methods as any)
         .pauseProtocol(false)
@@ -284,7 +286,9 @@ describe("merso_upfront_rwa", () => {
       })
       .signers([adminKp])
       .rpc();
-    st = await (upfrontProgram.account as any).upfrontState.fetch(upfrontStatePda);
+    st = await (upfrontProgram.account as any).upfrontState.fetch(
+      upfrontStatePda
+    );
     expect(st.isStopped).to.equal(false);
   });
 });
