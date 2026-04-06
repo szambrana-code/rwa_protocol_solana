@@ -24,6 +24,10 @@ pub const MERSO_POOL_RWA_PROGRAM_ID: Pubkey =
 pub const MERSO_BNPL_RWA_PROGRAM_ID: Pubkey =
     pubkey!("2HuQzZfPGK2fqkTyiMcVk9oxHXr1PCYBQnRBnq6nJqAh");
 
+/// Program ID de **`merso_upfront_rwa`** (`declare_id!` + `Anchor.toml`).
+pub const MERSO_UPFRONT_RWA_PROGRAM_ID: Pubkey =
+    pubkey!("FVad2nFv7uuurZ9scbapFxqweaRELgXrDXMDNWQrcRVm");
+
 /// Semilla del estado global BNPL (misma en `programs/merso_bnpl_rwa`).
 pub const BNPL_STATE_SEED: &[u8] = b"bnpl_state";
 

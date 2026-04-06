@@ -11,6 +11,7 @@
  *   MERSO_LIMITS_RWA_PROGRAM_ID
  *   MERSO_POOL_RWA_PROGRAM_ID
  *   MERSO_BNPL_RWA_PROGRAM_ID
+ *   MERSO_UPFRONT_RWA_PROGRAM_ID
  */
 import { PublicKey } from "@solana/web3.js";
 import * as fs from "fs";
@@ -20,6 +21,7 @@ import { loadEnvFileOptional } from "./env";
 import {
   allowedBuyerPda,
   bnplStatePda,
+  upfrontStatePda,
   limitsAuthorityPda,
   masterStatePda,
   poolStatePda,
@@ -41,12 +43,14 @@ function buildBlock(): string {
   const limitsPid = mustPid("MERSO_LIMITS_RWA_PROGRAM_ID");
   const poolPid = mustPid("MERSO_POOL_RWA_PROGRAM_ID");
   const bnplPid = mustPid("MERSO_BNPL_RWA_PROGRAM_ID");
+  const upfrontPid = mustPid("MERSO_UPFRONT_RWA_PROGRAM_ID");
 
   const masterState = masterStatePda(masterPid);
   const rolesState = rolesStatePda(masterPid);
   const limitsAuthority = limitsAuthorityPda(limitsPid);
   const poolState = poolStatePda(poolPid);
   const bnplState = bnplStatePda(bnplPid);
+  const upfrontState = upfrontStatePda(upfrontPid);
   const allowedBuyerBnpl = allowedBuyerPda(poolPid, poolState, bnplState);
 
   const lines = [
@@ -56,6 +60,7 @@ function buildBlock(): string {
     `MERSO_LIMITS_RWA_LIMITS_AUTHORITY_PDA=${limitsAuthority.toBase58()}`,
     `MERSO_POOL_RWA_POOL_STATE_PDA=${poolState.toBase58()}`,
     `MERSO_BNPL_RWA_BNPL_STATE_PDA=${bnplState.toBase58()}`,
+    `MERSO_UPFRONT_RWA_UPFRONT_STATE_PDA=${upfrontState.toBase58()}`,
     `MERSO_POOL_RWA_ALLOWED_BUYER_BNPL_PDA=${allowedBuyerBnpl.toBase58()}`,
   ];
 
