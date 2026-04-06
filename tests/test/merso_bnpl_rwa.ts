@@ -107,8 +107,11 @@ function txFailedWith(err: unknown, patterns: (string | RegExp)[]): boolean {
     message?: string;
     error?: { errorCode?: { code?: string } };
     logs?: string[];
+    /** SendTransactionError (web3.js) pone los logs aquí, no en `logs`. */
+    transactionLogs?: string[];
   };
-  const msg = `${e?.message ?? ""} ${(e?.logs ?? []).join(" ")}`;
+  const logParts = [...(e?.logs ?? []), ...(e?.transactionLogs ?? [])];
+  const msg = `${e?.message ?? ""} ${logParts.join(" ")}`;
   const code = e?.error?.errorCode?.code;
   const hay = code ? `${msg} ${code}` : msg;
   return patterns.some((p) =>
@@ -758,6 +761,42 @@ describe("merso_bnpl_rwa", () => {
       .signers([ownerKp])
       .rpc();
 
+    // La PDA del préstamo usa `user_address` de los args; debe coincidir con el pubkey
+    // pasado en openBnplPurchase para no fallar antes por seeds (y poder comprobar UserMismatch).
+    const loanPdaForMismatchArg = PublicKey.findProgramAddressSync(
+      [
+        LOAN_SEED,
+        customerWallet.toBuffer(),
+        ownerKp.publicKey.toBuffer(),
+        (() => {
+          const b = Buffer.alloc(8);
+          b.writeBigUInt64LE(itemIdBig);
+          return b;
+        })(),
+      ],
+      bnplProgramId
+    )[0];
+    const limitsUserCustomerConfigForMismatchArg =
+      PublicKey.findProgramAddressSync(
+        [
+          USER_CUSTOMER_CONFIG_SEED,
+          customerWallet.toBuffer(),
+          ownerKp.publicKey.toBuffer(),
+        ],
+        limitsProgramId
+      )[0];
+
+    await (limitsProgram.methods as any)
+      .ensureUserCustomerConfig(customerWallet, ownerKp.publicKey)
+      .accounts({
+        feePayer: ownerKp.publicKey,
+        userSigner: ownerKp.publicKey,
+        userCustomerConfig: limitsUserCustomerConfigForMismatchArg,
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([ownerKp])
+      .rpc();
+
     let failed = false;
     try {
       await (bnplProgram.methods as any)
@@ -766,7 +805,7 @@ describe("merso_bnpl_rwa", () => {
           itemId,
           mint,
           itemPrice,
-          ownerKp.publicKey, // mismatch intencional
+          ownerKp.publicKey, // mismatch intencional (signer user ≠ user_address)
           badNonce
         )
         .accounts({
@@ -779,12 +818,12 @@ describe("merso_bnpl_rwa", () => {
           customerAllowedMint: customerAllowedMintPda,
           bnplCustomerConfig: bnplCustomerConfigPda,
           itemMint: mint,
-          loan: loanPda,
+          loan: loanPdaForMismatchArg,
           usedDigest: usedDigestPda,
           limitsProgram: limitsProgramId,
           bnplCustomerRelation: bnplCustomerRelationPda,
           customerConfig: limitsCustomerConfigPda,
-          userCustomerConfig: limitsUserCustomerConfigPda,
+          userCustomerConfig: limitsUserCustomerConfigForMismatchArg,
           systemProgram: SystemProgram.programId,
         })
         .signers([userKp, ownerKp])
