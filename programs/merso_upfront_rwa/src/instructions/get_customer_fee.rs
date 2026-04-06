@@ -3,6 +3,7 @@ use anchor_lang::prelude::*;
 use crate::constants::UPFRONT_CUSTOMER_SEED;
 use crate::error::UpfrontError;
 use crate::events::CustomerFeeRead;
+use crate::helpers::require_nonzero_pubkey;
 use crate::state::UpfrontCustomer;
 
 /// Paridad `getCustomerFee(address)`.
@@ -18,6 +19,7 @@ pub struct GetCustomerFee<'info> {
 }
 
 pub fn handler(ctx: Context<GetCustomerFee>, customer_wallet: Pubkey) -> Result<()> {
+    require_nonzero_pubkey(&customer_wallet)?;
     let fee_bps_1000 = ctx.accounts.customer.fee_bps_1000;
     msg!(
         "getCustomerFee[{}] = {}",

@@ -5,6 +5,8 @@ use crate::error::UpfrontError;
 use crate::events::UpfrontInitialized;
 use crate::state::UpfrontState;
 
+/// Paridad constructor Solidity: fija tesorería Merso (`merso_treasury`); master y autorización son IDs
+/// de programa en `merso_common` / despliegue (no mutables en cadena como `immutable` en EVM).
 #[derive(Accounts)]
 pub struct Initialize<'info> {
     #[account(mut)]

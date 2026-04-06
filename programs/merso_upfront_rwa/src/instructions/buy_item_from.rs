@@ -8,8 +8,8 @@ use crate::error::UpfrontError;
 use crate::events::ItemSold;
 use crate::helpers::{
     require_allowed_token_program, require_canonical_associated_token_address,
-    require_master_and_roles, require_mint_and_token_accounts_program, require_spl_mint_account,
-    require_used_digest_matches,
+    require_master_and_roles, require_mint_and_token_accounts_program, require_nonzero_pubkey,
+    require_spl_mint_account, require_used_digest_matches,
 };
 use crate::state::{UpfrontCustomer, UpfrontState};
 
@@ -26,6 +26,10 @@ fn spl_token_mint_owner_amount(data: &[u8]) -> Result<(Pubkey, Pubkey, u64)> {
     Ok((mint, owner, amount))
 }
 
+/// Paridad Solidity `buyItemFrom`: `onlyNotStopped` (`require_master_and_roles` + `!is_stopped`),
+/// `nonReentrant` no aplica igual en Solana (el runtime no permite reentrada A→B→A en una misma invocación;
+/// componer con otras instrucciones en la misma tx sigue siendo atómico).
+/// `InvalidCustomer` / `InvalidItemPrice` / firma → `used_digest` + `InvalidUsedDigest`.
 #[derive(Accounts)]
 #[instruction(
     customer_wallet: Pubkey,
@@ -107,6 +111,14 @@ pub fn handler(
     item_token: Pubkey,
     nonce: u64,
 ) -> Result<()> {
+    require_nonzero_pubkey(&customer_wallet)?;
+    require_nonzero_pubkey(&item_token)?;
+    require_nonzero_pubkey(&user_address)?;
+    require!(
+        ctx.accounts.customer.payout_wallet != Pubkey::default(),
+        UpfrontError::InvalidCustomer
+    );
+
     require_master_and_roles(
         &ctx.accounts.merso_master_program.to_account_info(),
         &ctx.accounts.master_state.to_account_info(),

@@ -2,9 +2,19 @@
 //! alta de cliente y fee, `buy_item_from` tras `verify_authorization` + `used_digest`,
 //! reparto SPL usuario → tesorería Merso + cartera de payout del comercio.
 //!
-//! Validaciones alineadas con **`docs/GUIA_ECOSISTEMA_SOLANA_DESARROLLO_PROGRAMAS.md`** (§14 mint/ATA,
-//! §16.1 cuentas y programa de token, §16.2 aritmética y orden) y con el patrón de `merso_pool_rwa` /
-//! `merso_bnpl_rwa`.
+//! ### Equivalencia modificadores / errores Solidity → Solana
+//!
+//! | Solidity | Solana (este programa) |
+//! |----------|-------------------------|
+//! | `onlyAdmin` | `require_owner_or_admin_master` (owner ∪ admins del `RolesState`, como BNPL; en EVM `isAdmin` es solo rol ADMIN) |
+//! | `onlyNonZeroAddress` | `require_nonzero_pubkey` / constraints en cuentas |
+//! | `onlyNotStopped` | `require_master_and_roles` (master activo) + `!upfront_state.is_stopped` en cuenta |
+//! | `stop` / `start` sin `onlyNotStopped` | `set_pause` usa `require_master_program_and_roles_linked` (sin exigir master activo) |
+//! | `nonReentrant` | No equivalente directo; runtime Solana limita reentrada en una invocación |
+//! | `CustomerAlreadyAdded` | `init` en PDA cliente (fallo si ya existe) |
+//!
+//! Validaciones SPL: **`docs/GUIA_ECOSISTEMA_SOLANA_DESARROLLO_PROGRAMAS.md`** (§14, §16) y patrón
+//! `merso_pool_rwa` / `merso_bnpl_rwa`.
 
 pub mod constants;
 pub mod error;
