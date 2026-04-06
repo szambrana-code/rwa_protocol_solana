@@ -1,4 +1,4 @@
-import { PublicKey, SystemProgram } from "@solana/web3.js";
+import { PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import { getScriptProvider } from "../utils/provider";
 import {
   getMersoLimitsRwaProgram,
@@ -35,10 +35,27 @@ async function main(): Promise<void> {
   const customerConfig = customerConfigPda(limits.programId, customer);
   const userConfig = userCustomerConfigPda(limits.programId, customer, user);
 
-  const tx = await (limits.methods as any)
+  const walletPk = provider.wallet.publicKey;
+  if (!user.equals(walletPk)) {
+    throw new Error(
+      "add_new_loan: <user> debe ser la misma pubkey que SIGNER_WALLET/ANCHOR_WALLET (firma user_signer en ensure_user_customer_config). Para otro usuario, usa compra BNPL o una tx con su keypair."
+    );
+  }
+
+  const ensureIx = await (limits.methods as any)
+    .ensureUserCustomerConfig(customer, user)
+    .accounts({
+      feePayer: walletPk,
+      userSigner: walletPk,
+      userCustomerConfig: userConfig,
+      systemProgram: SystemProgram.programId,
+    })
+    .instruction();
+
+  const addIx = await (limits.methods as any)
     .addNewLoan(mersoBnpl, customer, user)
     .accounts({
-      signer: provider.wallet.publicKey,
+      signer: walletPk,
       mersoMasterProgram: master.programId,
       masterState: masterStatePda(master.programId),
       rolesState: rolesStatePda(master.programId),
@@ -47,7 +64,11 @@ async function main(): Promise<void> {
       userCustomerConfig: userConfig,
       systemProgram: SystemProgram.programId,
     })
-    .rpc();
+    .instruction();
+
+  const tx = await provider.sendAndConfirm(
+    new Transaction().add(ensureIx).add(addIx)
+  );
 
   const cfg = await (limits.account as any).customerConfig.fetch(
     customerConfig

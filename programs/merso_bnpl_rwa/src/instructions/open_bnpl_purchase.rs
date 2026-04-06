@@ -1,5 +1,4 @@
 use anchor_lang::prelude::*;
-use anchor_lang::system_program;
 
 use merso_common::constants::{
     MASTER_SEED, MERSO_LIMITS_RWA_PROGRAM_ID, MERSO_MASTER_RWA_PROGRAM_ID, MERSO_POOL_RWA_PROGRAM_ID,
@@ -8,7 +7,8 @@ use merso_common::constants::{
 use merso_limits_rwa::constants::{
     BNPL_CUSTOMER_RELATION_SEED, CUSTOMER_CONFIG_SEED, USER_CUSTOMER_CONFIG_SEED,
 };
-use anchor_lang::AccountDeserialize;
+use anchor_lang::solana_program::program::invoke_signed;
+use anchor_lang::{AccountDeserialize, InstructionData, ToAccountInfos, ToAccountMetas};
 use merso_limits_rwa::state::BNPLCustomerRelation;
 
 use crate::constants::{BNPL_INSTALLMENT_COUNT, BNPL_STATE_SEED, CUSTOMER_ALLOWED_MINT_SEED, LOAN_SEED};
@@ -111,7 +111,8 @@ pub struct OpenBnplPurchase<'info> {
     /// CHECK: PDA `bnpl_customer_relation` de límites; validado en handler.
     #[account(
         seeds = [BNPL_CUSTOMER_RELATION_SEED, bnpl_state.key().as_ref(), customer_wallet.as_ref()],
-        bump
+        bump,
+        seeds::program = limits_program.key()
     )]
     pub bnpl_customer_relation: UncheckedAccount<'info>,
 
@@ -119,7 +120,8 @@ pub struct OpenBnplPurchase<'info> {
     #[account(
         mut,
         seeds = [CUSTOMER_CONFIG_SEED, customer_wallet.as_ref()],
-        bump
+        bump,
+        seeds::program = limits_program.key()
     )]
     pub customer_config: UncheckedAccount<'info>,
 
@@ -127,7 +129,8 @@ pub struct OpenBnplPurchase<'info> {
     #[account(
         mut,
         seeds = [USER_CUSTOMER_CONFIG_SEED, customer_wallet.as_ref(), user_address.as_ref()],
-        bump
+        bump,
+        seeds::program = limits_program.key()
     )]
     pub user_customer_config: UncheckedAccount<'info>,
 
@@ -190,45 +193,34 @@ pub fn handler(
         .ok_or(BnplError::InvalidItemPrice)?;
     require!(split_payment > 0, BnplError::InvalidItemPrice);
 
-    let cfg_ai = ctx.accounts.user_customer_config.to_account_info();
-    if cfg_ai.data_is_empty() {
-        let space = 8 + merso_limits_rwa::state::UserCustomerConfig::LEN;
-        let rent = Rent::get()?.minimum_balance(space);
-        system_program::transfer(
-            CpiContext::new(
-                ctx.accounts.system_program.to_account_info(),
-                system_program::Transfer {
-                    from: ctx.accounts.fee_payer.to_account_info(),
-                    to: ctx.accounts.bnpl_state.to_account_info(),
-                },
-            ),
-            rent,
-        )?;
-    }
-
     let bump = ctx.accounts.bnpl_state.bump;
     let seeds: &[&[u8]] = &[BNPL_STATE_SEED, &[bump]];
     let signer_seeds: &[&[&[u8]]] = &[seeds];
 
-    merso_limits_rwa::cpi::add_new_loan(
-        CpiContext::new_with_signer(
-            ctx.accounts.limits_program.to_account_info(),
-            merso_limits_rwa::cpi::accounts::AddNewLoan {
-                signer: ctx.accounts.bnpl_state.to_account_info(),
-                merso_master_program: ctx.accounts.merso_master_program.to_account_info(),
-                master_state: ctx.accounts.master_state.to_account_info(),
-                roles_state: ctx.accounts.roles_state.to_account_info(),
-                bnpl_customer_relation: ctx.accounts.bnpl_customer_relation.to_account_info(),
-                customer_config: ctx.accounts.customer_config.to_account_info(),
-                user_customer_config: ctx.accounts.user_customer_config.to_account_info(),
-                system_program: ctx.accounts.system_program.to_account_info(),
-            },
-            signer_seeds,
-        ),
-        bnpl_key,
-        customer_wallet,
-        user_address,
-    )?;
+    // CPI sin `CpiContext::to_account_infos()`: ese método añade el programa al final del
+    // slice; en algunos runtimes el emparejamiento meta↔info por índice desplaza cuentas y
+    // `add_new_loan` puede ver otra cuenta en el slot de `bnpl_customer_relation` (0xbbf).
+    let cpi_accounts = merso_limits_rwa::cpi::accounts::AddNewLoan {
+        signer: ctx.accounts.bnpl_state.to_account_info(),
+        merso_master_program: ctx.accounts.merso_master_program.to_account_info(),
+        master_state: ctx.accounts.master_state.to_account_info(),
+        roles_state: ctx.accounts.roles_state.to_account_info(),
+        bnpl_customer_relation: ctx.accounts.bnpl_customer_relation.to_account_info(),
+        customer_config: ctx.accounts.customer_config.to_account_info(),
+        user_customer_config: ctx.accounts.user_customer_config.to_account_info(),
+        system_program: ctx.accounts.system_program.to_account_info(),
+    };
+    let ix = anchor_lang::solana_program::instruction::Instruction {
+        program_id: ctx.accounts.limits_program.key(),
+        accounts: cpi_accounts.to_account_metas(None),
+        data: merso_limits_rwa::instruction::AddNewLoan {
+            merso_bnpl: bnpl_key,
+            customer_wallet,
+            user: user_address,
+        }
+        .data(),
+    };
+    invoke_signed(&ix, &cpi_accounts.to_account_infos(), signer_seeds)?;
 
     let now = Clock::get()?.unix_timestamp;
     let loan = &mut ctx.accounts.loan;

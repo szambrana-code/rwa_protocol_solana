@@ -1,5 +1,4 @@
 use anchor_lang::prelude::*;
-use anchor_lang::system_program;
 use merso_common::constants::{
     MASTER_SEED, MERSO_LIMITS_RWA_PROGRAM_ID, MERSO_MASTER_RWA_PROGRAM_ID, ROLES_STATE_SEED,
 };
@@ -33,12 +32,14 @@ pub struct AddNewCustomer<'info> {
         constraint = merso_master_program.executable @ BnplError::WrongMasterProgram
     )]
     pub merso_master_program: UncheckedAccount<'info>,
+    /// CHECK: PDA `master_state` del programa master RWA (`MASTER_SEED`).
     #[account(
         seeds = [MASTER_SEED],
         bump,
         seeds::program = merso_master_program.key()
     )]
     pub master_state: UncheckedAccount<'info>,
+    /// CHECK: PDA `roles_state` del programa master RWA (`ROLES_STATE_SEED`).
     #[account(
         seeds = [ROLES_STATE_SEED],
         bump,
@@ -167,22 +168,6 @@ pub fn handler(
         customer_wallet,
     )?;
 
-    let limits_cfg_space = 8 + merso_limits_rwa::state::CustomerConfig::LEN;
-    let rent_limits_cfg = Rent::get()?.minimum_balance(limits_cfg_space);
-    let limits_cfg_ai = ctx.accounts.limits_customer_config.to_account_info();
-    if limits_cfg_ai.data_is_empty() {
-        system_program::transfer(
-            CpiContext::new(
-                ctx.accounts.system_program.to_account_info(),
-                system_program::Transfer {
-                    from: ctx.accounts.authority.to_account_info(),
-                    to: ctx.accounts.bnpl_state.to_account_info(),
-                },
-            ),
-            rent_limits_cfg,
-        )?;
-    }
-
     let bump = ctx.accounts.bnpl_state.bump;
     let seeds: &[&[u8]] = &[BNPL_STATE_SEED, &[bump]];
     let signer_seeds: &[&[&[u8]]] = &[seeds];
@@ -191,6 +176,7 @@ pub fn handler(
         CpiContext::new_with_signer(
             ctx.accounts.limits_program.to_account_info(),
             merso_limits_rwa::cpi::accounts::SetCustomerAndUserLoansLimit {
+                payer: ctx.accounts.authority.to_account_info(),
                 signer: ctx.accounts.bnpl_state.to_account_info(),
                 merso_master_program: ctx.accounts.merso_master_program.to_account_info(),
                 master_state: ctx.accounts.master_state.to_account_info(),

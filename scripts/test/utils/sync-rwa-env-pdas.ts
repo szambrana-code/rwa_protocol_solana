@@ -1,0 +1,94 @@
+/**
+ * Deriva PDAs globales del stack RWA a partir de los Program IDs en `.env`
+ * y las imprime (o reescribe el bloque marcado en `.env` con --write).
+ *
+ * Uso (raíz del repo):
+ *   npx ts-node scripts/test/utils/sync-rwa-env-pdas.ts
+ *   npx ts-node scripts/test/utils/sync-rwa-env-pdas.ts --write
+ *
+ * Requiere en entorno (p. ej. `.env` cargado vía shell o variables ya exportadas):
+ *   MERSO_MASTER_RWA_PROGRAM_ID
+ *   MERSO_LIMITS_RWA_PROGRAM_ID
+ *   MERSO_POOL_RWA_PROGRAM_ID
+ *   MERSO_BNPL_RWA_PROGRAM_ID
+ */
+import { PublicKey } from "@solana/web3.js";
+import * as fs from "fs";
+import * as path from "path";
+
+import { loadEnvFileOptional } from "./env";
+import {
+  allowedBuyerPda,
+  bnplStatePda,
+  limitsAuthorityPda,
+  masterStatePda,
+  poolStatePda,
+  rolesStatePda,
+} from "./pdas";
+
+loadEnvFileOptional();
+
+function mustPid(name: string): PublicKey {
+  const raw = process.env[name]?.trim();
+  if (!raw) {
+    throw new Error(`Falta ${name} en .env o en el entorno.`);
+  }
+  return new PublicKey(raw);
+}
+
+function buildBlock(): string {
+  const masterPid = mustPid("MERSO_MASTER_RWA_PROGRAM_ID");
+  const limitsPid = mustPid("MERSO_LIMITS_RWA_PROGRAM_ID");
+  const poolPid = mustPid("MERSO_POOL_RWA_PROGRAM_ID");
+  const bnplPid = mustPid("MERSO_BNPL_RWA_PROGRAM_ID");
+
+  const masterState = masterStatePda(masterPid);
+  const rolesState = rolesStatePda(masterPid);
+  const limitsAuthority = limitsAuthorityPda(limitsPid);
+  const poolState = poolStatePda(poolPid);
+  const bnplState = bnplStatePda(bnplPid);
+  const allowedBuyerBnpl = allowedBuyerPda(poolPid, poolState, bnplState);
+
+  const lines = [
+    "# PDAs globales RWA (copiar al .env junto a los MERSO_*_PROGRAM_ID)",
+    `MERSO_MASTER_RWA_MASTER_STATE_PDA=${masterState.toBase58()}`,
+    `MERSO_MASTER_RWA_ROLES_STATE_PDA=${rolesState.toBase58()}`,
+    `MERSO_LIMITS_RWA_LIMITS_AUTHORITY_PDA=${limitsAuthority.toBase58()}`,
+    `MERSO_POOL_RWA_POOL_STATE_PDA=${poolState.toBase58()}`,
+    `MERSO_BNPL_RWA_BNPL_STATE_PDA=${bnplState.toBase58()}`,
+    `MERSO_POOL_RWA_ALLOWED_BUYER_BNPL_PDA=${allowedBuyerBnpl.toBase58()}`,
+  ];
+
+  return lines.join("\n") + "\n";
+}
+
+function writeSnippetFile(snippetPath: string, body: string): void {
+  const full = path.isAbsolute(snippetPath)
+    ? snippetPath
+    : path.join(process.cwd(), snippetPath);
+  fs.writeFileSync(full, body, "utf-8");
+}
+
+function main(): void {
+  const writeSnippet = process.argv.includes("--write-snippet");
+  const block = buildBlock();
+
+  if (writeSnippet) {
+    const out = ".env.rwa.pdas.snippet";
+    writeSnippetFile(out, block);
+    console.log(
+      `✅ Fragmento escrito en ${out} (fusiona manualmente con .env si quieres)`
+    );
+  }
+
+  console.log("\nCopiar o verificar en .env (además de los PROGRAM_ID):\n");
+  console.log(block.trimEnd());
+  console.log(
+    "\nNota: merso_authorization_rwa no tiene PDA de estado global; solo used_digest por mensaje."
+  );
+  console.log(
+    "\nOpcional: npm run env:sync-rwa-pdas:snippet → genera .env.rwa.pdas.snippet"
+  );
+}
+
+main();

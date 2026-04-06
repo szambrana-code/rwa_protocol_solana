@@ -833,6 +833,17 @@ describe("merso_bnpl_rwa", () => {
       .signers([ownerKp])
       .rpc();
 
+    await (limitsProgram.methods as any)
+      .ensureUserCustomerConfig(customerWallet, userKp.publicKey)
+      .accounts({
+        feePayer: ownerKp.publicKey,
+        userSigner: userKp.publicKey,
+        userCustomerConfig: limitsUserCustomerConfigPda,
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([ownerKp, userKp])
+      .rpc();
+
     await (bnplProgram.methods as any)
       .openBnplPurchase(
         customerWallet,
@@ -866,24 +877,30 @@ describe("merso_bnpl_rwa", () => {
     await (bnplProgram.methods as any)
       .depositAndWithdrawPoolForBnpl(customerWallet, itemId)
       .accounts({
-        user: userKp.publicKey,
-        feePayer: ownerKp.publicKey,
-        loan: loanPda,
-        mersoMasterProgram: masterProgramId,
-        masterState: masterStatePda,
-        rolesState: rolesStatePda,
-        bnplState: bnplStatePda,
-        customerConfig: bnplCustomerConfigPda,
-        poolProgram: poolProgramId,
-        poolState: poolStatePda,
-        allowedBuyer: allowedBuyerPda,
-        tokenMint: mint,
-        tokenProgram: TOKEN_PROGRAM_ID,
-        userTokenAccount,
-        poolTokenAccount,
-        bnplTokenAccount,
-        systemProgram: SystemProgram.programId,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        bnpl: {
+          user: userKp.publicKey,
+          feePayer: ownerKp.publicKey,
+          loan: loanPda,
+          mersoMasterProgram: masterProgramId,
+          masterState: masterStatePda,
+          rolesState: rolesStatePda,
+          bnplState: bnplStatePda,
+          customerConfig: bnplCustomerConfigPda,
+        },
+        pool: {
+          feePayer: ownerKp.publicKey,
+          bnplState: bnplStatePda,
+          poolProgram: poolProgramId,
+          poolState: poolStatePda,
+          allowedBuyer: allowedBuyerPda,
+          tokenMint: mint,
+          tokenProgram: TOKEN_PROGRAM_ID,
+          userTokenAccount,
+          poolTokenAccount,
+          bnplTokenAccount,
+          systemProgram: SystemProgram.programId,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        },
       })
       .signers([userKp, ownerKp])
       .rpc();
