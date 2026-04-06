@@ -10,6 +10,10 @@ use crate::state::{BNPLCustomerRelation, CustomerConfig};
 #[derive(Accounts)]
 #[instruction(merso_bnpl: Pubkey, customer_wallet: Pubkey)]
 pub struct SetCustomerAndUserLoansLimit<'info> {
+    /// Paga rent de `customer_config` al crear la PDA (debe ser cuenta sistema sin datos;
+    /// no puede ser el PDA BNPL).
+    #[account(mut)]
+    pub payer: Signer<'info>,
     #[account(mut)]
     pub signer: Signer<'info>,
     /// CHECK: programa master RWA fijado en common (§16.1 sustitución de cuenta)
@@ -39,7 +43,7 @@ pub struct SetCustomerAndUserLoansLimit<'info> {
     pub bnpl_customer_relation: Account<'info, BNPLCustomerRelation>,
     #[account(
         init_if_needed,
-        payer = signer,
+        payer = payer,
         space = 8 + CustomerConfig::LEN,
         seeds = [CUSTOMER_CONFIG_SEED, customer_wallet.as_ref()],
         bump

@@ -20,12 +20,14 @@ pub struct AddCustomerAllowedMint<'info> {
         constraint = merso_master_program.executable @ BnplError::WrongMasterProgram
     )]
     pub merso_master_program: UncheckedAccount<'info>,
+    /// CHECK: PDA `master_state` del programa master RWA (`MASTER_SEED`).
     #[account(
         seeds = [merso_common::constants::MASTER_SEED],
         bump,
         seeds::program = merso_master_program.key()
     )]
     pub master_state: UncheckedAccount<'info>,
+    /// CHECK: PDA `roles_state` del programa master RWA (`ROLES_STATE_SEED`).
     #[account(
         seeds = [merso_common::constants::ROLES_STATE_SEED],
         bump,

@@ -58,7 +58,11 @@
     "deploy:bnpl-rwa:no-build": "ts-node migrations/test/deploy-merso-bnpl-rwa.ts --skip-build",
     "deploy:bnpl-rwa:no-init": "ts-node migrations/test/deploy-merso-bnpl-rwa.ts --skip-init",
     "bnpl:rwa:purchase-one-tx-v0": "ts-node scripts/test/merso_bnpl_rwa/purchase-and-delegate-one-tx-v0.ts",
+    "bnpl:rwa:purchase-legacy-3tx": "BNPL_PURCHASE_USE_LEGACY_THREE_TX=1 ts-node scripts/test/merso_bnpl_rwa/purchase-and-delegate-one-tx-v0.ts",
     "bnpl:rwa:alt-create-extend": "ts-node scripts/test/merso_bnpl_rwa/create-extend-alt-purchase-flow.ts",
+    "env:sync-rwa-pdas": "ts-node scripts/test/utils/sync-rwa-env-pdas.ts",
+    "env:sync-rwa-pdas:snippet": "ts-node scripts/test/utils/sync-rwa-env-pdas.ts --write-snippet",
+    "rwa:create-spl-mint": "ts-node scripts/test/utils/create-spl-mint-and-mint.ts",
     "wallets:roles:create": "ts-node scripts/utils/PreConfigLocalnet/create-role-wallets.ts",
     "wallets:roles:airdrop": "ts-node scripts/utils/PreConfigLocalnet/airdrop-roles-localnet.ts"
   },

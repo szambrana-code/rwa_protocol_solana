@@ -68,6 +68,7 @@ async function main(): Promise<void> {
       new anchor.BN(userLimitStr)
     )
     .accounts({
+      payer: provider.wallet.publicKey,
       signer: provider.wallet.publicKey,
       mersoMasterProgram: master.programId,
       masterState: masterStatePda(master.programId),

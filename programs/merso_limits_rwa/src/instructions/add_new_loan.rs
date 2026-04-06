@@ -45,12 +45,11 @@ pub struct AddNewLoan<'info> {
         bump = customer_config.bump
     )]
     pub customer_config: Account<'info, CustomerConfig>,
+    /// Debe existir (p. ej. `ensure_user_customer_config` en la misma tx antes del CPI desde BNPL).
     #[account(
-        init_if_needed,
-        payer = signer,
-        space = 8 + UserCustomerConfig::LEN,
+        mut,
         seeds = [USER_CUSTOMER_CONFIG_SEED, customer_wallet.as_ref(), user.as_ref()],
-        bump
+        bump = user_customer_config.bump,
     )]
     pub user_customer_config: Account<'info, UserCustomerConfig>,
     pub system_program: Program<'info, System>,
@@ -89,13 +88,6 @@ pub fn handler(
         .ok_or(LimitsError::InvalidLimit)?;
 
     let user_cfg = &mut ctx.accounts.user_customer_config;
-    if user_cfg.customer_wallet == Pubkey::default() {
-        user_cfg.customer_wallet = customer_wallet;
-        user_cfg.user = user;
-        user_cfg.specific_user_loans = 0;
-        user_cfg.current_user_loans = 0;
-        user_cfg.bump = ctx.bumps.user_customer_config;
-    }
     require!(
         user_cfg.customer_wallet == customer_wallet && user_cfg.user == user,
         LimitsError::InvalidUserConfig

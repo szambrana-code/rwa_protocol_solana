@@ -43,6 +43,14 @@ pub mod merso_limits_rwa {
         )
     }
 
+    pub fn ensure_user_customer_config(
+        ctx: Context<EnsureUserCustomerConfig>,
+        customer_wallet: Pubkey,
+        user_wallet: Pubkey,
+    ) -> Result<()> {
+        instructions::ensure_user_customer_config::handler(ctx, customer_wallet, user_wallet)
+    }
+
     pub fn add_new_loan(
         ctx: Context<AddNewLoan>,
         merso_bnpl: Pubkey,

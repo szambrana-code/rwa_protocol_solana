@@ -180,6 +180,20 @@ describe("merso_limits_rwa", () => {
     await provider.connection.confirmTransaction(sig, "confirmed");
   }
 
+  /** `add_new_loan` ya no hace `init` de esta PDA (CPI BNPL); idempotente. */
+  async function ensureUserCustomerConfigForTests(): Promise<void> {
+    await (limitsProgram.methods as any)
+      .ensureUserCustomerConfig(testCustomer, testUser)
+      .accounts({
+        feePayer: bnplSignerKp.publicKey,
+        userSigner: randomUserKp.publicKey,
+        userCustomerConfig: userCustomerConfigPda,
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([bnplSignerKp, randomUserKp])
+      .rpc();
+  }
+
   async function ensureMasterReady() {
     const masterAcc = await provider.connection.getAccountInfo(masterStatePda);
     const rolesAcc = await provider.connection.getAccountInfo(rolesStatePda);
@@ -364,6 +378,7 @@ describe("merso_limits_rwa", () => {
           new anchor.BN(2)
         )
         .accounts({
+          payer: ownerKp.publicKey,
           signer: unauthorizedKp.publicKey,
           mersoMasterProgram: masterProgramId,
           masterState: masterStatePda,
@@ -372,7 +387,7 @@ describe("merso_limits_rwa", () => {
           customerConfig: customerConfigPda,
           systemProgram: SystemProgram.programId,
         })
-        .signers([unauthorizedKp])
+        .signers([ownerKp, unauthorizedKp])
         .rpc();
     } catch (e) {
       failed = txFailedWith(e, [/Unauthorized/i]);
@@ -392,6 +407,7 @@ describe("merso_limits_rwa", () => {
           new anchor.BN(2)
         )
         .accounts({
+          payer: bnplSignerKp.publicKey,
           signer: bnplSignerKp.publicKey,
           mersoMasterProgram: masterProgramId,
           masterState: masterStatePda,
@@ -423,6 +439,7 @@ describe("merso_limits_rwa", () => {
           new anchor.BN(3)
         )
         .accounts({
+          payer: bnplSignerKp.publicKey,
           signer: bnplSignerKp.publicKey,
           mersoMasterProgram: masterProgramId,
           masterState: masterStatePda,
@@ -450,6 +467,8 @@ describe("merso_limits_rwa", () => {
     const userExistsBefore = await provider.connection.getAccountInfo(
       userCustomerConfigPda
     );
+
+    await ensureUserCustomerConfigForTests();
 
     await (limitsProgram.methods as any)
       .addNewLoan(testBnpl, testCustomer, testUser)
@@ -485,6 +504,7 @@ describe("merso_limits_rwa", () => {
 
   it("add_new_loan: si se alcanza límite de usuario falla", async () => {
     await ensureMasterActive();
+    await ensureUserCustomerConfigForTests();
     const userCfg = await (
       limitsProgram.account as any
     ).userCustomerConfig.fetch(userCustomerConfigPda);

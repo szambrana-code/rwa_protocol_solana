@@ -72,14 +72,16 @@ pub struct AddUnpaymentRwa<'info> {
     /// CHECK: PDA `bnpl_customer_relation` de límites.
     #[account(
         seeds = [BNPL_CUSTOMER_RELATION_SEED, bnpl_state.key().as_ref(), customer_wallet.as_ref()],
-        bump
+        bump,
+        seeds::program = limits_program.key()
     )]
     pub bnpl_customer_relation: UncheckedAccount<'info>,
     /// CHECK: PDA `user_customer_config` de `merso_limits_rwa`.
     #[account(
         mut,
         seeds = [USER_CUSTOMER_CONFIG_SEED, customer_wallet.as_ref(), borrower.as_ref()],
-        bump
+        bump,
+        seeds::program = limits_program.key()
     )]
     pub user_customer_config: UncheckedAccount<'info>,
 }
