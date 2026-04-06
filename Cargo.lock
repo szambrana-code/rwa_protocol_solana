@@ -1016,6 +1016,7 @@ name = "merso_upfront_rwa"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
+ "anchor-spl",
  "merso_common",
  "solana-security-txt",
 ]
