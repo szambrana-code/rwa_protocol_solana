@@ -12,6 +12,8 @@
  *   MERSO_POOL_RWA_PROGRAM_ID
  *   MERSO_BNPL_RWA_PROGRAM_ID
  *   MERSO_UPFRONT_RWA_PROGRAM_ID
+ *
+ * Si existe RWA_TEST_LIMITS_CUSTOMER_PUBKEY, también imprime MERSO_UPFRONT_RWA_TEST_CUSTOMER_PDA.
  */
 import { PublicKey } from "@solana/web3.js";
 import * as fs from "fs";
@@ -21,6 +23,7 @@ import { loadEnvFileOptional } from "./env";
 import {
   allowedBuyerPda,
   bnplStatePda,
+  upfrontCustomerPda,
   upfrontStatePda,
   limitsAuthorityPda,
   masterStatePda,
@@ -52,6 +55,7 @@ function buildBlock(): string {
   const bnplState = bnplStatePda(bnplPid);
   const upfrontState = upfrontStatePda(upfrontPid);
   const allowedBuyerBnpl = allowedBuyerPda(poolPid, poolState, bnplState);
+  const allowedBuyerUpfront = allowedBuyerPda(poolPid, poolState, upfrontState);
 
   const lines = [
     "# PDAs globales RWA (copiar al .env junto a los MERSO_*_PROGRAM_ID)",
@@ -62,7 +66,22 @@ function buildBlock(): string {
     `MERSO_BNPL_RWA_BNPL_STATE_PDA=${bnplState.toBase58()}`,
     `MERSO_UPFRONT_RWA_UPFRONT_STATE_PDA=${upfrontState.toBase58()}`,
     `MERSO_POOL_RWA_ALLOWED_BUYER_BNPL_PDA=${allowedBuyerBnpl.toBase58()}`,
+    `MERSO_POOL_RWA_ALLOWED_BUYER_UPFRONT_PDA=${allowedBuyerUpfront.toBase58()}`,
   ];
+
+  const testCustomerPk = process.env.RWA_TEST_LIMITS_CUSTOMER_PUBKEY?.trim();
+  if (testCustomerPk) {
+    try {
+      const cust = new PublicKey(testCustomerPk);
+      const upfrontCust = upfrontCustomerPda(upfrontPid, cust);
+      lines.push(
+        `# Opcional: UpfrontCustomer para RWA_TEST_LIMITS_CUSTOMER_PUBKEY`,
+        `MERSO_UPFRONT_RWA_TEST_CUSTOMER_PDA=${upfrontCust.toBase58()}`
+      );
+    } catch {
+      /* ignorar pubkey inválida */
+    }
+  }
 
   return lines.join("\n") + "\n";
 }
