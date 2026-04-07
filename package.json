@@ -69,6 +69,7 @@
     "bnpl:rwa:alt-create-extend": "ts-node scripts/test/merso_bnpl_rwa/create-extend-alt-purchase-flow.ts",
     "env:sync-rwa-pdas": "ts-node scripts/test/utils/sync-rwa-env-pdas.ts",
     "env:sync-rwa-pdas:snippet": "ts-node scripts/test/utils/sync-rwa-env-pdas.ts --write-snippet",
+    "env:cluster": "ts-node scripts/utils/switch-rwa-cluster.ts",
     "rwa:create-spl-mint": "ts-node scripts/test/utils/create-spl-mint-and-mint.ts",
     "wallets:roles:create": "ts-node scripts/utils/PreConfigLocalnet/create-role-wallets.ts",
     "wallets:roles:airdrop": "ts-node scripts/utils/PreConfigLocalnet/airdrop-roles-localnet.ts"

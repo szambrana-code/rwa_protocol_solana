@@ -22,6 +22,7 @@ import {
   signAuthorizationDigestRwa,
 } from "../../scripts/test/utils/rwa-authorization-message";
 import { loadEnvFileOptional } from "../../scripts/test/utils/env";
+import { defaultRwaRolesDir } from "../../scripts/test/utils/rwa-roles-paths";
 import {
   getMersoAuthorizationRwaProgram,
   getMersoMasterRwaProgram,
@@ -32,8 +33,6 @@ const { PublicKey, Keypair, SystemProgram } = anchor.web3;
 const USED_DIGEST_SEED = Buffer.from("used_digest");
 const MASTER_SEED = Buffer.from("master");
 const ROLES_STATE_SEED = Buffer.from("roles_state");
-
-const DEFAULT_ROLES_DIR = path.join("wallets", "localnet", "roles");
 
 function ensureAnchorEnvDefaults(): void {
   if (!process.env.ANCHOR_PROVIDER_URL) {
@@ -73,14 +72,15 @@ function loadKeypairFromFile(filePath: string): Keypair {
 
 function loadOwnerKeypair(): Keypair {
   const p =
-    process.env.RWA_OWNER_WALLET ?? path.join(DEFAULT_ROLES_DIR, "owner.json");
+    process.env.RWA_OWNER_WALLET ??
+    path.join(defaultRwaRolesDir(), "owner.json");
   return loadKeypairFromFile(p);
 }
 
 function loadExecutorKeypair(): Keypair {
   const p =
     process.env.RWA_EXECUTOR_WALLET ??
-    path.join(DEFAULT_ROLES_DIR, "executor.json");
+    path.join(defaultRwaRolesDir(), "executor.json");
   return loadKeypairFromFile(p);
 }
 

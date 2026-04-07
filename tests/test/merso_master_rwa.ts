@@ -15,6 +15,8 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
+import { defaultRwaRolesDir } from "../../scripts/test/utils/rwa-roles-paths";
+
 const { PublicKey, Keypair } = anchor.web3;
 
 function loadEnvFileOptional(): void {
@@ -92,8 +94,6 @@ function loadProgram(provider: anchor.AnchorProvider): Program {
   return new Program(idl, provider);
 }
 
-const DEFAULT_ROLES_DIR = path.join("wallets", "localnet", "roles");
-
 function loadKeypairFromFile(filePath: string): Keypair {
   const full = path.isAbsolute(filePath)
     ? filePath
@@ -112,13 +112,11 @@ function loadRoleKeypairs(): {
   admin: Keypair;
   executor: Keypair;
 } {
-  const ownerPath =
-    process.env.RWA_OWNER_WALLET ?? path.join(DEFAULT_ROLES_DIR, "owner.json");
-  const adminPath =
-    process.env.RWA_ADMIN_WALLET ?? path.join(DEFAULT_ROLES_DIR, "admin.json");
+  const rd = defaultRwaRolesDir();
+  const ownerPath = process.env.RWA_OWNER_WALLET ?? path.join(rd, "owner.json");
+  const adminPath = process.env.RWA_ADMIN_WALLET ?? path.join(rd, "admin.json");
   const executorPath =
-    process.env.RWA_EXECUTOR_WALLET ??
-    path.join(DEFAULT_ROLES_DIR, "executor.json");
+    process.env.RWA_EXECUTOR_WALLET ?? path.join(rd, "executor.json");
 
   const owner = loadKeypairFromFile(ownerPath);
   const admin = loadKeypairFromFile(adminPath);

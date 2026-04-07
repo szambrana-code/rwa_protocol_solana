@@ -17,10 +17,9 @@ import * as path from "path";
 
 import { loadEnvFileOptional } from "../../scripts/test/utils/env";
 import { getMersoMasterRwaProgram } from "../../scripts/test/utils/program";
+import { defaultRwaRolesDir } from "../../scripts/test/utils/rwa-roles-paths";
 
 const { PublicKey, Keypair, SystemProgram } = anchor.web3;
-
-const DEFAULT_ROLES_DIR = path.join("wallets", "localnet", "roles");
 
 const MASTER_SEED = Buffer.from("master");
 const ROLES_STATE_SEED = Buffer.from("roles_state");
@@ -66,13 +65,11 @@ function loadKeypairFromFile(filePath: string): anchor.web3.Keypair {
 }
 
 function loadRoleKeypairs() {
-  const ownerPath =
-    process.env.RWA_OWNER_WALLET ?? path.join(DEFAULT_ROLES_DIR, "owner.json");
-  const adminPath =
-    process.env.RWA_ADMIN_WALLET ?? path.join(DEFAULT_ROLES_DIR, "admin.json");
+  const rd = defaultRwaRolesDir();
+  const ownerPath = process.env.RWA_OWNER_WALLET ?? path.join(rd, "owner.json");
+  const adminPath = process.env.RWA_ADMIN_WALLET ?? path.join(rd, "admin.json");
   const executorPath =
-    process.env.RWA_EXECUTOR_WALLET ??
-    path.join(DEFAULT_ROLES_DIR, "executor.json");
+    process.env.RWA_EXECUTOR_WALLET ?? path.join(rd, "executor.json");
 
   return {
     owner: loadKeypairFromFile(ownerPath),
