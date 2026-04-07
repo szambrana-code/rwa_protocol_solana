@@ -66,3 +66,39 @@ CREATE TABLE IF NOT EXISTS transactions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_transactions_hash ON transactions (hash);
+
+-- BNPL (Fase 4): préstamos on-chain + firma de la compra v0 (paralelo a item_sales/transactions Ethereum)
+CREATE TABLE IF NOT EXISTS loans (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    company_id UUID NOT NULL REFERENCES companies (id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    deployment_id UUID NOT NULL REFERENCES deployments (id) ON DELETE RESTRICT,
+    network_id INTEGER NOT NULL,
+    loan_pda VARCHAR(64) NOT NULL,
+    customer_wallet VARCHAR(64) NOT NULL,
+    buyer_wallet VARCHAR(64) NOT NULL,
+    item_id VARCHAR(64) NOT NULL,
+    item_mint VARCHAR(64) NOT NULL,
+    item_price_u64 VARCHAR(32) NOT NULL,
+    nonce VARCHAR(32) NOT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'tx_built',
+    purchase_tx_signature VARCHAR(128),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
+    UNIQUE (loan_pda, network_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_loans_status ON loans (status);
+CREATE INDEX IF NOT EXISTS idx_loans_company_id ON loans (company_id);
+
+CREATE TABLE IF NOT EXISTS loan_transactions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    loan_id UUID NOT NULL REFERENCES loans (id) ON DELETE CASCADE,
+    network_id INTEGER NOT NULL,
+    hash VARCHAR(128) NOT NULL,
+    tx_kind VARCHAR(32) NOT NULL DEFAULT 'bnpl_purchase_v0',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
+    UNIQUE (hash)
+);
+
+CREATE INDEX IF NOT EXISTS idx_loan_transactions_loan_id ON loan_transactions (loan_id);

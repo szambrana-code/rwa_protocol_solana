@@ -75,3 +75,13 @@ export async function verifyJWT(req: Request, res: Response, next: NextFunction)
     next(err);
   }
 }
+
+/** Solo JWT `type: "company"` con `company_id` (p. ej. compra BNPL). */
+export function requireCompany(req: Request, res: Response, next: NextFunction): void {
+  const u = req.user;
+  if (u?.type !== 'company' || !req.companyId) {
+    res.status(403).json({ error: 'Company token required' });
+    return;
+  }
+  next();
+}
