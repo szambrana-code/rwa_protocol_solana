@@ -5,6 +5,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { connectDatabase } from './config/database';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+import authRoutes from './routes/auth.routes';
 import healthRoutes from './routes/health.routes';
 import { logger } from './utils/logger';
 
@@ -17,6 +18,7 @@ app.use(compression());
 app.use(express.json({ limit: '1mb' }));
 
 app.use(healthRoutes);
+app.use(authRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
