@@ -30,12 +30,12 @@ import { existsSync } from "fs";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+
+import { loadEnvFileOptional } from "../../scripts/test/utils/env";
 // PublicKey/Keypair vía anchor.web3 (no requiere @solana/web3.js aparte)
 
 const PROGRAM_NAME = "merso_master_rwa";
 const DEFAULT_ROLES_DIR = path.join("wallets", "localnet", "roles");
-/** Wallet de despliegue = RWA_OWNER_PUBKEY (owner de roles localnet). */
-const DEFAULT_DEPLOYER_WALLET = path.join(DEFAULT_ROLES_DIR, "owner.json");
 
 /** Forma del MasterState/account desde el IDL (para type-safe access en scripts). */
 interface MasterStateAccount {
@@ -351,6 +351,8 @@ function resolveRolePubkey(
 }
 
 async function main() {
+  loadEnvFileOptional();
+
   const args = process.argv.slice(2);
   const skipBuild = args.includes("--skip-build");
   const skipInit = args.includes("--skip-init");
@@ -359,19 +361,24 @@ async function main() {
   console.log("====================================\n");
 
   let cluster = process.env.ANCHOR_PROVIDER_URL ?? "http://localhost:8899";
-  // Wallet de despliegue = RWA owner (RWA_OWNER_PUBKEY). Por defecto: wallets/localnet/roles/owner.json
+  const rolesDirForDeployer = process.env.RWA_ROLES_DIR ?? DEFAULT_ROLES_DIR;
+  const defaultDeployerWallet = path.resolve(
+    process.cwd(),
+    rolesDirForDeployer,
+    "owner.json"
+  );
+  // Wallet de despliegue = RWA owner; por defecto owner.json bajo RWA_ROLES_DIR o localnet.
   let walletPath = process.env.ANCHOR_WALLET;
   if (!walletPath || walletPath === "") {
-    walletPath = path.resolve(process.cwd(), DEFAULT_DEPLOYER_WALLET);
+    walletPath = defaultDeployerWallet;
     if (!existsSync(walletPath)) {
       console.error(
         `❌ Wallet de despliegue (RWA owner) no encontrada: ${walletPath}`
       );
       console.log(
-        "   Crea las wallets de roles: npm run wallets:roles:create -- wallets/localnet/roles"
-      );
-      console.log(
-        "   O define ANCHOR_WALLET con la ruta al keypair del owner."
+        "   Crea las wallets de roles (p. ej. npm run wallets:roles:create -- " +
+          rolesDirForDeployer +
+          ") o define ANCHOR_WALLET con la ruta al keypair del owner."
       );
       process.exit(1);
     }
