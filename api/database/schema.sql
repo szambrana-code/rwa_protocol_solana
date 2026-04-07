@@ -1,0 +1,2 @@
+-- Esquema PostgreSQL — definir en fase 2 (ver guía §4).
+-- Ejecutar migraciones cuando existan en database/migrations/.
