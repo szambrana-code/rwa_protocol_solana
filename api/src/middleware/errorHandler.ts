@@ -39,7 +39,26 @@ export function errorHandler(
     path: req.path,
     method: req.method,
     statusCode: status,
+    event_type: 'http_error',
   });
+
+  if (status === 500 && process.env.EMAIL_ERROR_NOTIFY !== 'false') {
+    const detailLines = [
+      `${req.method} ${req.path}`,
+      `status: ${String(status)}`,
+      err instanceof Error ? err.stack ?? err.message : String(err),
+    ];
+    void import('../services/Email.service')
+      .then(({ EmailService }) =>
+        EmailService.sendOperationalAlert({
+          title: `Error 500 ${req.method} ${req.path}`,
+          detail: detailLines.join('\n\n'),
+        })
+      )
+      .catch(() => {
+        /* evitar bucle si el módulo de email falla al cargar */
+      });
+  }
 
   const body: { success: false; message: string; code?: string } = {
     success: false,
