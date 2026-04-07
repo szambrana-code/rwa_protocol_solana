@@ -1,0 +1,129 @@
+import { getPool } from '../config/database';
+
+export type LoanRow = {
+  id: string;
+  company_id: string;
+  user_id: string;
+  deployment_id: string;
+  network_id: number;
+  loan_pda: string;
+  customer_wallet: string;
+  buyer_wallet: string;
+  item_id: string;
+  item_mint: string;
+  item_price_u64: string;
+  nonce: string;
+  status: string;
+  purchase_tx_signature: string | null;
+  created_at: Date;
+  updated_at: Date;
+};
+
+export async function insertLoan(row: {
+  company_id: string;
+  user_id: string;
+  deployment_id: string;
+  network_id: number;
+  loan_pda: string;
+  customer_wallet: string;
+  buyer_wallet: string;
+  item_id: string;
+  item_mint: string;
+  item_price_u64: string;
+  nonce: string;
+}): Promise<string> {
+  const pool = getPool();
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO loans (
+      company_id, user_id, deployment_id, network_id, loan_pda,
+      customer_wallet, buyer_wallet, item_id, item_mint, item_price_u64, nonce, status
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'tx_built')
+    RETURNING id`,
+    [
+      row.company_id,
+      row.user_id,
+      row.deployment_id,
+      row.network_id,
+      row.loan_pda,
+      row.customer_wallet,
+      row.buyer_wallet,
+      row.item_id,
+      row.item_mint,
+      row.item_price_u64,
+      row.nonce,
+    ]
+  );
+  return rows[0]!.id;
+}
+
+export async function getLoanByIdForCompany(
+  loanId: string,
+  companyId: string
+): Promise<LoanRow | null> {
+  const pool = getPool();
+  const { rows } = await pool.query<LoanRow>(
+    'SELECT * FROM loans WHERE id = $1 AND company_id = $2',
+    [loanId, companyId]
+  );
+  return rows[0] ?? null;
+}
+
+/** Préstamos aún no confirmados on-chain (webhook/worker). */
+export async function listLoansPendingOnChain(limit: number): Promise<LoanRow[]> {
+  const pool = getPool();
+  const { rows } = await pool.query<LoanRow>(
+    `SELECT * FROM loans
+     WHERE status IN ('tx_built', 'submitted')
+     ORDER BY created_at DESC
+     LIMIT $1`,
+    [limit]
+  );
+  return rows;
+}
+
+export async function insertLoanTransactionIfNew(
+  loanId: string,
+  networkId: number,
+  hash: string,
+  txKind = 'bnpl_purchase_v0'
+): Promise<boolean> {
+  const pool = getPool();
+  const r = await pool.query(
+    `INSERT INTO loan_transactions (loan_id, network_id, hash, tx_kind)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (hash) DO NOTHING
+     RETURNING id`,
+    [loanId, networkId, hash, txKind]
+  );
+  return (r.rowCount ?? 0) > 0;
+}
+
+export async function markLoanConfirmed(loanId: string, signature: string): Promise<void> {
+  const pool = getPool();
+  await pool.query(
+    `UPDATE loans SET status = 'confirmed', purchase_tx_signature = $2, updated_at = (now() AT TIME ZONE 'UTC')
+     WHERE id = $1 AND status <> 'confirmed'`,
+    [loanId, signature]
+  );
+}
+
+export async function markLoanSubmitted(loanId: string, signature: string): Promise<void> {
+  const pool = getPool();
+  await pool.query(
+    `UPDATE loans SET status = 'submitted', purchase_tx_signature = $2, updated_at = (now() AT TIME ZONE 'UTC')
+     WHERE id = $1`,
+    [loanId, signature]
+  );
+}
+
+export async function findLoanByLoanPdaAndStatuses(
+  loanPda: string,
+  statuses: string[]
+): Promise<LoanRow | null> {
+  const pool = getPool();
+  const { rows } = await pool.query<LoanRow>(
+    `SELECT * FROM loans WHERE loan_pda = $1 AND status = ANY($2::text[]) ORDER BY created_at DESC LIMIT 1`,
+    [loanPda, statuses]
+  );
+  return rows[0] ?? null;
+}
