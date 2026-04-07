@@ -11,6 +11,8 @@ const CUSTOMER_ALLOWED_MINT_SEED = Buffer.from('customer_allowed_mint');
 const LOAN_SEED = Buffer.from('loan');
 const POOL_STATE_SEED = Buffer.from('pool_state');
 const ALLOWED_BUYER_SEED = Buffer.from('allowed_buyer');
+const UPFRONT_STATE_SEED = Buffer.from('upfront_state');
+const UPFRONT_CUSTOMER_SEED = Buffer.from('upfront_customer');
 
 export function masterStatePda(programId: PublicKey): PublicKey {
   const [pda] = PublicKey.findProgramAddressSync([MASTER_SEED], programId);
@@ -107,6 +109,19 @@ export function loanPda(
   const [pda] = PublicKey.findProgramAddressSync(
     [LOAN_SEED, customerWallet.toBuffer(), userWallet.toBuffer(), itemIdLe],
     bnplProgramId
+  );
+  return pda;
+}
+
+export function upfrontStatePda(upfrontProgramId: PublicKey): PublicKey {
+  const [pda] = PublicKey.findProgramAddressSync([UPFRONT_STATE_SEED], upfrontProgramId);
+  return pda;
+}
+
+export function upfrontCustomerPda(upfrontProgramId: PublicKey, customerWallet: PublicKey): PublicKey {
+  const [pda] = PublicKey.findProgramAddressSync(
+    [UPFRONT_CUSTOMER_SEED, customerWallet.toBuffer()],
+    upfrontProgramId
   );
   return pda;
 }
