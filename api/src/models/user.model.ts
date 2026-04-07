@@ -24,3 +24,23 @@ export async function getOrCreateUserByWallet(
   );
   return rows[0]!;
 }
+
+/** Email real del usuario (excluye placeholder generado solo por wallet). */
+export async function getUserEmailForNotification(
+  companyId: string,
+  userId: string
+): Promise<string | null> {
+  const pool = getPool();
+  const { rows } = await pool.query<{ email: string }>(
+    'SELECT email FROM users WHERE id = $1 AND company_id = $2 LIMIT 1',
+    [userId, companyId]
+  );
+  const email = rows[0]?.email?.trim();
+  if (!email || !email.includes('@')) {
+    return null;
+  }
+  if (email.includes('@rwa-api.placeholder')) {
+    return null;
+  }
+  return email;
+}

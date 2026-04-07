@@ -2,13 +2,16 @@ import type { Request, Response } from 'express';
 import { PublicKey } from '@solana/web3.js';
 import { getCompanyById } from '../models/company.model';
 import { getDeploymentByNetworkId } from '../models/deployment.model';
-import { getOrCreateUserByWallet } from '../models/user.model';
+import { getOrCreateUserByWallet, getUserEmailForNotification } from '../models/user.model';
 import { HttpError } from '../middleware/errorHandler';
 import { BnplPurchaseService } from '../services/BnplPurchase.service';
 import { PurchaseReconciliationService } from '../services/PurchaseReconciliation.service';
 import { UpfrontConfirmationService } from '../services/UpfrontConfirmation.service';
 import { UpfrontPurchaseService } from '../services/UpfrontPurchase.service';
 import { logger } from '../utils/logger';
+import { EmailService } from '../services/Email.service';
+import { getLoanByIdForCompany } from '../models/loan.model';
+import { getItemSaleByIdForCompany } from '../models/item-sale.model';
 
 export class BnplController {
   static async mersoBuyItem(req: Request, res: Response): Promise<void> {
@@ -134,6 +137,23 @@ export class BnplController {
           message:
             'Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-upfront-confirm con itemSaleId y signature.',
         });
+        {
+          const to = await getUserEmailForNotification(companyId, userRow.id);
+          if (to) {
+            void EmailService.sendUpfrontPrepareSign({
+              toEmail: to,
+              companyName: company.name,
+              itemSaleId: result.itemSaleId,
+              itemId: String(itemIdBn),
+            }).catch((e) =>
+              logger.error(
+                'email upfront prepare',
+                e instanceof Error ? e : new Error(String(e)),
+                { item_sale_id: result.itemSaleId }
+              )
+            );
+          }
+        }
         return;
       }
 
@@ -171,6 +191,24 @@ export class BnplController {
         message:
           'Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature.',
       });
+      {
+        const to = await getUserEmailForNotification(companyId, userRow.id);
+        if (to) {
+          void EmailService.sendBnplPrepareSign({
+            toEmail: to,
+            companyName: company.name,
+            loanPda: result.loanPda,
+            loanId: result.loanId,
+            itemId: String(itemIdBn),
+          }).catch((e) =>
+            logger.error(
+              'email bnpl prepare',
+              e instanceof Error ? e : new Error(String(e)),
+              { loan_id: result.loanId }
+            )
+          );
+        }
+      }
     } catch (err) {
       if (err instanceof HttpError) {
         res.status(err.statusCode).json({ error: err.message, code: err.code });
@@ -198,6 +236,26 @@ export class BnplController {
     }
     try {
       await UpfrontConfirmationService.confirmPurchase(itemSaleId, companyId, signature);
+      const sale = await getItemSaleByIdForCompany(itemSaleId, companyId);
+      const company = await getCompanyById(companyId);
+      if (sale && company) {
+        const to = await getUserEmailForNotification(companyId, sale.user_id);
+        if (to) {
+          void EmailService.sendUpfrontCompleted({
+            toEmail: to,
+            companyName: company.name,
+            itemSaleId,
+            itemId: sale.item_id,
+            signature,
+          }).catch((e) =>
+            logger.error(
+              'email upfront completed',
+              e instanceof Error ? e : new Error(String(e)),
+              { item_sale_id: itemSaleId }
+            )
+          );
+        }
+      }
       res.json({ success: true });
     } catch (err) {
       if (err instanceof HttpError) {
@@ -226,6 +284,27 @@ export class BnplController {
     }
     try {
       await PurchaseReconciliationService.confirmPurchase(loanId, companyId, signature);
+      const loan = await getLoanByIdForCompany(loanId, companyId);
+      const company = await getCompanyById(companyId);
+      if (loan && company) {
+        const to = await getUserEmailForNotification(companyId, loan.user_id);
+        if (to) {
+          void EmailService.sendBnplPurchaseOpened({
+            toEmail: to,
+            companyName: company.name,
+            loanPda: loan.loan_pda,
+            loanId: loan.id,
+            itemId: loan.item_id,
+            signature,
+          }).catch((e) =>
+            logger.error(
+              'email bnpl opened',
+              e instanceof Error ? e : new Error(String(e)),
+              { loan_id: loanId }
+            )
+          );
+        }
+      }
       res.json({ success: true });
     } catch (err) {
       if (err instanceof HttpError) {
