@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS transactions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_transactions_hash ON transactions (hash);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_hash_unique ON transactions (hash);
 
 -- BNPL (Fase 4): préstamos on-chain + firma de la compra v0 (paralelo a item_sales/transactions Ethereum)
 CREATE TABLE IF NOT EXISTS loans (
@@ -102,3 +103,19 @@ CREATE TABLE IF NOT EXISTS loan_transactions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_loan_transactions_loan_id ON loan_transactions (loan_id);
+
+-- Upfront (Fase 5): extensión de item_sales
+CREATE TABLE IF NOT EXISTS upfront_purchases (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    item_sale_id UUID NOT NULL REFERENCES item_sales (id) ON DELETE CASCADE,
+    used_digest_pda VARCHAR(64) NOT NULL,
+    digest_hex VARCHAR(128),
+    nonce VARCHAR(32) NOT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'tx_built',
+    purchase_tx_signature VARCHAR(128),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
+    UNIQUE (item_sale_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_upfront_purchases_status ON upfront_purchases (status);

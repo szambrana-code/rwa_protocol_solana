@@ -6,6 +6,8 @@ import { getOrCreateUserByWallet } from '../models/user.model';
 import { HttpError } from '../middleware/errorHandler';
 import { BnplPurchaseService } from '../services/BnplPurchase.service';
 import { PurchaseReconciliationService } from '../services/PurchaseReconciliation.service';
+import { UpfrontConfirmationService } from '../services/UpfrontConfirmation.service';
+import { UpfrontPurchaseService } from '../services/UpfrontPurchase.service';
 import { logger } from '../utils/logger';
 
 export class BnplController {
@@ -25,11 +27,6 @@ export class BnplController {
       nonce: nonceBody,
       tokenProgram: tokenProgramBody,
     } = req.body as Record<string, unknown>;
-
-    if (paymentMode && String(paymentMode).toUpperCase() === 'UPFRONT') {
-      res.status(400).json({ error: 'UPFRONT no soportado en este endpoint; usa el flujo upfront.' });
-      return;
-    }
 
     let itemIdBn: bigint;
     let itemPriceBn: bigint;
@@ -100,6 +97,46 @@ export class BnplController {
           ? BigInt(String(nonceBody))
           : BigInt(Date.now());
 
+      const modeRaw =
+        paymentMode !== undefined && paymentMode !== null && String(paymentMode) !== ''
+          ? String(paymentMode).toUpperCase()
+          : String(company.default_payment_mode).toUpperCase();
+      const isUpfront = modeRaw === 'UPFRONT';
+
+      if (isUpfront) {
+        const result = await UpfrontPurchaseService.buildUpfrontPurchaseTransaction({
+          companyId,
+          userId: userRow.id,
+          deploymentId: deployment.id,
+          networkId: deployment.network_id,
+          deployment: {
+            master_address: deployment.master_address,
+            authorization_address: deployment.authorization_address,
+            upfront_address: deployment.upfront_address,
+          },
+          buyerWallet: buyerPk,
+          customerWallet,
+          itemId: itemIdBn,
+          itemMint,
+          itemPrice: itemPriceBn,
+          nonce: nonceBn,
+        });
+        res.json({
+          success: true,
+          paymentMode: 'UPFRONT',
+          itemSaleId: result.itemSaleId,
+          upfrontPurchaseId: result.upfrontPurchaseId,
+          usedDigestPda: result.usedDigestPda,
+          transactionBase64: result.transactionBase64,
+          blockhash: result.blockhash,
+          lastValidBlockHeight: result.lastValidBlockHeight,
+          digestHex: result.digestHex,
+          message:
+            'Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-upfront-confirm con itemSaleId y signature.',
+        });
+        return;
+      }
+
       const result = await BnplPurchaseService.buildPurchaseTransactionV0({
         companyId,
         userId: userRow.id,
@@ -123,6 +160,7 @@ export class BnplController {
 
       res.json({
         success: true,
+        paymentMode: 'PNPL',
         loanId: result.loanId,
         loanPda: result.loanPda,
         usedDigestPda: result.usedDigestPda,
@@ -143,7 +181,35 @@ export class BnplController {
         err instanceof Error ? err : new Error(String(err)),
         { company_id: companyId }
       );
-      res.status(500).json({ error: 'Failed to build BNPL purchase' });
+      res.status(500).json({ error: 'Failed to build purchase' });
+    }
+  }
+
+  static async mersoUpfrontConfirm(req: Request, res: Response): Promise<void> {
+    const companyId = req.companyId;
+    if (!companyId) {
+      res.status(403).json({ error: 'Se requiere token de compañía' });
+      return;
+    }
+    const { itemSaleId, signature } = req.body as { itemSaleId?: string; signature?: string };
+    if (!itemSaleId || !signature) {
+      res.status(400).json({ error: 'itemSaleId y signature son obligatorios' });
+      return;
+    }
+    try {
+      await UpfrontConfirmationService.confirmPurchase(itemSaleId, companyId, signature);
+      res.json({ success: true });
+    } catch (err) {
+      if (err instanceof HttpError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
+      logger.error(
+        'mersoUpfrontConfirm',
+        err instanceof Error ? err : new Error(String(err)),
+        { itemSaleId }
+      );
+      res.status(500).json({ error: 'Confirmación upfront fallida' });
     }
   }
 

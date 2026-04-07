@@ -8,7 +8,10 @@
     "start": "node dist/index.js",
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "lint": "eslint src",
-    "migrate": "ts-node scripts/run-migrations.ts"
+    "migrate": "ts-node scripts/run-migrations.ts",
+    "test-api:bnpl": "bash scripts/test-api-bnpl-purchase.sh",
+    "test-api:upfront": "bash scripts/test-api-upfront-purchase.sh",
+    "test-api:complete": "ts-node scripts/test-api-complete.ts"
   },
   "keywords": [
     "rwa",

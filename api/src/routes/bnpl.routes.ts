@@ -25,4 +25,14 @@ router.post(
   }
 );
 
+router.post(
+  '/merso-upfront-confirm',
+  verifyJWT,
+  requireCompany,
+  requireBodyParams('itemSaleId', 'signature'),
+  (req, res, next) => {
+    void BnplController.mersoUpfrontConfirm(req, res).catch(next);
+  }
+);
+
 export default router;
