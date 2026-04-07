@@ -9,6 +9,10 @@ Guía de construcción por fases: `docs/GUIA_CONSTRUCCION_API_RWA_SOLANA.md` (ra
 - Estructura de carpetas según la guía §3
 - Punto de entrada mínimo: `npm run dev`
 
+## Base de datos (paridad Ethereum)
+
+`database/schema.sql` define las tablas **`companies`**, **`users`**, **`deployments`**, **`item_sales`**, **`transactions`** con los mismos nombres que `rwa_protocol-ethereum/src/database/` (los valores en `deployments.*_address` son Program IDs Solana Base58). Ver `docs/GUIA_CONSTRUCCION_API_RWA_SOLANA.md` §4.
+
 ## Requisitos
 
 - Node ≥ 18
