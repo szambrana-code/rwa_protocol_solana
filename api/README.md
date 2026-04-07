@@ -3,15 +3,19 @@
 Backend REST para el protocolo RWA (BNPL + upfront) sobre Solana.  
 Guía de construcción por fases: `docs/GUIA_CONSTRUCCION_API_RWA_SOLANA.md` (raíz del monorepo).
 
-## Fase 0 (actual)
+## Fase 7 (documentación y hardening)
 
-- TypeScript, ESLint, Prettier, `dotenv`
-- Estructura de carpetas según la guía §3
-- Punto de entrada mínimo: `npm run dev`
+- **OpenAPI 3** servido en **`/api-docs`** (Swagger UI) y **`/api-docs.json`**.
+- **Guía de operación** (despliegue, proxy, rate limit, webhook, auditoría): [`docs/OPERACION.md`](./docs/OPERACION.md).
+- **Rate limiting** opcional (`RATE_LIMIT_ENABLED=true`), con límites separados para `POST /auth`.
+- **Scripts** `npm run audit:deps` y `npm run audit:deps:prod` para revisión de dependencias.
+- **`TRUST_PROXY=true`** cuando la API está detrás de un proxy (IPs reales para rate limit).
+
+Desactivar documentación en producción: `SWAGGER_ENABLED=false`.
 
 ## Base de datos (paridad Ethereum)
 
-`database/schema.sql` define las tablas **`companies`**, **`users`**, **`deployments`**, **`item_sales`**, **`transactions`** con los mismos nombres que `rwa_protocol-ethereum/src/database/` (los valores en `deployments.*_address` son Program IDs Solana Base58). Ver `docs/GUIA_CONSTRUCCION_API_RWA_SOLANA.md` §4.
+`database/schema.sql` define las tablas **`companies`**, **`users`**, **`deployments`**, **`item_sales`**, **`transactions`** con los mismos nombres que `rwa_protocol-ethereum/src/database/` (los valores en `deployments.*_address` son Program IDs Solana Base58). Ver la guía del monorepo §4.
 
 ## Requisitos
 
@@ -26,15 +30,22 @@ npm install
 npm run dev
 ```
 
+Abrir en el navegador: `http://localhost:3000/api-docs` (puerto según `PORT`).
+
 ## Scripts
 
-| Script            | Descripción        |
-|-------------------|--------------------|
-| `npm run dev`     | `ts-node-dev` hot  |
-| `npm run build`   | `tsc` → `dist/`    |
-| `npm run start`   | `node dist/index.js` |
-| `npm run lint`    | ESLint             |
-| `npm run format`  | Prettier write     |
+| Script                    | Descripción                          |
+|---------------------------|--------------------------------------|
+| `npm run dev`             | `ts-node-dev` hot                    |
+| `npm run build`           | `tsc` → `dist/`                      |
+| `npm run start`           | `node dist/index.js`                 |
+| `npm run lint`            | ESLint                               |
+| `npm run migrate`         | Migraciones SQL                      |
+| `npm run audit:deps`      | `npm audit` (incluye devDependencies)|
+| `npm run audit:deps:prod` | `npm audit --omit=dev`               |
+| `npm run test-api:bnpl`   | Script bash de prueba BNPL           |
+| `npm run test-api:upfront`| Script bash de prueba upfront        |
+| `npm run test-api:complete` | Flujo completo TypeScript       |
 
 ## Postgres local (opcional)
 

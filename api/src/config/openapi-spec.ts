@@ -1,0 +1,438 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+function apiVersion(): string {
+  try {
+    const pkgPath = join(__dirname, '../../package.json');
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { version?: string };
+    return pkg.version ?? '0.1.0';
+  } catch {
+    return '0.1.0';
+  }
+}
+
+/**
+ * Especificación OpenAPI 3.0 — documentación completa de la API REST (Fase 7).
+ */
+export function getOpenApiSpec(): Record<string, unknown> {
+  const publicUrl = process.env.API_PUBLIC_URL?.trim();
+  const servers = publicUrl
+    ? [{ url: publicUrl, description: 'Entorno configurado (API_PUBLIC_URL)' }]
+    : [{ url: '/', description: 'Host actual (mismo origen)' }];
+
+  return {
+    openapi: '3.0.3',
+    info: {
+      title: 'Merso RWA API (Solana)',
+      version: apiVersion(),
+      description: [
+        'API REST para compras **BNPL** y **upfront** sobre Solana.',
+        '',
+        '**Autenticación compañía:** `POST /auth` con `company_id` y `api_key` devuelve un JWT (`type: company`).',
+        'Incluir en rutas protegidas: `Authorization: Bearer <token>`.',
+        '',
+        '**JWT admin:** `type: admin` firmado con `JWT_MERSO_SECRET` (paridad con el stack Ethereum).',
+        'Sirve para `GET /get-master-status` y otros endpoints administrativos.',
+        '',
+        '**Upfront:** mismo flujo que BNPL usando `POST /merso-buy-item` con `paymentMode: UPFRONT` o el `default_payment_mode` de la compañía.',
+      ].join('\n'),
+      contact: {
+        name: 'Merso RWA',
+      },
+    },
+    servers,
+    tags: [
+      { name: 'Health', description: 'Comprobaciones de vida' },
+      { name: 'Auth', description: 'Token JWT de compañía' },
+      { name: 'BNPL', description: 'Compra a plazos y upfront' },
+      { name: 'Admin', description: 'Lectura on-chain / estado master' },
+      { name: 'Webhooks', description: 'Integración Helius' },
+    ],
+    paths: {
+      '/health': {
+        get: {
+          tags: ['Health'],
+          summary: 'Estado del servicio',
+          operationId: 'getHealth',
+          responses: {
+            '200': {
+              description: 'OK',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/HealthResponse' },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/ping': {
+        get: {
+          tags: ['Health'],
+          summary: 'Ping simple',
+          operationId: 'getPing',
+          responses: {
+            '200': {
+              description: 'OK',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/PingResponse' },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/auth': {
+        post: {
+          tags: ['Auth'],
+          summary: 'Obtener JWT de compañía',
+          description:
+            'Valida `api_key` (bcrypt) y emite JWT firmado con el `jwt_secret` de la compañía. Duración típica 12 h.',
+          operationId: 'postAuth',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/AuthRequest' },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Token emitido',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/AuthSuccess' },
+                },
+              },
+            },
+            '400': { description: 'Faltan campos', content: errorContent() },
+            '401': { description: 'Credenciales inválidas', content: errorContent() },
+            '404': { description: 'Compañía no encontrada', content: errorContent() },
+            '500': { description: 'Error interno', content: errorContent() },
+          },
+        },
+      },
+      '/merso-buy-item': {
+        post: {
+          tags: ['BNPL'],
+          summary: 'Construir transacción de compra (BNPL o upfront)',
+          description:
+            'Requiere JWT `type: company`. Crea registro en BD y devuelve `transactionBase64` para firmar con la wallet del comprador (`userAddress`).',
+          operationId: 'postMersoBuyItem',
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/MersoBuyItemRequest' },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Transacción lista (modo PNPL o UPFRONT)',
+              content: {
+                'application/json': {
+                  schema: {
+                    oneOf: [
+                      { $ref: '#/components/schemas/MersoBuyItemPnplResponse' },
+                      { $ref: '#/components/schemas/MersoBuyItemUpfrontResponse' },
+                    ],
+                  },
+                },
+              },
+            },
+            '400': { description: 'Parámetros inválidos', content: errorContent() },
+            '403': { description: 'Token de compañía requerido', content: errorContent() },
+            '404': { description: 'Compañía o despliegue no encontrado', content: errorContent() },
+            '422': { description: 'Sin despliegue en BD para la red por defecto', content: errorContent() },
+            '500': { description: 'Error al construir la compra', content: errorContent() },
+          },
+        },
+      },
+      '/merso-bnpl-confirm': {
+        post: {
+          tags: ['BNPL'],
+          summary: 'Confirmar compra BNPL on-chain',
+          description:
+            'Verifica la transacción en Solana y marca el préstamo como confirmado.',
+          operationId: 'postMersoBnplConfirm',
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/MersoBnplConfirmRequest' },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Confirmación aplicada',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/SuccessFlag' },
+                },
+              },
+            },
+            '400': { description: 'Firma o préstamo inválido', content: errorContent() },
+            '403': { description: 'Token de compañía requerido', content: errorContent() },
+            '404': { description: 'Préstamo no encontrado', content: errorContent() },
+            '500': { description: 'Error interno', content: errorContent() },
+          },
+        },
+      },
+      '/merso-upfront-confirm': {
+        post: {
+          tags: ['BNPL'],
+          summary: 'Confirmar compra upfront on-chain',
+          operationId: 'postMersoUpfrontConfirm',
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/MersoUpfrontConfirmRequest' },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Confirmación aplicada',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/SuccessFlag' },
+                },
+              },
+            },
+            '400': { description: 'Transacción inválida o digest no coincide', content: errorContent() },
+            '403': { description: 'Token de compañía requerido', content: errorContent() },
+            '404': { description: 'Venta o registro upfront no encontrado', content: errorContent() },
+            '500': { description: 'Error interno', content: errorContent() },
+          },
+        },
+      },
+      '/get-master-status': {
+        get: {
+          tags: ['Admin'],
+          summary: 'Estado del programa master RWA (lectura RPC)',
+          description: 'Acepta JWT `type: admin` o `type: company`. Usa `ANCHOR_PROVIDER_URL` / RPC configurado.',
+          operationId: 'getMasterStatus',
+          security: [{ BearerAuth: [] }],
+          responses: {
+            '200': {
+              description: 'Estado on-chain',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/MasterStatusResponse' },
+                },
+              },
+            },
+            '401': { description: 'Sin token o token inválido', content: errorContent() },
+            '500': { description: 'Error de lectura Solana o misconfiguración', content: errorContent() },
+          },
+        },
+      },
+      '/helius-webhook': {
+        post: {
+          tags: ['Webhooks'],
+          summary: 'Webhook Helius (reconciliación de firmas)',
+          description:
+            'Cabecera `Authorization: Bearer <HELIUS_WEBHOOK_SECRET>` o `x-webhook-secret: <secreto>`. Cuerpo: payload JSON de Helius.',
+          operationId: 'postHeliusWebhook',
+          parameters: [
+            {
+              name: 'Authorization',
+              in: 'header',
+              required: false,
+              schema: { type: 'string' },
+              description: 'Bearer token igual a HELIUS_WEBHOOK_SECRET',
+            },
+            {
+              name: 'x-webhook-secret',
+              in: 'header',
+              required: false,
+              schema: { type: 'string' },
+              description: 'Alternativa al header Authorization',
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  description: 'Payload nativo Helius (transacciones / eventos)',
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Procesado',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/HeliusWebhookResponse' },
+                },
+              },
+            },
+            '401': { description: 'Secreto inválido', content: errorContent() },
+            '500': { description: 'Error interno', content: errorContent() },
+          },
+        },
+      },
+    },
+    components: {
+      securitySchemes: {
+        BearerAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT',
+          description: 'JWT obtenido en POST /auth (company) o emitido para admin.',
+        },
+      },
+      schemas: {
+        HealthResponse: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean', example: true },
+            message: { type: 'string' },
+            service: { type: 'string', example: 'rwa-protocol-api' },
+          },
+        },
+        PingResponse: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean' },
+            message: { type: 'string', example: 'pong' },
+            service: { type: 'string' },
+          },
+        },
+        AuthRequest: {
+          type: 'object',
+          required: ['company_id', 'api_key'],
+          properties: {
+            company_id: { type: 'string', format: 'uuid' },
+            api_key: { type: 'string' },
+          },
+        },
+        AuthSuccess: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean', example: true },
+            authResult: {
+              type: 'object',
+              properties: {
+                token: { type: 'string' },
+                expires_at: { type: 'string', format: 'date-time' },
+              },
+            },
+          },
+        },
+        MersoBuyItemRequest: {
+          type: 'object',
+          required: ['itemId', 'itemPrice', 'userAddress'],
+          properties: {
+            itemId: { type: 'string', description: 'Identificador del ítem (numérico como string)' },
+            itemPrice: { type: 'string', description: 'Precio en unidades del token (entero como string)' },
+            userAddress: { type: 'string', description: 'Wallet comprador (Base58)' },
+            paymentMode: {
+              type: 'string',
+              enum: ['PNPL', 'UPFRONT'],
+              description: 'Si se omite, se usa `default_payment_mode` de la compañía',
+            },
+            tokenAddress: { type: 'string', description: 'Mint SPL; por defecto mint de la compañía' },
+            nonce: { type: 'string', description: 'Opcional; por defecto timestamp' },
+            tokenProgram: { type: 'string', description: 'Program ID del token (opcional)' },
+          },
+        },
+        MersoBuyItemPnplResponse: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean', example: true },
+            paymentMode: { type: 'string', example: 'PNPL' },
+            loanId: { type: 'string', format: 'uuid' },
+            loanPda: { type: 'string' },
+            usedDigestPda: { type: 'string' },
+            transactionBase64: { type: 'string' },
+            blockhash: { type: 'string' },
+            lastValidBlockHeight: { type: 'number' },
+            digestHex: { type: 'string' },
+            message: { type: 'string' },
+          },
+        },
+        MersoBuyItemUpfrontResponse: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean', example: true },
+            paymentMode: { type: 'string', example: 'UPFRONT' },
+            itemSaleId: { type: 'string', format: 'uuid' },
+            upfrontPurchaseId: { type: 'string', format: 'uuid' },
+            usedDigestPda: { type: 'string' },
+            transactionBase64: { type: 'string' },
+            blockhash: { type: 'string' },
+            lastValidBlockHeight: { type: 'number' },
+            digestHex: { type: 'string' },
+            message: { type: 'string' },
+          },
+        },
+        MersoBnplConfirmRequest: {
+          type: 'object',
+          required: ['loanId', 'signature'],
+          properties: {
+            loanId: { type: 'string', format: 'uuid' },
+            signature: { type: 'string', description: 'Firma de la tx en Solana (Base58)' },
+          },
+        },
+        MersoUpfrontConfirmRequest: {
+          type: 'object',
+          required: ['itemSaleId', 'signature'],
+          properties: {
+            itemSaleId: { type: 'string', format: 'uuid' },
+            signature: { type: 'string' },
+          },
+        },
+        SuccessFlag: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean', example: true },
+          },
+        },
+        MasterStatusResponse: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean' },
+            status: { type: 'boolean', description: 'master activo' },
+            data: { type: 'object', additionalProperties: true },
+          },
+        },
+        HeliusWebhookResponse: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean' },
+            reconciled: { type: 'boolean', description: 'Si se enlazó alguna firma con un préstamo' },
+          },
+        },
+        ErrorBody: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean', example: false },
+            message: { type: 'string' },
+            code: { type: 'string' },
+            error: { type: 'string' },
+          },
+        },
+      },
+    },
+  };
+}
+
+function errorContent(): Record<string, unknown> {
+  return {
+    'application/json': {
+      schema: { $ref: '#/components/schemas/ErrorBody' },
+    },
+  };
+}
