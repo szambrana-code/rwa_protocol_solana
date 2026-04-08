@@ -70,6 +70,8 @@
     "env:sync-rwa-pdas": "ts-node scripts/test/utils/sync-rwa-env-pdas.ts",
     "env:sync-rwa-pdas:snippet": "ts-node scripts/test/utils/sync-rwa-env-pdas.ts --write-snippet",
     "env:cluster": "ts-node scripts/utils/switch-rwa-cluster.ts",
+    "api:migrate": "npm --prefix api run migrate",
+    "api:migrate:status": "npm --prefix api run migrate:status",
     "api:dev": "npm --prefix api run dev",
     "api:build": "npm --prefix api run build",
     "api:lint": "npm --prefix api run lint",
@@ -87,8 +89,11 @@
     "client:rwa:master": "ts-node scripts/client/get-master-status.ts",
     "client:rwa:buy": "ts-node scripts/client/buy-item-with-api.ts",
     "client:rwa:stress": "ts-node scripts/client/stress-buy-rwa-with-api.ts",
+    "client:rwa:stress-upfront": "ts-node scripts/client/stress-buy-upfront-rwa-with-api.ts",
     "client:rwa:loan": "ts-node scripts/client/get-loan-info.ts",
-    "client:rwa:loans": "ts-node scripts/client/get-user-loans.ts"
+    "client:rwa:loans": "ts-node scripts/client/get-user-loans.ts",
+    "payments:rwa:portion-batch": "ts-node scripts/payments/pay-portion-rwa-batch.ts",
+    "payments:rwa:test-tx": "ts-node scripts/payments/send-solana-test-tx.ts"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.32.1"

@@ -34,3 +34,14 @@ export async function getCompanySecretByCompanyId(
   );
   return rows[0]?.jwt_secret ?? null;
 }
+
+export async function listCompaniesByNetworkId(
+  networkId: number
+): Promise<CompanyRow[]> {
+  const pool = getPool();
+  const { rows } = await pool.query<CompanyRow>(
+    "SELECT * FROM companies WHERE default_network_id = $1 ORDER BY created_at ASC",
+    [networkId]
+  );
+  return rows;
+}

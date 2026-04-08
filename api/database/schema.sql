@@ -1,5 +1,8 @@
 -- Núcleo alineado a rwa_protocol-ethereum/src/database/**/CRUD/*.ts
 -- Mismos nombres de tabla y columnas; en Solana las columnas *_address guardan Program IDs Base58.
+--
+-- Migraciones versionadas: database/migrations/ (npm run migrate en api/).
+-- Este archivo se mantiene como referencia / aplicación manual con psql.
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
