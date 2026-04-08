@@ -4,6 +4,7 @@
  * adaptado a RWA (p. ej. TEST_USER_ADDRESS para test-user-keypair.json).
  *
  * Uso: npm run env:wallets-save -- devnet
+ * Prioriza `wallets/<red>/`; si no existe, usa `.wallets/<red>/`.
  */
 
 import * as dotenv from "dotenv";
@@ -16,6 +17,9 @@ dotenv.config({ path: path.resolve(process.cwd(), ".env") });
 function envKeyForWalletFile(file: string): string {
   if (file === "test-user-keypair.json") {
     return "TEST_USER_ADDRESS";
+  }
+  if (file === "test-customer-keypair.json") {
+    return "TEST_CUSTOMER_ADDRESS";
   }
   const base = file
     .replace(/\.json$/, "")
@@ -56,20 +60,37 @@ async function main() {
   console.log("Guardando direcciones de wallets de prueba en .env...");
   console.log("   Red:", network);
 
-  const walletsDir = path.join(process.cwd(), ".wallets", network);
+  const cwd = process.cwd();
+  const modernDir = path.join(cwd, "wallets", network);
+  const legacyDir = path.join(cwd, ".wallets", network);
+  const walletsDir = fs.existsSync(modernDir)
+    ? modernDir
+    : fs.existsSync(legacyDir)
+      ? legacyDir
+      : null;
 
-  if (!fs.existsSync(walletsDir)) {
-    console.error(`\nNo existe el directorio: ${walletsDir}`);
+  if (!walletsDir) {
+    console.error(
+      `\nNo existe wallets/${network} ni .wallets/${network}. Ejecuta: npm run wallet:init-devnet`
+    );
     process.exit(1);
   }
 
+  console.log(`   Leyendo: ${walletsDir}`);
+
   const walletFiles = fs
     .readdirSync(walletsDir)
-    .filter((file) => file.startsWith("test-user") && file.endsWith(".json"))
+    .filter(
+      (file) =>
+        file.endsWith(".json") &&
+        (file.startsWith("test-user") || file.startsWith("test-customer"))
+    )
     .sort();
 
   if (walletFiles.length === 0) {
-    console.error(`\nNo hay test-user*.json en ${walletsDir}`);
+    console.error(
+      `\nNo hay test-user*.json ni test-customer*.json en ${walletsDir}`
+    );
     process.exit(1);
   }
 

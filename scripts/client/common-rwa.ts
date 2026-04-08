@@ -95,6 +95,9 @@ export function getUserWallet(): { keypair: Keypair; address: string } {
 
   if (userAddressEnv && isDevnet) {
     const candidates = [
+      path.join(process.cwd(), "wallets", "devnet", "test-user-keypair.json"),
+      path.join(process.cwd(), "wallets", "devnet", "test-user-1.json"),
+      path.join(process.cwd(), "wallets", "devnet", "test-user-2.json"),
       path.join(process.cwd(), ".wallets", "devnet", "test-user-keypair.json"),
       path.join(process.cwd(), ".wallets", "devnet", "test-user-1.json"),
       path.join(process.cwd(), ".wallets", "devnet", "test-user-2.json"),
@@ -110,20 +113,72 @@ export function getUserWallet(): { keypair: Keypair; address: string } {
   }
 
   if (isDevnet) {
-    const devnetUserPath = path.join(
-      process.cwd(),
-      ".wallets",
-      "devnet",
-      "test-user-keypair.json"
-    );
-    if (fs.existsSync(devnetUserPath)) {
-      const keypair = getKeypairFromFile(devnetUserPath);
-      return { keypair, address: keypair.publicKey.toBase58() };
+    const devnetCandidates = [
+      path.join(process.cwd(), "wallets", "devnet", "test-user-keypair.json"),
+      path.join(process.cwd(), ".wallets", "devnet", "test-user-keypair.json"),
+    ];
+    for (const devnetUserPath of devnetCandidates) {
+      if (fs.existsSync(devnetUserPath)) {
+        const keypair = getKeypairFromFile(devnetUserPath);
+        return { keypair, address: keypair.publicKey.toBase58() };
+      }
     }
   }
 
   throw new Error(
-    "No se encontró wallet de usuario. Configura USER_KEYPAIR_PATH + USER_ADDRESS, USER_PRIVATE_KEY, o .wallets/devnet/test-user-keypair.json"
+    "No se encontró wallet de usuario. Configura USER_KEYPAIR_PATH + USER_ADDRESS, USER_PRIVATE_KEY, o genera wallets/devnet con npm run wallet:init-devnet"
+  );
+}
+
+/**
+ * Wallet de comerciante / customer (on-chain `customer_wallet`), devnet por defecto.
+ */
+export function getTestCustomerWallet(): { keypair: Keypair; address: string } {
+  loadRootEnv();
+  const isDevnet =
+    process.env.CLUSTER === "devnet" ||
+    (process.env.ANCHOR_PROVIDER_URL || "").includes("devnet");
+
+  const customerAddressEnv =
+    process.env.CUSTOMER_ADDRESS?.trim() ||
+    process.env.TEST_CUSTOMER_ADDRESS?.trim() ||
+    process.env.RWA_TEST_LIMITS_CUSTOMER_PUBKEY?.trim() ||
+    "";
+
+  if (customerAddressEnv && process.env.CUSTOMER_KEYPAIR_PATH) {
+    const p = path.resolve(process.cwd(), process.env.CUSTOMER_KEYPAIR_PATH);
+    if (fs.existsSync(p)) {
+      const kp = getKeypairFromFile(p);
+      if (kp.publicKey.toBase58() !== customerAddressEnv) {
+        throw new Error(
+          `CUSTOMER_KEYPAIR_PATH no coincide con CUSTOMER/TEST_CUSTOMER_ADDRESS`
+        );
+      }
+      return { keypair: kp, address: customerAddressEnv };
+    }
+  }
+
+  if (isDevnet) {
+    const candidates = [
+      path.join(process.cwd(), "wallets", "devnet", "test-customer-keypair.json"),
+      path.join(
+        process.cwd(),
+        ".wallets",
+        "devnet",
+        "test-customer-keypair.json"
+      ),
+    ];
+    for (const walletPath of candidates) {
+      if (!fs.existsSync(walletPath)) continue;
+      const kp = getKeypairFromFile(walletPath);
+      if (!customerAddressEnv || kp.publicKey.toBase58() === customerAddressEnv) {
+        return { keypair: kp, address: kp.publicKey.toBase58() };
+      }
+    }
+  }
+
+  throw new Error(
+    "No se encontró wallet customer. Configura CUSTOMER_KEYPAIR_PATH + TEST_CUSTOMER_ADDRESS, o npm run wallet:init-devnet (wallets/devnet/test-customer-keypair.json)"
   );
 }
 

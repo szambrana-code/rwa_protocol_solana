@@ -72,7 +72,8 @@ function main(): void {
 
   console.log("\nListo.");
   console.log("Puedes ejecutar:");
-  console.log("npx ts-node scripts/utils/create-role-wallets.ts");
+  console.log("npm run wallets:roles:create");
+  console.log("npm run wallet:init-devnet   # incluye roles + squads + test customer/user");
 }
 
 main();

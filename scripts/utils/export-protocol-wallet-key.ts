@@ -6,7 +6,7 @@
  * Uso: npm run wallets:export-protocol
  *
  * Requiere PROTOCOL_WALLET_PATH o PROTOCOL_WALLET_BASE64 en .env, o
- * .wallets/devnet/protocol-keypair.json
+ * wallets/devnet/protocol-keypair.json
  *
  * No compartas la salida.
  */
@@ -24,7 +24,7 @@ function loadKeypair(): Keypair {
   const base64 = process.env.PROTOCOL_WALLET_BASE64;
   const walletPath =
     process.env.PROTOCOL_WALLET_PATH ||
-    path.join(process.cwd(), ".wallets", "devnet", "protocol-keypair.json");
+    path.join(process.cwd(), "wallets", "devnet", "protocol-keypair.json");
 
   if (base64 && !base64.includes("/") && !base64.includes("\\")) {
     try {
@@ -64,7 +64,7 @@ function main(): void {
   console.log(bs58.encode(secret));
   console.log("");
   console.log(
-    "3) O importar el JSON array desde .wallets/devnet/protocol-keypair.json"
+    "3) O importar el JSON array desde wallets/devnet/protocol-keypair.json"
   );
   console.log("");
 }

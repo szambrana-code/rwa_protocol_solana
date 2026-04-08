@@ -78,6 +78,7 @@
     "rwa:create-spl-mint": "ts-node scripts/test/utils/create-spl-mint-and-mint.ts",
     "wallets:roles:create": "ts-node scripts/utils/PreConfigLocalnet/create-role-wallets.ts",
     "wallets:roles:airdrop": "ts-node scripts/utils/PreConfigLocalnet/airdrop-roles-localnet.ts",
+    "wallet:init-devnet": "ts-node scripts/utils/init-wallets-devnet.ts",
     "squads:create-devnet": "ts-node scripts/squads/create-squad-devnet.ts",
     "squads:ensure-rent-exempt": "ts-node scripts/squads/ensure-squads-rent-exempt.ts",
     "idl:sync-api": "node scripts/utils/sync-idls.js",

@@ -7,7 +7,8 @@ Scripts reutilizados o inspirados en **bnpl_protocol_solana/scripts**, adaptados
 | `npm run idl:sync-api` | Copia `target/idl/*.json` → `api/idls/` (tras `anchor build`). |
 | `npm run verify:programs` | Comprueba en RPC que los 6 programas RWA existen y son ejecutables. |
 | `npm run wallets:export-protocol` | Muestra formats Base58 / notas para importar la wallet protocolo (no subir salida). |
-| `npm run env:wallets-save -- devnet` | Escribe en `.env` las públicas de `.wallets/devnet/test-user*.json` (`TEST_USER_ADDRESS` si el fichero es `test-user-keypair.json`). |
+| `npm run wallet:init-devnet` | Crea `wallets/devnet/`: Squads (3), `roles/` (owner, admin, executor), `test-customer-keypair.json`, `test-user*.json`. |
+| `npm run env:wallets-save -- devnet` | Escribe en `.env` las públicas de `wallets/devnet/test-user*.json` y `test-customer*.json` (prioriza `wallets/` sobre `.wallets/`). |
 
 ## Módulo TypeScript
 

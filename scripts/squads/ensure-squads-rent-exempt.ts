@@ -83,7 +83,7 @@ async function main() {
   const payer = loadKeypair(
     "PROTOCOL_WALLET_PATH",
     "PROTOCOL_WALLET_BASE64",
-    path.join(process.cwd(), ".wallets", "devnet", "protocol-keypair.json")
+    path.join(process.cwd(), "wallets", "devnet", "protocol-keypair.json")
   );
 
   console.log("Comprobando exención de renta de las cuentas Squads...\n");

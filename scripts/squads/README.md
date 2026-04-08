@@ -5,7 +5,7 @@ Scripts tomados del repo **bnpl_protocol_solana** (`scripts/squads/`), alineados
 ## Requisitos
 
 - Dependencias de la raíz: `npm install` (incluye `@sqds/multisig`, `@solana/web3.js`, `dotenv`).
-- Wallets por defecto bajo `.wallets/devnet/`:
+- Wallets Squads por defecto bajo `wallets/devnet/` (crear todo devnet — Squads, roles, test customer/user — con `npm run wallet:init-devnet`):
   - `protocol-keypair.json`
   - `treasury-keypair.json`
   - `fee-collector-keypair.json`
