@@ -6,7 +6,8 @@ Utilidades tomadas o inspiradas en **bnpl_protocol_solana/api/scripts**, adaptad
 
 | Script | Descripción |
 |--------|-------------|
-| `npm run migrate` | Aplica `database/schema.sql`. |
+| `npm run migrate` | Aplica `database/migrations/*.sql` en orden (tabla `api_schema_migrations`). |
+| `npm run migrate:status` | Lista migraciones aplicadas. |
 | `npm run test-api:complete` | Auth + `merso-buy-item` upfront (§12). |
 | `npm run test-api:bnpl` / `test-api:upfront` | Bash de flujos manuales. |
 | `npm run verify:tx -- <sig>` | Inspecciona una transacción en la RPC. |

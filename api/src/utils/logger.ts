@@ -10,14 +10,18 @@ if (!fs.existsSync(logsDir)) {
   fs.mkdirSync(logsDir, { recursive: true });
 }
 
+/** Paridad con BNPL API: JSON a fichero + consola legible en desarrollo. */
+const baseFormat = winston.format.combine(
+  winston.format.timestamp({ format: "YYYY-MM-DD HH:mm:ss" }),
+  winston.format.errors({ stack: true }),
+  winston.format.splat(),
+  winston.format.json()
+);
+
 const winstonLogger = winston.createLogger({
   level: logLevel,
-  defaultMeta: { service: "rwa-protocol-api" },
-  format: winston.format.combine(
-    winston.format.timestamp(),
-    winston.format.errors({ stack: true }),
-    winston.format.json()
-  ),
+  defaultMeta: { service: "merso-rwa-api" },
+  format: baseFormat,
   transports: [
     new winston.transports.File({
       filename: path.join(logsDir, "error.log"),
@@ -34,6 +38,7 @@ if (!isProd) {
     new winston.transports.Console({
       format: winston.format.combine(
         winston.format.colorize(),
+        winston.format.timestamp({ format: "YYYY-MM-DD HH:mm:ss" }),
         winston.format.printf(({ level, message, service, timestamp, ...rest }) => {
           const meta = Object.keys(rest).length ? ` ${JSON.stringify(rest)}` : "";
           return `${String(timestamp)} [${String(service)}] ${level}: ${String(

@@ -5,7 +5,7 @@ const router = Router();
 const healthPayload = {
   success: true,
   message: "Merso RWA API is running",
-  service: "rwa-protocol-api",
+  service: "merso-rwa-api",
 } as const;
 
 router.get("/health", (_req, res) => {
@@ -13,7 +13,7 @@ router.get("/health", (_req, res) => {
 });
 
 router.get("/ping", (_req, res) => {
-  res.status(200).json({ success: true, message: "pong", service: "rwa-protocol-api" });
+  res.status(200).json({ success: true, message: "pong", service: "merso-rwa-api" });
 });
 
 export default router;

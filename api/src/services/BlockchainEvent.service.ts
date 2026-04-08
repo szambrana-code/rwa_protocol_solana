@@ -1,2 +1,534 @@
-/** Fase posterior: suscripción logs / eventos */
-export const blockchainEventServicePhase = 6;
+/* eslint-disable @typescript-eslint/no-explicit-any -- payloads de Anchor events */
+import { PublicKey } from "@solana/web3.js";
+import type { Program } from "@coral-xyz/anchor";
+import {
+  getUpfrontProgramForDeploymentRow,
+  loadBnplProgramsFromDeployment,
+} from "../config/bnpl-programs";
+import { listAllDeployments, type DeploymentRow } from "../models/deployment.model";
+import {
+  findLoanByChainKeys,
+  updateLoanOnChainSnapshot,
+  type LoanOnChainSnapshot,
+} from "../models/loan.model";
+import { findUpfrontItemSaleByBuyerItemDeployment } from "../models/item-sale.model";
+import { logger } from "../utils/logger";
+
+const LOG = "[RWA API][BlockchainEvent]";
+
+function pkField(ev: any, camel: string, snake: string): string {
+  const v = ev[camel] ?? ev[snake];
+  if (v instanceof PublicKey) return v.toBase58();
+  if (v && typeof v.toBase58 === "function") return v.toBase58();
+  if (v && typeof v.toString === "function") return v.toString();
+  return String(v ?? "");
+}
+
+function itemIdStr(ev: any): string {
+  const v = ev.itemId ?? ev.item_id;
+  if (typeof v === "bigint") return v.toString();
+  if (v && typeof v.toString === "function") return v.toString();
+  return String(v ?? "");
+}
+
+function itemTokenStr(ev: any): string {
+  return pkField(ev, "itemToken", "item_token");
+}
+
+/**
+ * Escucha `merso_bnpl_rwa` y `merso_upfront_rwa` por cada fila de `deployments`.
+ * BNPL RWA: préstamos, cuotas, impagos, liquidación (sin NFT/wrap).
+ * Upfront: `ItemSold` y eventos admin / lecturas emitidos por el programa.
+ */
+export class BlockchainEventService {
+  private static listeners: Array<{ unsubscribe: () => void }> = [];
+  private static isListening = false;
+  private static processedEvents = new Set<string>();
+
+  private static rememberEvent(id: string): boolean {
+    if (this.processedEvents.has(id)) {
+      return false;
+    }
+    this.processedEvents.add(id);
+    if (this.processedEvents.size > 12_000) {
+      this.processedEvents.clear();
+      logger.warn(`${LOG} Cola de deduplicación de eventos reiniciada (límite)`);
+    }
+    return true;
+  }
+
+  private static register(
+    program: Program,
+    eventName: string,
+    handler: (event: any) => void | Promise<void>
+  ): void {
+    try {
+      const listenerId = program.addEventListener(eventName as never, (event: any) => {
+        void Promise.resolve(handler(event)).catch((err: unknown) => {
+          logger.error(
+            `${LOG} Error en handler ${eventName}`,
+            err instanceof Error ? err : new Error(String(err))
+          );
+        });
+      });
+      this.listeners.push({
+        unsubscribe: () => {
+          try {
+            program.removeEventListener(listenerId);
+          } catch (e: unknown) {
+            logger.warn(
+              `${LOG} removeEventListener ${eventName}: ${
+                e instanceof Error ? e.message : String(e)
+              }`
+            );
+          }
+        },
+      });
+    } catch (e: unknown) {
+      logger.warn(
+        `${LOG} No se registró el evento "${eventName}": ${
+          e instanceof Error ? e.message : String(e)
+        }`
+      );
+    }
+  }
+
+  private static deploymentAddresses(d: DeploymentRow) {
+    return {
+      master_address: d.master_address,
+      authorization_address: d.authorization_address,
+      bnpl_address: d.bnpl_address,
+      limits_address: d.limits_address,
+      token_pool_address: d.token_pool_address,
+    };
+  }
+
+  static async startListening(): Promise<void> {
+    if (this.isListening) {
+      logger.warn(`${LOG} Ya está escuchando eventos`);
+      return;
+    }
+
+    const deployments = await listAllDeployments();
+    if (deployments.length === 0) {
+      throw new Error(
+        "No hay filas en deployments; no se pueden suscribir listeners on-chain"
+      );
+    }
+
+    logger.info(
+      `${LOG} Iniciando escucha on-chain (${deployments.length} despliegue(s)) — merso_bnpl_rwa + merso_upfront_rwa`
+    );
+
+    for (const dep of deployments) {
+      const bundle = loadBnplProgramsFromDeployment(this.deploymentAddresses(dep));
+      const program = bundle.bnpl;
+      const networkId = dep.network_id;
+
+      this.register(program, "bnplInitialized", (ev) => {
+        logger.info(`${LOG} bnplInitialized`, {
+          event_type: "bnpl_initialized",
+          authority: pkField(ev, "authority", "authority"),
+          limitsProgram: pkField(ev, "limitsProgram", "limits_program"),
+          poolProgram: pkField(ev, "poolProgram", "pool_program"),
+          network_id: networkId,
+        });
+      });
+
+      this.register(program, "newCustomerAdded", (ev) => {
+        logger.info(`${LOG} newCustomerAdded`, {
+          event_type: "new_customer_added",
+          customer_wallet: pkField(ev, "customerWallet", "customer_wallet"),
+          first_item_mint: pkField(ev, "firstItemMint", "first_item_mint"),
+          network_id: networkId,
+        });
+      });
+
+      this.register(program, "bnplPurchaseOpened", async (ev) => {
+        const customer = pkField(ev, "customerWallet", "customer_wallet");
+        const buyer = pkField(ev, "user", "user");
+        const itemId = itemIdStr(ev);
+        const mint = itemTokenStr(ev);
+        const id = `${networkId}|bnplPurchaseOpened|${customer}|${buyer}|${itemId}|${mint}`;
+        if (!this.rememberEvent(id)) {
+          logger.debug(`${LOG} bnplPurchaseOpened duplicado: ${id}`);
+          return;
+        }
+        logger.info(`${LOG} bnplPurchaseOpened`, {
+          event_type: "bnpl_purchase_opened",
+          customer_wallet: customer,
+          buyer_wallet: buyer,
+          item_id: itemId,
+          item_mint: mint,
+          item_price: String(ev.itemPrice ?? ev.item_price ?? ""),
+          split_payment: String(ev.splitPayment ?? ev.split_payment ?? ""),
+          network_id: networkId,
+        });
+        const loan = await findLoanByChainKeys({
+          customer_wallet: customer,
+          buyer_wallet: buyer,
+          item_id: itemId,
+          item_mint: mint,
+          network_id: networkId,
+        });
+        if (!loan) {
+          logger.warn(`${LOG} bnplPurchaseOpened: préstamo no encontrado en BD`, {
+            customer_wallet: customer,
+            buyer_wallet: buyer,
+            item_id: itemId,
+          });
+        }
+      });
+
+      this.register(program, "bnplPoolLegCompleted", (ev) => {
+        logger.info(`${LOG} bnplPoolLegCompleted`, {
+          event_type: "bnpl_pool_leg_completed",
+          customer_wallet: pkField(ev, "customerWallet", "customer_wallet"),
+          buyer_wallet: pkField(ev, "user", "user"),
+          item_id: itemIdStr(ev),
+          item_mint: itemTokenStr(ev),
+          down_payment_to_pool: String(
+            ev.downPaymentToPool ?? ev.down_payment_to_pool ?? ""
+          ),
+          merchant_payout_from_pool: String(
+            ev.merchantPayoutFromPool ?? ev.merchant_payout_from_pool ?? ""
+          ),
+          network_id: networkId,
+        });
+      });
+
+      this.register(program, "paymentAuthorityDelegated", (ev) => {
+        logger.info(`${LOG} paymentAuthorityDelegated`, {
+          event_type: "payment_authority_delegated",
+          customer_wallet: pkField(ev, "customerWallet", "customer_wallet"),
+          buyer_wallet: pkField(ev, "user", "user"),
+          item_id: itemIdStr(ev),
+          item_mint: itemTokenStr(ev),
+          total_amount_delegated: String(
+            ev.totalAmountDelegated ?? ev.total_amount_delegated ?? ""
+          ),
+          network_id: networkId,
+        });
+      });
+
+      this.register(program, "rwaPortionPaid", async (ev) => {
+        const customer = pkField(ev, "customerWallet", "customer_wallet");
+        const buyer = pkField(ev, "user", "user");
+        const itemId = itemIdStr(ev);
+        const mint = itemTokenStr(ev);
+        const inst = Number(ev.installmentsRemaining ?? ev.installments_remaining ?? 0);
+        const id = `${networkId}|rwaPortionPaid|${customer}|${buyer}|${itemId}|${mint}|${inst}`;
+        if (!this.rememberEvent(id)) {
+          return;
+        }
+        logger.info(`${LOG} rwaPortionPaid`, {
+          event_type: "rwa_portion_paid",
+          customer_wallet: customer,
+          buyer_wallet: buyer,
+          item_id: itemId,
+          item_mint: mint,
+          installments_remaining: inst,
+          pool_vault: pkField(ev, "poolVault", "pool_vault"),
+          network_id: networkId,
+        });
+        const loan = await findLoanByChainKeys({
+          customer_wallet: customer,
+          buyer_wallet: buyer,
+          item_id: itemId,
+          item_mint: mint,
+          network_id: networkId,
+        });
+        if (!loan) {
+          logger.warn(`${LOG} rwaPortionPaid: préstamo no encontrado en BD`);
+          return;
+        }
+        const snap: LoanOnChainSnapshot = {
+          installments_remaining: inst,
+          unpayment_number: loan.unpayment_number ?? 0,
+          loan_completed_on_chain: inst === 0 || loan.loan_completed_on_chain,
+        };
+        await updateLoanOnChainSnapshot(loan.id, snap);
+      });
+
+      this.register(program, "rwaUnpaymentRecorded", async (ev) => {
+        const customer = pkField(ev, "customerWallet", "customer_wallet");
+        const buyer = pkField(ev, "user", "user");
+        const itemId = itemIdStr(ev);
+        const mint = itemTokenStr(ev);
+        const un = Number(ev.unpaymentNumber ?? ev.unpayment_number ?? 0);
+        const id = `${networkId}|rwaUnpaymentRecorded|${customer}|${buyer}|${itemId}|${mint}|${un}`;
+        if (!this.rememberEvent(id)) {
+          return;
+        }
+        logger.warn(`${LOG} rwaUnpaymentRecorded`, {
+          event_type: "rwa_unpayment_recorded",
+          customer_wallet: customer,
+          buyer_wallet: buyer,
+          item_id: itemId,
+          item_mint: mint,
+          unpayment_number: un,
+          network_id: networkId,
+        });
+        const loan = await findLoanByChainKeys({
+          customer_wallet: customer,
+          buyer_wallet: buyer,
+          item_id: itemId,
+          item_mint: mint,
+          network_id: networkId,
+        });
+        if (!loan) {
+          return;
+        }
+        const snap: LoanOnChainSnapshot = {
+          installments_remaining: loan.installments_remaining ?? 4,
+          unpayment_number: un,
+          loan_completed_on_chain: loan.loan_completed_on_chain,
+        };
+        await updateLoanOnChainSnapshot(loan.id, snap);
+      });
+
+      this.register(program, "rwaLoanLiquidatedByUnpayment", async (ev) => {
+        const customer = pkField(ev, "customerWallet", "customer_wallet");
+        const buyer = pkField(ev, "user", "user");
+        const itemId = itemIdStr(ev);
+        const mint = itemTokenStr(ev);
+        const un = Number(ev.unpaymentNumber ?? ev.unpayment_number ?? 0);
+        const id = `${networkId}|rwaLoanLiquidatedByUnpayment|${customer}|${buyer}|${itemId}|${mint}`;
+        if (!this.rememberEvent(id)) {
+          return;
+        }
+        logger.error(
+          `${LOG} rwaLoanLiquidatedByUnpayment`,
+          new Error("liquidación on-chain por impago"),
+          {
+            event_type: "rwa_loan_liquidated",
+            customer_wallet: customer,
+            buyer_wallet: buyer,
+            item_id: itemId,
+            item_mint: mint,
+            unpayment_number: un,
+            network_id: networkId,
+          }
+        );
+        const loan = await findLoanByChainKeys({
+          customer_wallet: customer,
+          buyer_wallet: buyer,
+          item_id: itemId,
+          item_mint: mint,
+          network_id: networkId,
+        });
+        if (!loan) {
+          return;
+        }
+        const snap: LoanOnChainSnapshot = {
+          installments_remaining: loan.installments_remaining ?? 0,
+          unpayment_number: un,
+          loan_completed_on_chain: true,
+        };
+        await updateLoanOnChainSnapshot(loan.id, snap, "liquidated");
+      });
+
+      this.register(program, "bnplPauseSet", (ev) => {
+        logger.info(`${LOG} bnplPauseSet`, {
+          event_type: "bnpl_pause_set",
+          stopped: Boolean(ev.stopped),
+          network_id: networkId,
+        });
+      });
+
+      this.register(program, "customerAllowedMintAdded", (ev) => {
+        logger.info(`${LOG} customerAllowedMintAdded`, {
+          event_type: "customer_allowed_mint_added",
+          customer_wallet: pkField(ev, "customerWallet", "customer_wallet"),
+          mint: pkField(ev, "mint", "mint"),
+          network_id: networkId,
+        });
+      });
+
+      this.register(program, "customerAllowedMintRemoved", (ev) => {
+        logger.info(`${LOG} customerAllowedMintRemoved`, {
+          event_type: "customer_allowed_mint_removed",
+          customer_wallet: pkField(ev, "customerWallet", "customer_wallet"),
+          mint: pkField(ev, "mint", "mint"),
+          network_id: networkId,
+        });
+      });
+
+      this.register(program, "customerFeeSet", (ev) => {
+        logger.info(`${LOG} customerFeeSet`, {
+          event_type: "customer_fee_set",
+          customer_wallet: pkField(ev, "customerWallet", "customer_wallet"),
+          fee_bps_1000: Number(ev.feeBps1000 ?? ev.fee_bps_1000 ?? 0),
+          network_id: networkId,
+        });
+      });
+
+      this.attachUpfrontListeners(dep);
+    }
+
+    this.isListening = true;
+    logger.info(
+      `${LOG} Escucha activa: BNPL (compra/cuotas/impagos) + upfront (ItemSold, admin, lecturas CPI)`
+    );
+  }
+
+  /** Eventos del programa `merso_upfront_rwa` (distintos de BNPL aunque compartan nombre en Rust). */
+  private static attachUpfrontListeners(dep: DeploymentRow): void {
+    const upfrontProgram = getUpfrontProgramForDeploymentRow(dep);
+    const networkId = dep.network_id;
+    const deploymentId = dep.id;
+
+    this.register(upfrontProgram, "upfrontInitialized", (ev) => {
+      logger.info(`${LOG} upfrontInitialized`, {
+        event_type: "upfront_initialized",
+        authority: pkField(ev, "authority", "authority"),
+        merso_treasury: pkField(ev, "mersoTreasury", "merso_treasury"),
+        network_id: networkId,
+      });
+    });
+
+    this.register(upfrontProgram, "newCustomerAdded", (ev) => {
+      logger.info(`${LOG} upfront newCustomerAdded`, {
+        event_type: "upfront_new_customer_added",
+        customer_wallet: pkField(ev, "customerWallet", "customer_wallet"),
+        fee_bps_1000: Number(ev.feeBps1000 ?? ev.fee_bps_1000 ?? 0),
+        network_id: networkId,
+      });
+    });
+
+    this.register(upfrontProgram, "customerPayoutWalletUpdated", (ev) => {
+      logger.info(`${LOG} customerPayoutWalletUpdated`, {
+        event_type: "upfront_customer_payout_wallet_updated",
+        customer_wallet: pkField(ev, "customerWallet", "customer_wallet"),
+        new_payout_wallet: pkField(ev, "newPayoutWallet", "new_payout_wallet"),
+        network_id: networkId,
+      });
+    });
+
+    this.register(upfrontProgram, "customerFeeUpdated", (ev) => {
+      logger.info(`${LOG} customerFeeUpdated`, {
+        event_type: "upfront_customer_fee_updated",
+        customer_wallet: pkField(ev, "customerWallet", "customer_wallet"),
+        fee_bps_1000: Number(ev.feeBps1000 ?? ev.fee_bps_1000 ?? 0),
+        network_id: networkId,
+      });
+    });
+
+    this.register(upfrontProgram, "itemSold", async (ev) => {
+      const customer = pkField(ev, "customerWallet", "customer_wallet");
+      const buyer = pkField(ev, "userAddress", "user_address");
+      const itemId = itemIdStr(ev);
+      const price = String(ev.itemPrice ?? ev.item_price ?? "");
+      const dedupeId = `${networkId}|upfrontItemSold|${customer}|${buyer}|${itemId}|${price}`;
+      if (!this.rememberEvent(dedupeId)) {
+        return;
+      }
+      logger.info(`${LOG} itemSold`, {
+        event_type: "upfront_item_sold",
+        customer_wallet: customer,
+        buyer_wallet: buyer,
+        item_id: itemId,
+        item_price: price,
+        network_id: networkId,
+      });
+      try {
+        const sale = await findUpfrontItemSaleByBuyerItemDeployment({
+          item_id: itemId,
+          buyer_wallet: buyer,
+          deployment_id: deploymentId,
+        });
+        if (!sale) {
+          logger.debug(
+            `${LOG} itemSold: sin fila item_sales coincidente (webhook Helius / confirm pueden enlazar después)`
+          );
+        } else {
+          logger.info(`${LOG} itemSold correlacionado con item_sales`, {
+            event_type: "upfront_item_sold_matched",
+            item_sale_id: sale.id,
+            item_sale_status: sale.status,
+            network_id: networkId,
+          });
+        }
+      } catch (e: unknown) {
+        logger.warn(
+          `${LOG} itemSold: error buscando item_sales: ${
+            e instanceof Error ? e.message : String(e)
+          }`
+        );
+      }
+    });
+
+    this.register(upfrontProgram, "upfrontPauseSet", (ev) => {
+      logger.info(`${LOG} upfrontPauseSet`, {
+        event_type: "upfront_pause_set",
+        stopped: Boolean(ev.stopped),
+        network_id: networkId,
+      });
+    });
+
+    this.register(upfrontProgram, "customerPayoutWalletRead", (ev) => {
+      logger.debug(`${LOG} customerPayoutWalletRead`, {
+        event_type: "upfront_customer_payout_wallet_read",
+        customer_wallet: pkField(ev, "customerWallet", "customer_wallet"),
+        payout_wallet: pkField(ev, "payoutWallet", "payout_wallet"),
+        network_id: networkId,
+      });
+    });
+
+    this.register(upfrontProgram, "customerFeeRead", (ev) => {
+      logger.debug(`${LOG} customerFeeRead`, {
+        event_type: "upfront_customer_fee_read",
+        customer_wallet: pkField(ev, "customerWallet", "customer_wallet"),
+        fee_bps_1000: Number(ev.feeBps1000 ?? ev.fee_bps_1000 ?? 0),
+        network_id: networkId,
+      });
+    });
+
+    this.register(upfrontProgram, "authorizationProgramRead", (ev) => {
+      logger.debug(`${LOG} authorizationProgramRead`, {
+        event_type: "upfront_authorization_program_read",
+        authorization_program: pkField(
+          ev,
+          "authorizationProgram",
+          "authorization_program"
+        ),
+        network_id: networkId,
+      });
+    });
+
+    this.register(upfrontProgram, "mersoTreasuryRead", (ev) => {
+      logger.debug(`${LOG} mersoTreasuryRead`, {
+        event_type: "upfront_merso_treasury_read",
+        merso_treasury: pkField(ev, "mersoTreasury", "merso_treasury"),
+        network_id: networkId,
+      });
+    });
+  }
+
+  static stopListening(): void {
+    if (!this.isListening) {
+      return;
+    }
+    logger.info(`${LOG} Deteniendo escucha de eventos…`);
+    for (const l of this.listeners) {
+      try {
+        l.unsubscribe();
+      } catch (e: unknown) {
+        logger.warn(
+          `${LOG} Error al desuscribir: ${e instanceof Error ? e.message : String(e)}`
+        );
+      }
+    }
+    this.listeners = [];
+    this.isListening = false;
+    logger.info(`${LOG} Escucha detenida`);
+  }
+
+  static isActive(): boolean {
+    return this.isListening;
+  }
+
+  static clearProcessedEvents(): void {
+    this.processedEvents.clear();
+  }
+}
