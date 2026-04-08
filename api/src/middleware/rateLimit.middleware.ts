@@ -1,6 +1,6 @@
-import type { NextFunction, Request, Response } from 'express';
-import rateLimit from 'express-rate-limit';
-import { logger } from '../utils/logger';
+import type { NextFunction, Request, Response } from "express";
+import rateLimit from "express-rate-limit";
+import { logger } from "../utils/logger";
 
 function windowMs(): number {
   const n = Number(process.env.RATE_LIMIT_WINDOW_MS ?? 900_000);
@@ -23,15 +23,15 @@ const globalLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   handler: (req: Request, res: Response) => {
-    logger.warn('Rate limit global', {
-      event_type: 'rate_limit_global',
+    logger.warn("Rate limit global", {
+      event_type: "rate_limit_global",
       path: req.path,
       ip: req.ip,
     });
     res.status(429).json({
       success: false,
-      message: 'Demasiadas solicitudes; inténtalo más tarde.',
-      code: 'RATE_LIMIT',
+      message: "Demasiadas solicitudes; inténtalo más tarde.",
+      code: "RATE_LIMIT",
     });
   },
 });
@@ -42,27 +42,27 @@ const authLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   handler: (req: Request, res: Response) => {
-    logger.warn('Rate limit auth', {
-      event_type: 'rate_limit_auth',
+    logger.warn("Rate limit auth", {
+      event_type: "rate_limit_auth",
       path: req.path,
       ip: req.ip,
     });
     res.status(429).json({
       success: false,
-      message: 'Demasiados intentos de autenticación; inténtalo más tarde.',
-      code: 'RATE_LIMIT_AUTH',
+      message: "Demasiados intentos de autenticación; inténtalo más tarde.",
+      code: "RATE_LIMIT_AUTH",
     });
   },
 });
 
 function skipRateLimitPath(path: string): boolean {
-  if (path === '/health' || path === '/ping' || path === '/api-docs.json') {
+  if (path === "/health" || path === "/ping" || path === "/api-docs.json") {
     return true;
   }
-  if (path === '/helius-webhook') {
+  if (path === "/helius-webhook") {
     return true;
   }
-  if (path.startsWith('/api-docs')) {
+  if (path.startsWith("/api-docs")) {
     return true;
   }
   return false;
@@ -72,8 +72,12 @@ function skipRateLimitPath(path: string): boolean {
  * Rate limiting opcional: activar con `RATE_LIMIT_ENABLED=true`.
  * POST /auth usa límites más estrictos (RATE_LIMIT_AUTH_MAX).
  */
-export function optionalRateLimit(req: Request, res: Response, next: NextFunction): void {
-  if (process.env.RATE_LIMIT_ENABLED !== 'true') {
+export function optionalRateLimit(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  if (process.env.RATE_LIMIT_ENABLED !== "true") {
     next();
     return;
   }
@@ -81,7 +85,7 @@ export function optionalRateLimit(req: Request, res: Response, next: NextFunctio
     next();
     return;
   }
-  if (req.method === 'POST' && req.path === '/auth') {
+  if (req.method === "POST" && req.path === "/auth") {
     authLimiter(req, res, next);
     return;
   }

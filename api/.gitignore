@@ -1,5 +1,6 @@
 node_modules
 dist
 .env
+.api-keys.json
 logs
 *.log

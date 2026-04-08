@@ -1,20 +1,20 @@
-import { Router } from 'express';
-import swaggerUi from 'swagger-ui-express';
-import { getOpenApiSpec } from '../config/openapi-spec';
+import { Router } from "express";
+import swaggerUi from "swagger-ui-express";
+import { getOpenApiSpec } from "../config/openapi-spec";
 
 const router = Router();
 const spec = getOpenApiSpec();
 
-router.get('/api-docs.json', (_req, res) => {
+router.get("/api-docs.json", (_req, res) => {
   res.json(spec);
 });
 
 router.use(
-  '/api-docs',
+  "/api-docs",
   swaggerUi.serve,
   swaggerUi.setup(spec, {
-    customCss: '.swagger-ui .topbar { display: none }',
-    customSiteTitle: 'Merso RWA API',
+    customCss: ".swagger-ui .topbar { display: none }",
+    customSiteTitle: "Merso RWA API",
   })
 );
 

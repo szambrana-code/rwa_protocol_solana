@@ -1,26 +1,32 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Anchor IDL */
-import * as anchor from '@coral-xyz/anchor';
-import { PublicKey, SystemProgram, Transaction } from '@solana/web3.js';
-import { loadUpfrontProgramsFromDeployment, type UpfrontDeploymentAddresses } from '../config/upfront-programs';
-import { getCommitment, getConnection } from '../config/solana';
+import * as anchor from "@coral-xyz/anchor";
+import { PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
+import {
+  loadUpfrontProgramsFromDeployment,
+  type UpfrontDeploymentAddresses,
+} from "../config/upfront-programs";
+import { getCommitment, getConnection } from "../config/solana";
 import {
   authorizationUsedDigestPda,
   masterStatePda,
   rolesStatePda,
   upfrontCustomerPda,
   upfrontStatePda,
-} from '../utils/bnpl-pdas';
-import { authorizationMessageDigestRwa, signAuthorizationDigestRwa } from '../utils/rwa-authorization-message';
-import { loadExecutorKeypair, loadRelayerKeypair } from '../utils/keypair-loader';
+} from "../utils/bnpl-pdas";
+import {
+  authorizationMessageDigestRwa,
+  signAuthorizationDigestRwa,
+} from "../utils/rwa-authorization-message";
+import { loadExecutorKeypair, loadRelayerKeypair } from "../utils/keypair-loader";
 import {
   assertSplTokenAccountsForBuy,
   fetchTokenProgramForMint,
   upfrontBuyAtas,
-} from '../utils/upfront-helpers';
-import { getPool } from '../config/database';
-import { insertItemSaleUpfrontPending } from '../models/item-sale.model';
-import { insertUpfrontPurchase } from '../models/upfront-purchase.model';
-import { logger } from '../utils/logger';
+} from "../utils/upfront-helpers";
+import { getPool } from "../config/database";
+import { insertItemSaleUpfrontPending } from "../models/item-sale.model";
+import { insertUpfrontPurchase } from "../models/upfront-purchase.model";
+import { logger } from "../utils/logger";
 
 export type BuildUpfrontPurchaseParams = {
   companyId: string;
@@ -57,7 +63,9 @@ export class UpfrontPurchaseService {
     const relayer = loadRelayerKeypair();
     const executor = loadExecutorKeypair();
     const connection = getConnection();
-    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash(getCommitment());
+    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash(
+      getCommitment()
+    );
 
     const progs = loadUpfrontProgramsFromDeployment(params.deployment);
     const { authorization: auth, upfront } = progs;
@@ -79,9 +87,14 @@ export class UpfrontPurchaseService {
     const sigBytes = signAuthorizationDigestRwa(executor, digest);
     const usedDigest = authorizationUsedDigestPda(ids.authorization, digest);
 
-    const usedDigestInfo = await connection.getAccountInfo(usedDigest, getCommitment() as 'confirmed');
+    const usedDigestInfo = await connection.getAccountInfo(
+      usedDigest,
+      getCommitment() as "confirmed"
+    );
     if (usedDigestInfo !== null && usedDigestInfo.data.length > 0) {
-      throw new Error('Digest de autorización ya consumido (used_digest existe). Cambia nonce o parámetros.');
+      throw new Error(
+        "Digest de autorización ya consumido (used_digest existe). Cambia nonce o parámetros."
+      );
     }
 
     const cust = await (upfront.account as any).upfrontCustomer.fetch(customerPda);
@@ -98,12 +111,12 @@ export class UpfrontPurchaseService {
       tokenProgram,
     });
 
-    const skipAtaCheck = process.env.UPFRONT_SKIP_ATA_PRECHECK === 'true';
+    const skipAtaCheck = process.env.UPFRONT_SKIP_ATA_PRECHECK === "true";
     if (!skipAtaCheck) {
       await assertSplTokenAccountsForBuy(connection, tokenProgram, [
-        { label: 'ATA comprador', pubkey: atas.userTokenAccount },
-        { label: 'ATA payout cliente', pubkey: atas.customerTokenAccount },
-        { label: 'ATA tesorería Merso', pubkey: atas.mersoTreasuryTokenAccount },
+        { label: "ATA comprador", pubkey: atas.userTokenAccount },
+        { label: "ATA payout cliente", pubkey: atas.customerTokenAccount },
+        { label: "ATA tesorería Merso", pubkey: atas.mersoTreasuryTokenAccount },
       ]);
     }
 
@@ -166,10 +179,12 @@ export class UpfrontPurchaseService {
       verifySignatures: false,
     });
     if (serialized.length > 1232) {
-      throw new Error(`Transacción upfront ${serialized.length} bytes > 1232; revisa cuentas o usa compresión.`);
+      throw new Error(
+        `Transacción upfront ${serialized.length} bytes > 1232; revisa cuentas o usa compresión.`
+      );
     }
 
-    const transactionBase64 = Buffer.from(serialized).toString('base64');
+    const transactionBase64 = Buffer.from(serialized).toString("base64");
 
     const totalPriceToken = Number(params.itemPrice);
     const itemSaleId = await insertItemSaleUpfrontPending({
@@ -178,7 +193,7 @@ export class UpfrontPurchaseService {
       deployment_id: params.deploymentId,
       item_id: params.itemId.toString(),
       total_price_token: totalPriceToken,
-      status: 'tx_built',
+      status: "tx_built",
     });
 
     let upfrontPurchaseId: string;
@@ -186,17 +201,17 @@ export class UpfrontPurchaseService {
       upfrontPurchaseId = await insertUpfrontPurchase({
         item_sale_id: itemSaleId,
         used_digest_pda: usedDigest.toBase58(),
-        digest_hex: digest.toString('hex'),
+        digest_hex: digest.toString("hex"),
         nonce: params.nonce.toString(),
       });
     } catch (e) {
       const pool = getPool();
-      await pool.query('DELETE FROM item_sales WHERE id = $1', [itemSaleId]);
+      await pool.query("DELETE FROM item_sales WHERE id = $1", [itemSaleId]);
       throw e;
     }
 
-    logger.info('Upfront tx construida', {
-      event_type: 'upfront_tx_built',
+    logger.info("Upfront tx construida", {
+      event_type: "upfront_tx_built",
       item_sale_id: itemSaleId,
       used_digest: usedDigest.toBase58(),
     });
@@ -208,7 +223,7 @@ export class UpfrontPurchaseService {
       transactionBase64,
       blockhash,
       lastValidBlockHeight,
-      digestHex: digest.toString('hex'),
+      digestHex: digest.toString("hex"),
     };
   }
 }

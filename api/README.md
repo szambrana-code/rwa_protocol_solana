@@ -13,6 +13,14 @@ Guía de construcción por fases: `docs/GUIA_CONSTRUCCION_API_RWA_SOLANA.md` (ra
 
 Desactivar documentación en producción: `SWAGGER_ENABLED=false`.
 
+## Consulta de préstamos (paridad bnpl_protocol_solana)
+
+Con JWT de **compañía** o **admin** (ver OpenAPI tag **Loans**):
+
+- `GET /user-loans?userAddress=<wallet>&page=&limit=` — con JWT admin, añadir `company_id` en query.
+- `GET /loan/:id` — detalle; la compañía solo ve préstamos propios.
+- `GET /loan/:loanId/transactions` — filas `loan_transactions` enlazadas al préstamo.
+
 ## Base de datos (paridad Ethereum)
 
 `database/schema.sql` define las tablas **`companies`**, **`users`**, **`deployments`**, **`item_sales`**, **`transactions`** con los mismos nombres que `rwa_protocol-ethereum/src/database/` (los valores en `deployments.*_address` son Program IDs Solana Base58). Ver la guía del monorepo §4.

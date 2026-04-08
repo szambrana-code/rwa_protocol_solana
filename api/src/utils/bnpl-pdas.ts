@@ -1,18 +1,18 @@
-import { PublicKey } from '@solana/web3.js';
+import { PublicKey } from "@solana/web3.js";
 
-const MASTER_SEED = Buffer.from('master');
-const ROLES_STATE_SEED = Buffer.from('roles_state');
-const CUSTOMER_CONFIG_SEED = Buffer.from('customer_config');
-const USER_CUSTOMER_CONFIG_SEED = Buffer.from('user_customer_config');
-const BNPL_CUSTOMER_RELATION_SEED = Buffer.from('bnpl_customer_relation');
-const AUTHORIZATION_USED_DIGEST_SEED = Buffer.from('used_digest');
-const BNPL_STATE_SEED = Buffer.from('bnpl_state');
-const CUSTOMER_ALLOWED_MINT_SEED = Buffer.from('customer_allowed_mint');
-const LOAN_SEED = Buffer.from('loan');
-const POOL_STATE_SEED = Buffer.from('pool_state');
-const ALLOWED_BUYER_SEED = Buffer.from('allowed_buyer');
-const UPFRONT_STATE_SEED = Buffer.from('upfront_state');
-const UPFRONT_CUSTOMER_SEED = Buffer.from('upfront_customer');
+const MASTER_SEED = Buffer.from("master");
+const ROLES_STATE_SEED = Buffer.from("roles_state");
+const CUSTOMER_CONFIG_SEED = Buffer.from("customer_config");
+const USER_CUSTOMER_CONFIG_SEED = Buffer.from("user_customer_config");
+const BNPL_CUSTOMER_RELATION_SEED = Buffer.from("bnpl_customer_relation");
+const AUTHORIZATION_USED_DIGEST_SEED = Buffer.from("used_digest");
+const BNPL_STATE_SEED = Buffer.from("bnpl_state");
+const CUSTOMER_ALLOWED_MINT_SEED = Buffer.from("customer_allowed_mint");
+const LOAN_SEED = Buffer.from("loan");
+const POOL_STATE_SEED = Buffer.from("pool_state");
+const ALLOWED_BUYER_SEED = Buffer.from("allowed_buyer");
+const UPFRONT_STATE_SEED = Buffer.from("upfront_state");
+const UPFRONT_CUSTOMER_SEED = Buffer.from("upfront_customer");
 
 export function masterStatePda(programId: PublicKey): PublicKey {
   const [pda] = PublicKey.findProgramAddressSync([MASTER_SEED], programId);
@@ -24,7 +24,10 @@ export function rolesStatePda(programId: PublicKey): PublicKey {
   return pda;
 }
 
-export function customerConfigPda(programId: PublicKey, customerWallet: PublicKey): PublicKey {
+export function customerConfigPda(
+  programId: PublicKey,
+  customerWallet: PublicKey
+): PublicKey {
   const [pda] = PublicKey.findProgramAddressSync(
     [CUSTOMER_CONFIG_SEED, customerWallet.toBuffer()],
     programId
@@ -73,7 +76,10 @@ export function allowedBuyerPda(
   return pda;
 }
 
-export function authorizationUsedDigestPda(authorizationProgramId: PublicKey, digest: Buffer): PublicKey {
+export function authorizationUsedDigestPda(
+  authorizationProgramId: PublicKey,
+  digest: Buffer
+): PublicKey {
   const [pda] = PublicKey.findProgramAddressSync(
     [AUTHORIZATION_USED_DIGEST_SEED, digest],
     authorizationProgramId
@@ -114,11 +120,17 @@ export function loanPda(
 }
 
 export function upfrontStatePda(upfrontProgramId: PublicKey): PublicKey {
-  const [pda] = PublicKey.findProgramAddressSync([UPFRONT_STATE_SEED], upfrontProgramId);
+  const [pda] = PublicKey.findProgramAddressSync(
+    [UPFRONT_STATE_SEED],
+    upfrontProgramId
+  );
   return pda;
 }
 
-export function upfrontCustomerPda(upfrontProgramId: PublicKey, customerWallet: PublicKey): PublicKey {
+export function upfrontCustomerPda(
+  upfrontProgramId: PublicKey,
+  customerWallet: PublicKey
+): PublicKey {
   const [pda] = PublicKey.findProgramAddressSync(
     [UPFRONT_CUSTOMER_SEED, customerWallet.toBuffer()],
     upfrontProgramId

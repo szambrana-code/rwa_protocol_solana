@@ -10,6 +10,8 @@ contracts/
 programas/
 github/
 wallets/
+.wallets/
+scripts/squads/.create-key-devnet.json
 .env
 .env.rwa.pdas.snippet
 output/

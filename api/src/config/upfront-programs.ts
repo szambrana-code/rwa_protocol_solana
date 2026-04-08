@@ -1,9 +1,9 @@
-import * as fs from 'fs';
-import * as path from 'path';
-import * as anchor from '@coral-xyz/anchor';
-import type { Idl } from '@coral-xyz/anchor';
-import { Keypair, PublicKey } from '@solana/web3.js';
-import { getCommitment, getConnection } from './solana';
+import * as fs from "fs";
+import * as path from "path";
+import * as anchor from "@coral-xyz/anchor";
+import type { Idl } from "@coral-xyz/anchor";
+import { Keypair, PublicKey } from "@solana/web3.js";
+import { getCommitment, getConnection } from "./solana";
 
 export type UpfrontDeploymentAddresses = {
   master_address: string;
@@ -16,7 +16,7 @@ function idlPath(name: string): string {
   if (dir) {
     return path.join(dir, `${name}.json`);
   }
-  return path.join(__dirname, '../../..', 'target', 'idl', `${name}.json`);
+  return path.join(__dirname, "../../..", "target", "idl", `${name}.json`);
 }
 
 function loadProgram(idlName: string, programId: PublicKey): anchor.Program {
@@ -24,7 +24,7 @@ function loadProgram(idlName: string, programId: PublicKey): anchor.Program {
   if (!fs.existsSync(p)) {
     throw new Error(`IDL no encontrada: ${p}`);
   }
-  const idlRaw = JSON.parse(fs.readFileSync(p, 'utf8')) as Idl & { address?: string };
+  const idlRaw = JSON.parse(fs.readFileSync(p, "utf8")) as Idl & { address?: string };
   idlRaw.address = programId.toBase58();
   const wallet = new anchor.Wallet(Keypair.generate());
   const provider = new anchor.AnchorProvider(getConnection(), wallet, {
@@ -40,14 +40,16 @@ export type UpfrontProgramsBundle = {
   ids: { master: PublicKey; authorization: PublicKey; upfront: PublicKey };
 };
 
-export function loadUpfrontProgramsFromDeployment(d: UpfrontDeploymentAddresses): UpfrontProgramsBundle {
+export function loadUpfrontProgramsFromDeployment(
+  d: UpfrontDeploymentAddresses
+): UpfrontProgramsBundle {
   const master = new PublicKey(d.master_address);
   const authorization = new PublicKey(d.authorization_address);
   const upfront = new PublicKey(d.upfront_address);
   return {
-    master: loadProgram('merso_master_rwa', master),
-    authorization: loadProgram('merso_authorization_rwa', authorization),
-    upfront: loadProgram('merso_upfront_rwa', upfront),
+    master: loadProgram("merso_master_rwa", master),
+    authorization: loadProgram("merso_authorization_rwa", authorization),
+    upfront: loadProgram("merso_upfront_rwa", upfront),
     ids: { master, authorization, upfront },
   };
 }

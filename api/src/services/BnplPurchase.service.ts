@@ -1,18 +1,21 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- métodos generados por Anchor IDL */
-import * as anchor from '@coral-xyz/anchor';
+import * as anchor from "@coral-xyz/anchor";
 import {
   PublicKey,
   SystemProgram,
   TransactionMessage,
   VersionedTransaction,
-} from '@solana/web3.js';
+} from "@solana/web3.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
   getAssociatedTokenAddressSync,
-} from '@solana/spl-token';
-import { loadBnplProgramsFromDeployment, type DeploymentAddresses } from '../config/bnpl-programs';
-import { getConnection, getCommitment } from '../config/solana';
+} from "@solana/spl-token";
+import {
+  loadBnplProgramsFromDeployment,
+  type DeploymentAddresses,
+} from "../config/bnpl-programs";
+import { getConnection, getCommitment } from "../config/solana";
 import {
   allowedBuyerPda,
   authorizationUsedDigestPda,
@@ -25,11 +28,14 @@ import {
   poolStatePda,
   rolesStatePda,
   userCustomerConfigPda,
-} from '../utils/bnpl-pdas';
-import { authorizationMessageDigestRwa, signAuthorizationDigestRwa } from '../utils/rwa-authorization-message';
-import { loadExecutorKeypair, loadRelayerKeypair } from '../utils/keypair-loader';
-import { logger } from '../utils/logger';
-import { insertLoan } from '../models/loan.model';
+} from "../utils/bnpl-pdas";
+import {
+  authorizationMessageDigestRwa,
+  signAuthorizationDigestRwa,
+} from "../utils/rwa-authorization-message";
+import { loadExecutorKeypair, loadRelayerKeypair } from "../utils/keypair-loader";
+import { logger } from "../utils/logger";
+import { insertLoan } from "../models/loan.model";
 
 function dedupePubkeys(keys: PublicKey[]): PublicKey[] {
   const seen = new Set<string>();
@@ -46,7 +52,7 @@ function dedupePubkeys(keys: PublicKey[]): PublicKey[] {
 
 async function fetchLookupTable(
   altAddress: PublicKey,
-  commitment: 'processed' | 'confirmed' | 'finalized' = 'finalized'
+  commitment: "processed" | "confirmed" | "finalized" = "finalized"
 ) {
   const connection = getConnection();
   const maybeAlt = await connection.getAddressLookupTable(altAddress, { commitment });
@@ -58,10 +64,12 @@ async function fetchLookupTable(
 
 function validateItemPriceBnpl(itemPrice: bigint): void {
   if (itemPrice <= 0n) {
-    throw new Error('itemPrice debe ser > 0');
+    throw new Error("itemPrice debe ser > 0");
   }
   if (itemPrice % 8n !== 0n || itemPrice % 2n !== 0n || itemPrice % 100n !== 0n) {
-    throw new Error('itemPrice debe ser múltiplo de 8, 2 y 100 (requisito on-chain BNPL)');
+    throw new Error(
+      "itemPrice debe ser múltiplo de 8, 2 y 100 (requisito on-chain BNPL)"
+    );
   }
 }
 
@@ -95,13 +103,15 @@ export class BnplPurchaseService {
    * Construye la VersionedTransaction v0+ALT (verify_authorization → ensure user config → open_bnpl → pool leg).
    * Solo firma el **relayer** (fee payer); el comprador debe firmar en cliente y enviar.
    */
-  static async buildPurchaseTransactionV0(params: BuildBnplPurchaseParams): Promise<BuildBnplPurchaseResult> {
+  static async buildPurchaseTransactionV0(
+    params: BuildBnplPurchaseParams
+  ): Promise<BuildBnplPurchaseResult> {
     validateItemPriceBnpl(params.itemPrice);
 
     const altStr = process.env.BNPL_PURCHASE_ALT_ADDRESS?.trim();
     if (!altStr) {
       throw new Error(
-        'Define BNPL_PURCHASE_ALT_ADDRESS (ALT extendida con las cuentas del flujo; ver scripts create-extend-alt-purchase-flow).'
+        "Define BNPL_PURCHASE_ALT_ADDRESS (ALT extendida con las cuentas del flujo; ver scripts create-extend-alt-purchase-flow)."
       );
     }
     const altAddress = new PublicKey(altStr);
@@ -109,7 +119,9 @@ export class BnplPurchaseService {
     const relayer = loadRelayerKeypair();
     const executor = loadExecutorKeypair();
     const connection = getConnection();
-    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash(getCommitment());
+    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash(
+      getCommitment()
+    );
 
     const progs = loadBnplProgramsFromDeployment(params.deployment);
     const { authorization: auth, bnpl, limits } = progs;
@@ -124,8 +136,17 @@ export class BnplPurchaseService {
       params.customerWallet,
       params.itemMint
     );
-    const loan = loanPda(ids.bnpl, params.customerWallet, params.buyerWallet, params.itemId);
-    const bnplCustomerRelation = bnplCustomerRelationPda(ids.limits, bnplState, params.customerWallet);
+    const loan = loanPda(
+      ids.bnpl,
+      params.customerWallet,
+      params.buyerWallet,
+      params.itemId
+    );
+    const bnplCustomerRelation = bnplCustomerRelationPda(
+      ids.limits,
+      bnplState,
+      params.customerWallet
+    );
     const customerConfigLimits = customerConfigPda(ids.limits, params.customerWallet);
     const userCustomerConfig = userCustomerConfigPda(
       ids.limits,
@@ -135,14 +156,19 @@ export class BnplPurchaseService {
     const customerConfigBnpl = customerConfigPda(ids.bnpl, params.customerWallet);
     const allowedBuyer = allowedBuyerPda(ids.pool, poolState, bnplState);
 
-    const relationInfo = await connection.getAccountInfo(bnplCustomerRelation, getCommitment());
+    const relationInfo = await connection.getAccountInfo(
+      bnplCustomerRelation,
+      getCommitment()
+    );
     if (!relationInfo) {
       throw new Error(
         `No existe bnpl_customer_relation (${bnplCustomerRelation.toBase58()}). Registra el cliente en límites/BNPL antes de comprar.`
       );
     }
     if (!relationInfo.owner.equals(ids.limits)) {
-      throw new Error('bnpl_customer_relation no pertenece al programa limits esperado; revisa deployments.');
+      throw new Error(
+        "bnpl_customer_relation no pertenece al programa limits esperado; revisa deployments."
+      );
     }
 
     const userTokenAccount = getAssociatedTokenAddressSync(
@@ -188,7 +214,7 @@ export class BnplPurchaseService {
     const usedDigestInfo = await connection.getAccountInfo(usedDigest, getCommitment());
     if (usedDigestInfo !== null && usedDigestInfo.data.length > 0) {
       throw new Error(
-        'Este digest de autorización ya fue consumido (used_digest existe). Usa otro nonce o parámetros.'
+        "Este digest de autorización ya fue consumido (used_digest existe). Usa otro nonce o parámetros."
       );
     }
 
@@ -253,7 +279,10 @@ export class BnplPurchaseService {
       .instruction();
 
     const ixDepositWithdraw = await (bnpl.methods as any)
-      .depositAndWithdrawPoolForBnpl(params.customerWallet, new anchor.BN(params.itemId.toString()))
+      .depositAndWithdrawPoolForBnpl(
+        params.customerWallet,
+        new anchor.BN(params.itemId.toString())
+      )
       .accounts({
         bnpl: {
           user: params.buyerWallet,
@@ -305,7 +334,13 @@ export class BnplPurchaseService {
       })
       .instruction();
 
-    const instructions = [ixVerify, ixEnsureUserCustomerConfig, ixOpen, ixDepositWithdraw, ixForward];
+    const instructions = [
+      ixVerify,
+      ixEnsureUserCustomerConfig,
+      ixOpen,
+      ixDepositWithdraw,
+      ixForward,
+    ];
 
     const purchaseAltKeys = dedupePubkeys([
       SystemProgram.programId,
@@ -337,7 +372,7 @@ export class BnplPurchaseService {
       params.customerWallet,
     ]);
 
-    const altAcc = await fetchLookupTable(altAddress, 'finalized');
+    const altAcc = await fetchLookupTable(altAddress, "finalized");
     const missing = purchaseAltKeys.filter(
       (k) => !altAcc.state.addresses.some((a) => a.equals(k))
     );
@@ -346,7 +381,7 @@ export class BnplPurchaseService {
         `ALT ${altAddress.toBase58()} sin algunas direcciones del flujo; puede fallar la compilación v0. Faltan: ${missing
           .slice(0, 5)
           .map((m) => m.toBase58())
-          .join(', ')}${missing.length > 5 ? '…' : ''}`
+          .join(", ")}${missing.length > 5 ? "…" : ""}`
       );
     }
 
@@ -360,11 +395,18 @@ export class BnplPurchaseService {
     tx.sign([relayer]);
 
     const transactionBase64 = Buffer.from(
-      (tx as { serialize: (opts?: { requireAllSignatures?: boolean; verifySignatures?: boolean }) => Uint8Array }).serialize({
+      (
+        tx as {
+          serialize: (opts?: {
+            requireAllSignatures?: boolean;
+            verifySignatures?: boolean;
+          }) => Uint8Array;
+        }
+      ).serialize({
         requireAllSignatures: false,
         verifySignatures: false,
       })
-    ).toString('base64');
+    ).toString("base64");
 
     const loanId = await insertLoan({
       company_id: params.companyId,
@@ -387,7 +429,7 @@ export class BnplPurchaseService {
       transactionBase64,
       blockhash,
       lastValidBlockHeight,
-      digestHex: digest.toString('hex'),
+      digestHex: digest.toString("hex"),
     };
   }
 

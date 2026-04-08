@@ -13,7 +13,18 @@
     "migrate": "ts-node scripts/run-migrations.ts",
     "test-api:bnpl": "bash scripts/test-api-bnpl-purchase.sh",
     "test-api:upfront": "bash scripts/test-api-upfront-purchase.sh",
-    "test-api:complete": "ts-node scripts/test-api-complete.ts"
+    "test-api:complete": "ts-node scripts/test-api-complete.ts",
+    "verify:tx": "ts-node scripts/verify-transaction.ts",
+    "token:admin": "ts-node scripts/generate-admin-token.ts",
+    "script:test-values": "ts-node scripts/get-test-values.ts",
+    "script:verify-idls": "ts-node scripts/verify-idls-rwa.ts",
+    "script:test-rpc": "ts-node scripts/test-rpc-connection.ts",
+    "script:check-tables": "ts-node scripts/check-table-structure.ts",
+    "script:test-db": "bash scripts/test-db.sh",
+    "script:test-api": "bash scripts/test-api-rwa.sh",
+    "script:api-context": "ts-node scripts/get-api-context.ts",
+    "script:verify-loan-pda": "ts-node scripts/verify-loan-pda.ts",
+    "script:verify-helius": "ts-node scripts/verify-helius-webhook-env.ts"
   },
   "keywords": [
     "rwa",

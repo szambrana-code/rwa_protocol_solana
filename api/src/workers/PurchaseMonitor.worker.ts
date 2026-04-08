@@ -1,5 +1,5 @@
-import { PurchaseMonitorService } from '../services/PurchaseMonitor.service';
-import { logger } from '../utils/logger';
+import { PurchaseMonitorService } from "../services/PurchaseMonitor.service";
+import { logger } from "../utils/logger";
 
 /**
  * Fallback de reconciliación cuando `ENABLE_BLOCKCHAIN_EVENTS=false` (sin webhook fiable).
@@ -18,12 +18,18 @@ export class PurchaseMonitorWorker {
     logger.info(`[PurchaseMonitorWorker] intervalo ${this.intervalMs}ms`);
 
     void PurchaseMonitorService.runOnce().catch((e) =>
-      logger.error('PurchaseMonitor inicial', e instanceof Error ? e : new Error(String(e)))
+      logger.error(
+        "PurchaseMonitor inicial",
+        e instanceof Error ? e : new Error(String(e))
+      )
     );
 
     this.intervalId = setInterval(() => {
       void PurchaseMonitorService.runOnce().catch((e) =>
-        logger.error('PurchaseMonitor tick', e instanceof Error ? e : new Error(String(e)))
+        logger.error(
+          "PurchaseMonitor tick",
+          e instanceof Error ? e : new Error(String(e))
+        )
       );
     }, this.intervalMs);
   }

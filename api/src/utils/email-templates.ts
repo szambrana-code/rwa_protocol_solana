@@ -9,7 +9,7 @@ export type EmailTemplate = {
 export function welcomeUserTemplate(displayName: string): EmailTemplate {
   const name = escapeHtml(displayName);
   return {
-    subject: 'Bienvenido a MERSO',
+    subject: "Bienvenido a MERSO",
     text: `Hola ${displayName},
 
 Te damos la bienvenida a MERSO. Tu cuenta quedó registrada correctamente.
@@ -140,7 +140,9 @@ Recibimos un pago de cuota para ${params.companyName}, ítem ${params.itemId}.
 
 — Equipo MERSO`,
     html: `<p>Hola,</p>
-<p>Recibimos un <b>pago de cuota</b> para <b>${c}</b>, ítem <b>${escapeHtml(params.itemId)}</b>.</p>
+<p>Recibimos un <b>pago de cuota</b> para <b>${c}</b>, ítem <b>${escapeHtml(
+      params.itemId
+    )}</b>.</p>
 <ul>
 <li>Detalle: ${escapeHtml(params.paymentLabel)}</li>
 <li>Estado: ${escapeHtml(params.remainingNote)}</li>
@@ -187,7 +189,7 @@ export function upfrontPrepareSignTemplate(params: {
     companyName: params.companyName,
     context: `Compra al contado (upfront) — venta ${params.itemSaleId}, ítem ${params.itemId}.`,
     nextStepHint:
-      'Firma la transacción devuelta por la API con la wallet del comprador y llama a POST /merso-upfront-confirm con itemSaleId y signature.',
+      "Firma la transacción devuelta por la API con la wallet del comprador y llama a POST /merso-upfront-confirm con itemSaleId y signature.",
   });
 }
 
@@ -199,7 +201,9 @@ export function operationalAlertTemplate(params: {
   return {
     subject: `[MERSO API] ${params.title}`,
     text: `${params.title}\n\n${params.detail}`,
-    html: `<h2>${escapeHtml(params.title)}</h2><pre style="white-space:pre-wrap;font-family:monospace">${escapeHtml(
+    html: `<h2>${escapeHtml(
+      params.title
+    )}</h2><pre style="white-space:pre-wrap;font-family:monospace">${escapeHtml(
       params.detail
     )}</pre>`,
   };
@@ -207,8 +211,8 @@ export function operationalAlertTemplate(params: {
 
 function escapeHtml(s: string): string {
   return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
