@@ -87,6 +87,9 @@ CREATE TABLE IF NOT EXISTS loans (
     nonce VARCHAR(32) NOT NULL,
     status VARCHAR(32) NOT NULL DEFAULT 'tx_built',
     purchase_tx_signature VARCHAR(128),
+    installments_remaining SMALLINT,
+    unpayment_number SMALLINT,
+    loan_completed_on_chain BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     UNIQUE (loan_pda, network_id)

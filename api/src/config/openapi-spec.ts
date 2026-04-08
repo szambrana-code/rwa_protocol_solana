@@ -37,6 +37,8 @@ export function getOpenApiSpec(): Record<string, unknown> {
         "**Préstamos (lectura):** `GET /user-loans`, `GET /loan/{id}`, `GET /loan/{loanId}/transactions` (JWT compañía o admin).",
         "",
         "**Upfront:** mismo flujo que BNPL usando `POST /merso-buy-item` con `paymentMode: UPFRONT` o el `default_payment_mode` de la compañía.",
+        "",
+        "**Préstamos BNPL (campos extra):** si aplicas la migración `002_loan_onchain_snapshot`, las filas `loans` incluyen espejo on-chain de cuotas (`installments_remaining`, `unpayment_number`, `loan_completed_on_chain`), rellenado por listeners Anchor (`merso_bnpl_rwa`) y/o el worker `PaymentMonitor`. No forman parte del contrato HTTP hasta que la BD esté migrada.",
       ].join("\n"),
       contact: {
         name: "Merso RWA",
@@ -449,7 +451,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
           properties: {
             success: { type: "boolean", example: true },
             message: { type: "string" },
-            service: { type: "string", example: "rwa-protocol-api" },
+            service: { type: "string", example: "merso-rwa-api" },
           },
         },
         PingResponse: {
@@ -594,7 +596,8 @@ export function getOpenApiSpec(): Record<string, unknown> {
         },
         LoanRow: {
           type: "object",
-          description: "Registro tabla `loans`",
+          description:
+            "Registro tabla `loans`. Estados habituales: `tx_built`, `submitted`, `confirmed`; tras cuotas/liquidación on-chain pueden aparecer `completed` o `liquidated` (migración 002 + listeners/workers).",
           properties: {
             id: { type: "string", format: "uuid" },
             company_id: { type: "string", format: "uuid" },
@@ -608,8 +611,29 @@ export function getOpenApiSpec(): Record<string, unknown> {
             item_mint: { type: "string" },
             item_price_u64: { type: "string" },
             nonce: { type: "string" },
-            status: { type: "string" },
+            status: {
+              type: "string",
+              description:
+                "Ciclo compra: tx_built → submitted → confirmed. Cierre: completed (cuotas saldadas) o liquidated (impagos).",
+            },
             purchase_tx_signature: { type: "string", nullable: true },
+            installments_remaining: {
+              type: "integer",
+              nullable: true,
+              description:
+                "Cuotas restantes según cuenta on-chain `BnplLoan` (Anchor / worker). Requiere migración 002.",
+            },
+            unpayment_number: {
+              type: "integer",
+              nullable: true,
+              description:
+                "Contador de impagos on-chain (`RwaUnpaymentRecorded`). Requiere migración 002.",
+            },
+            loan_completed_on_chain: {
+              type: "boolean",
+              description:
+                "Si el préstamo está marcado `completed` en cadena. Requiere migración 002 (por defecto false).",
+            },
             created_at: { type: "string", format: "date-time" },
             updated_at: { type: "string", format: "date-time" },
           },

@@ -15,6 +15,9 @@ export type LoanRow = {
   nonce: string;
   status: string;
   purchase_tx_signature: string | null;
+  installments_remaining: number | null;
+  unpayment_number: number | null;
+  loan_completed_on_chain: boolean;
   created_at: Date;
   updated_at: Date;
 };
@@ -132,6 +135,98 @@ export async function findLoanByLoanPdaAndStatuses(
     [loanPda, statuses]
   );
   return rows[0] ?? null;
+}
+
+/** Claves alineadas con eventos on-chain BNPL RWA (`customer_wallet`, `user` = buyer, `item_id`, mint). */
+export async function findLoanByChainKeys(params: {
+  customer_wallet: string;
+  buyer_wallet: string;
+  item_id: string;
+  item_mint: string;
+  network_id: number;
+}): Promise<LoanRow | null> {
+  const pool = getPool();
+  const { rows } = await pool.query<LoanRow>(
+    `SELECT * FROM loans
+     WHERE customer_wallet = $1 AND buyer_wallet = $2 AND item_id = $3 AND item_mint = $4 AND network_id = $5
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [
+      params.customer_wallet,
+      params.buyer_wallet,
+      params.item_id,
+      params.item_mint,
+      params.network_id,
+    ]
+  );
+  return rows[0] ?? null;
+}
+
+export type LoanOnChainSnapshot = {
+  installments_remaining: number;
+  unpayment_number: number;
+  loan_completed_on_chain: boolean;
+};
+
+/**
+ * Persiste snapshot BnplLoan. Opcionalmente pasa `status` (p. ej. `completed`, `liquidated`).
+ */
+export async function updateLoanOnChainSnapshot(
+  loanId: string,
+  snap: LoanOnChainSnapshot,
+  status?: string
+): Promise<void> {
+  const pool = getPool();
+  if (status) {
+    await pool.query(
+      `UPDATE loans SET
+        installments_remaining = $2,
+        unpayment_number = $3,
+        loan_completed_on_chain = $4,
+        status = $5,
+        updated_at = (now() AT TIME ZONE 'UTC')
+       WHERE id = $1`,
+      [
+        loanId,
+        snap.installments_remaining,
+        snap.unpayment_number,
+        snap.loan_completed_on_chain,
+        status,
+      ]
+    );
+    return;
+  }
+  await pool.query(
+    `UPDATE loans SET
+      installments_remaining = $2,
+      unpayment_number = $3,
+      loan_completed_on_chain = $4,
+      status = CASE
+        WHEN $4 = true AND status = 'confirmed' THEN 'completed'
+        ELSE status
+      END,
+      updated_at = (now() AT TIME ZONE 'UTC')
+     WHERE id = $1`,
+    [
+      loanId,
+      snap.installments_remaining,
+      snap.unpayment_number,
+      snap.loan_completed_on_chain,
+    ]
+  );
+}
+
+/** Préstamos confirmados activos para sincronizar cuotas contra cuenta `BnplLoan` on-chain. */
+export async function listConfirmedLoansForSync(limit: number): Promise<LoanRow[]> {
+  const pool = getPool();
+  const { rows } = await pool.query<LoanRow>(
+    `SELECT * FROM loans
+     WHERE status = 'confirmed'
+     ORDER BY updated_at ASC
+     LIMIT $1`,
+    [limit]
+  );
+  return rows;
 }
 
 export async function getLoanByIdAny(loanId: string): Promise<LoanRow | null> {

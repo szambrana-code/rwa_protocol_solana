@@ -23,6 +23,15 @@ export async function getDeploymentByNetworkId(
   return rows[0] ?? null;
 }
 
+export async function getDeploymentById(id: string): Promise<DeploymentRow | null> {
+  const pool = getPool();
+  const { rows } = await pool.query<DeploymentRow>(
+    "SELECT * FROM deployments WHERE id = $1 LIMIT 1",
+    [id]
+  );
+  return rows[0] ?? null;
+}
+
 /** Todas las redes desplegadas (p. ej. worker de cuotas tipo Ethereum `payPortionRWA`). */
 export async function listAllDeployments(): Promise<DeploymentRow[]> {
   const pool = getPool();

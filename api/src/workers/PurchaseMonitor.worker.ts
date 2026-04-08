@@ -12,14 +12,21 @@ export class PurchaseMonitorWorker {
 
   start(): void {
     if (this.running) {
+      logger.warn(
+        "[RWA API][PurchaseMonitor] Worker ya en ejecución; se ignora start() duplicado"
+      );
       return;
     }
     this.running = true;
-    logger.info(`[PurchaseMonitorWorker] intervalo ${this.intervalMs}ms`);
+    logger.info(
+      `[RWA API][PurchaseMonitor] Iniciando worker (intervalo ${this.intervalMs}ms = ${
+        this.intervalMs / 1000
+      }s) — reconciliación préstamos pendientes / webhook`
+    );
 
     void PurchaseMonitorService.runOnce().catch((e) =>
       logger.error(
-        "PurchaseMonitor inicial",
+        "[RWA API][PurchaseMonitor] Error en primera pasada",
         e instanceof Error ? e : new Error(String(e))
       )
     );
@@ -27,7 +34,7 @@ export class PurchaseMonitorWorker {
     this.intervalId = setInterval(() => {
       void PurchaseMonitorService.runOnce().catch((e) =>
         logger.error(
-          "PurchaseMonitor tick",
+          "[RWA API][PurchaseMonitor] Error en tick periódico",
           e instanceof Error ? e : new Error(String(e))
         )
       );
@@ -35,10 +42,12 @@ export class PurchaseMonitorWorker {
   }
 
   stop(): void {
+    if (!this.running) return;
     this.running = false;
     if (this.intervalId) {
       clearInterval(this.intervalId);
       this.intervalId = null;
     }
+    logger.info("[RWA API][PurchaseMonitor] Worker detenido");
   }
 }

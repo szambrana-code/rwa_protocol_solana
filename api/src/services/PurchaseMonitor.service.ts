@@ -13,6 +13,9 @@ export class PurchaseMonitorService {
   static async runOnce(): Promise<{ scanned: number; updated: number }> {
     const eventsEnabled = process.env.ENABLE_BLOCKCHAIN_EVENTS !== "false";
     if (eventsEnabled) {
+      logger.debug(
+        "[RWA API][PurchaseMonitor] Modo pasivo: ENABLE_BLOCKCHAIN_EVENTS activo; no polling agresivo de pendientes"
+      );
       return { scanned: 0, updated: 0 };
     }
 
@@ -39,10 +42,19 @@ export class PurchaseMonitorService {
     }
 
     if (updated > 0) {
-      logger.info("[PurchaseMonitor] Actualizaciones", {
-        updated,
-        scanned: pending.length,
-      });
+      logger.info(
+        `[RWA API][PurchaseMonitor] Préstamos reconciliados on-chain: ${updated} de ${pending.length} pendientes revisados`,
+        {
+          event_type: "purchase_monitor_reconcile",
+          updated,
+          scanned: pending.length,
+        }
+      );
+    } else if (pending.length > 0) {
+      logger.debug(
+        `[RWA API][PurchaseMonitor] ${pending.length} préstamo(s) pendiente(s); ninguno confirmado aún en esta pasada`,
+        { event_type: "purchase_monitor_scan", scanned: pending.length }
+      );
     }
 
     return { scanned: pending.length, updated };

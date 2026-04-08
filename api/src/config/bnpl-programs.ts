@@ -51,6 +51,46 @@ export type BnplProgramsBundle = {
   };
 };
 
+const deploymentBnplProgramCache = new Map<string, anchor.Program>();
+const deploymentUpfrontProgramCache = new Map<string, anchor.Program>();
+
+/** Programa `merso_upfront_rwa` por despliegue (listeners / lecturas). */
+export function getUpfrontProgramForDeploymentRow(row: {
+  id: string;
+  upfront_address: string;
+}): anchor.Program {
+  let p = deploymentUpfrontProgramCache.get(row.id);
+  if (!p) {
+    p = loadProgram("merso_upfront_rwa", new PublicKey(row.upfront_address));
+    deploymentUpfrontProgramCache.set(row.id, p);
+  }
+  return p;
+}
+
+/** Reutiliza la misma instancia Program BNPL por `deployment.id` (workers / polling). */
+export function getBnplProgramForDeploymentRow(row: {
+  id: string;
+  master_address: string;
+  authorization_address: string;
+  bnpl_address: string;
+  limits_address: string;
+  token_pool_address: string;
+}): anchor.Program {
+  let p = deploymentBnplProgramCache.get(row.id);
+  if (!p) {
+    const b = loadBnplProgramsFromDeployment({
+      master_address: row.master_address,
+      authorization_address: row.authorization_address,
+      bnpl_address: row.bnpl_address,
+      limits_address: row.limits_address,
+      token_pool_address: row.token_pool_address,
+    });
+    p = b.bnpl;
+    deploymentBnplProgramCache.set(row.id, p);
+  }
+  return p;
+}
+
 export function loadBnplProgramsFromDeployment(
   d: DeploymentAddresses
 ): BnplProgramsBundle {

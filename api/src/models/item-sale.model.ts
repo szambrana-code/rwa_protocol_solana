@@ -84,3 +84,25 @@ export async function insertItemSaleTransaction(
     [saleId, networkId, hash]
   );
 }
+
+/** Correlación evento on-chain `ItemSold` ↔ `item_sales` (mismo deployment, comprador, ítem). */
+export async function findUpfrontItemSaleByBuyerItemDeployment(opts: {
+  item_id: string;
+  buyer_wallet: string;
+  deployment_id: string;
+}): Promise<{ id: string; status: string } | null> {
+  const pool = getPool();
+  const { rows } = await pool.query<{ id: string; status: string }>(
+    `SELECT s.id, s.status
+     FROM item_sales s
+     INNER JOIN users u ON u.id = s.user_id
+     WHERE s.item_id = $1
+       AND s.deployment_id = $2
+       AND u.wallet_address = $3
+       AND s.type = 'UPFRONT'
+     ORDER BY s.created_at DESC
+     LIMIT 1`,
+    [opts.item_id, opts.deployment_id, opts.buyer_wallet]
+  );
+  return rows[0] ?? null;
+}

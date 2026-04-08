@@ -1,8 +1,12 @@
-import "dotenv/config";
+import "./utils/suppress-url-deprecation";
+
+import path from "path";
 import compression from "compression";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
+import morgan from "morgan";
+import dotenv from "dotenv";
 import { connectDatabase } from "./config/database";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { optionalRateLimit } from "./middleware/rateLimit.middleware";
@@ -14,7 +18,12 @@ import heliusWebhookRoutes from "./routes/helius-webhook.routes";
 import healthRoutes from "./routes/health.routes";
 import swaggerRoutes from "./routes/swagger.routes";
 import { PurchaseMonitorWorker } from "./workers/PurchaseMonitor.worker";
+import { PaymentMonitorWorker } from "./workers/PaymentMonitor.worker";
+import { BlockchainEventService } from "./services/BlockchainEvent.service";
 import { logger } from "./utils/logger";
+
+dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, "../../.env"), override: true });
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
@@ -38,9 +47,80 @@ app.use(
       })
     : helmet()
 );
-app.use(cors());
+app.use(
+  cors({
+    origin: process.env.CORS_ORIGIN?.trim() || "*",
+    credentials: true,
+  })
+);
 app.use(compression());
-app.use(express.json({ limit: "1mb" }));
+
+if (process.env.DISABLE_HTTP_LOG === "true") {
+  logger.info("[RWA API] Log HTTP (morgan) deshabilitado (DISABLE_HTTP_LOG=true)");
+} else {
+  app.use(
+    morgan("combined", {
+      stream: {
+        write: (message: string) => {
+          logger.info(message.trim(), { event_type: "http_access" });
+        },
+      },
+    })
+  );
+}
+
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+
+const allowedHosts =
+  process.env.ALLOWED_HOSTS?.split(",")
+    .map((h) => h.trim())
+    .filter((h) => h.length > 0) ?? [];
+
+if (allowedHosts.length > 0) {
+  app.use((req, res, next) => {
+    const hostname = req.hostname;
+    if (!allowedHosts.includes(hostname)) {
+      logger.warn(
+        `[RWA API] Intento de acceso con Host no permitido: "${hostname}" desde ${req.ip} — ${req.method} ${req.path}`,
+        { event_type: "host_filter_reject", hostname, ip: req.ip }
+      );
+      res.status(403).send("Forbidden");
+      return;
+    }
+    next();
+  });
+  logger.info(
+    `[RWA API] Filtrado por Host activo. Permitidos: ${allowedHosts.join(", ")}`
+  );
+} else if (process.env.NODE_ENV === "production") {
+  logger.warn(
+    "[RWA API] ALLOWED_HOSTS vacío — sin filtro por Host (revisar en producción detrás de proxy/CDN)"
+  );
+}
+
+app.get("/", (_req, res) => {
+  res.json({
+    success: true,
+    message: "Merso RWA API",
+    version: "0.1.0",
+    endpoints: {
+      health: "/health",
+      ping: "/ping",
+      auth: "/auth",
+      mersoBuyItem: "/merso-buy-item",
+      mersoBnplConfirm: "/merso-bnpl-confirm",
+      mersoUpfrontConfirm: "/merso-upfront-confirm",
+      getMasterStatus: "/get-master-status",
+      userLoans: "/user-loans",
+      loanById: "/loan/:id",
+      heliusWebhook: "/helius-webhook (según configuración)",
+      apiDocs: "/api-docs",
+      apiDocsJson: "/api-docs.json",
+    },
+  });
+});
+
 app.use(optionalRateLimit);
 
 app.use(healthRoutes);
@@ -60,20 +140,96 @@ app.use(errorHandler);
 async function start(): Promise<void> {
   try {
     await connectDatabase();
-    if (process.env.ENABLE_PURCHASE_MONITOR === "true") {
-      const interval = Number(process.env.PURCHASE_MONITOR_INTERVAL_MS ?? "60000");
-      new PurchaseMonitorWorker(Number.isFinite(interval) ? interval : 60_000).start();
+    logger.info("[RWA API] Base de datos lista");
+
+    const enableBlockchainEvents = process.env.ENABLE_BLOCKCHAIN_EVENTS !== "false";
+    if (enableBlockchainEvents) {
+      try {
+        await BlockchainEventService.startListening();
+        logger.info(
+          "[RWA API] BlockchainEventService iniciado — eventos merso_bnpl_rwa (cuotas / impagos / compra)"
+        );
+      } catch (err) {
+        logger.error(
+          "[RWA API] BlockchainEventService no pudo iniciarse (IDL, RPC o deployments); la API sigue sin listeners on-chain",
+          err instanceof Error ? err : new Error(String(err))
+        );
+      }
+    } else {
+      logger.info(
+        "[RWA API] BlockchainEventService desactivado (ENABLE_BLOCKCHAIN_EVENTS=false)"
+      );
     }
+
+    const enablePaymentMonitor = process.env.ENABLE_PAYMENT_MONITOR !== "false";
+    if (enablePaymentMonitor) {
+      const passive = enableBlockchainEvents;
+      const defaultInterval = passive ? 300_000 : 15_000;
+      const raw = process.env.PAYMENT_MONITOR_INTERVAL_MS;
+      const interval = raw !== undefined ? Number(raw) : defaultInterval;
+      const ms = Number.isFinite(interval) && interval > 0 ? interval : defaultInterval;
+      new PaymentMonitorWorker(ms, { passive }).start();
+      logger.info(
+        `[RWA API] PaymentMonitorWorker iniciado (intervalo ${ms}ms, modo ${
+          passive ? "passive" : "active"
+        }) — sync BnplLoan`
+      );
+    } else {
+      logger.info(
+        "[RWA API] PaymentMonitorWorker desactivado (ENABLE_PAYMENT_MONITOR=false)"
+      );
+    }
+
+    const enablePurchaseMonitor = process.env.ENABLE_PURCHASE_MONITOR === "true";
+    if (enablePurchaseMonitor) {
+      const interval = Number(process.env.PURCHASE_MONITOR_INTERVAL_MS ?? "60000");
+      const ms = Number.isFinite(interval) ? interval : 60_000;
+      new PurchaseMonitorWorker(ms).start();
+      logger.info(
+        `[RWA API] PurchaseMonitorWorker iniciado (intervalo ${ms}ms) — reconciliación fallback préstamos pendientes`
+      );
+    } else {
+      logger.info(
+        "[RWA API] PurchaseMonitorWorker desactivado (ENABLE_PURCHASE_MONITOR distinto de true)"
+      );
+    }
+
+    const baseUrl = process.env.PUBLIC_URL?.trim() || `http://localhost:${port}`;
     app.listen(port, () => {
-      logger.info(`Servidor escuchando en http://localhost:${port}`);
+      logger.info(`[RWA API] Servidor en puerto ${port}`);
+      if (swaggerOn) {
+        logger.info(`[RWA API] OpenAPI UI: ${baseUrl}/api-docs`);
+        logger.info(`[RWA API] OpenAPI JSON: ${baseUrl}/api-docs.json`);
+      }
+      logger.info(`[RWA API] Health: ${baseUrl}/health`);
     });
   } catch (err) {
     logger.error(
-      "Fallo al arrancar",
+      "[RWA API] Fallo al arrancar",
       err instanceof Error ? err : new Error(String(err))
     );
     process.exit(1);
   }
 }
 
+process.on("unhandledRejection", (reason, promise) => {
+  const err =
+    reason instanceof Error
+      ? reason
+      : new Error(typeof reason === "string" ? reason : JSON.stringify(reason));
+  logger.error("[RWA API] Unhandled Rejection", err, {
+    event_type: "unhandled_rejection",
+    promise: String(promise),
+  });
+});
+
+process.on("uncaughtException", (error) => {
+  logger.error("[RWA API] Uncaught Exception", error, {
+    event_type: "uncaught_exception",
+  });
+  process.exit(1);
+});
+
 void start();
+
+export default app;
