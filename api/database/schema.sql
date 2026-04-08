@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS loans (
 
 CREATE INDEX IF NOT EXISTS idx_loans_status ON loans (status);
 CREATE INDEX IF NOT EXISTS idx_loans_company_id ON loans (company_id);
+CREATE INDEX IF NOT EXISTS idx_loans_company_buyer ON loans (company_id, buyer_wallet);
 
 CREATE TABLE IF NOT EXISTS loan_transactions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

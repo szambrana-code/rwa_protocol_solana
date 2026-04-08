@@ -1,4 +1,4 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, Response } from "express";
 
 /**
  * Exige campos en `req.body` (mismo patrón que `requireParams` en Ethereum).
@@ -20,7 +20,7 @@ export function requireBodyParams(...params: string[]) {
  */
 export function requireParams(...params: string[]) {
   return (req: Request, res: Response, next: NextFunction): void => {
-    const source = req.method === 'GET' ? req.query : req.body;
+    const source = req.method === "GET" ? req.query : req.body;
     const missing: string[] = [];
     for (const param of params) {
       if (source[param] === undefined || source[param] === null) {

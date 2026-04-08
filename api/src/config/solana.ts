@@ -1,8 +1,9 @@
-import { Connection, type Commitment, PublicKey } from '@solana/web3.js';
-import path from 'path';
+import { Connection, type Commitment, PublicKey } from "@solana/web3.js";
+import path from "path";
 
 /** Mismo default que `declare_id!` en `programs/merso_master_rwa`. */
-const DEFAULT_MERSO_MASTER_RWA_PROGRAM_ID = 'Hy8twh1kPC1VG8zZpEh3qA8hSnAR2hajGkeWXRuF4xdH';
+const DEFAULT_MERSO_MASTER_RWA_PROGRAM_ID =
+  "Hy8twh1kPC1VG8zZpEh3qA8hSnAR2hajGkeWXRuF4xdH";
 
 let connectionSingleton: Connection | null = null;
 
@@ -13,10 +14,10 @@ export function getMasterProgramId(): PublicKey {
 
 export function getCommitment(): Commitment {
   const c = process.env.SOLANA_COMMITMENT?.trim();
-  if (c === 'processed' || c === 'confirmed' || c === 'finalized') {
+  if (c === "processed" || c === "confirmed" || c === "finalized") {
     return c;
   }
-  return 'confirmed';
+  return "confirmed";
 }
 
 /**
@@ -27,7 +28,7 @@ export function getConnection(): Connection {
     const rpc =
       process.env.ANCHOR_PROVIDER_URL?.trim() ||
       process.env.SOLANA_RPC_URL?.trim() ||
-      'https://api.devnet.solana.com';
+      "https://api.devnet.solana.com";
     connectionSingleton = new Connection(rpc, getCommitment());
   }
   return connectionSingleton;
@@ -39,5 +40,5 @@ export function resolveMasterIdlPath(): string {
   if (envPath) {
     return envPath;
   }
-  return path.join(__dirname, '../../..', 'target', 'idl', 'merso_master_rwa.json');
+  return path.join(__dirname, "../../..", "target", "idl", "merso_master_rwa.json");
 }

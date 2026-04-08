@@ -9,7 +9,7 @@ export function isSmtpConfigured(): boolean {
 }
 
 export function isEmailSendingEnabled(): boolean {
-  if (process.env.EMAIL_ENABLED === 'false') {
+  if (process.env.EMAIL_ENABLED === "false") {
     return false;
   }
   return isSmtpConfigured();
@@ -24,10 +24,9 @@ export function getSmtpTransportOptions(): {
   const user = process.env.SMTP_USER!.trim();
   const pass = process.env.SMTP_PASS!.trim();
   const port = Number(process.env.SMTP_PORT ?? 587);
-  const secure =
-    process.env.SMTP_SECURE === 'true' || port === 465;
+  const secure = process.env.SMTP_SECURE === "true" || port === 465;
   return {
-    host: process.env.SMTP_HOST?.trim() || 'smtp.gmail.com',
+    host: process.env.SMTP_HOST?.trim() || "smtp.gmail.com",
     port,
     secure,
     auth: { user, pass },

@@ -1,4 +1,4 @@
-import { getPool } from '../config/database';
+import { getPool } from "../config/database";
 
 export type DeploymentRow = {
   id: string;
@@ -12,10 +12,12 @@ export type DeploymentRow = {
   created_at: Date;
 };
 
-export async function getDeploymentByNetworkId(networkId: number): Promise<DeploymentRow | null> {
+export async function getDeploymentByNetworkId(
+  networkId: number
+): Promise<DeploymentRow | null> {
   const pool = getPool();
   const { rows } = await pool.query<DeploymentRow>(
-    'SELECT * FROM deployments WHERE network_id = $1 LIMIT 1',
+    "SELECT * FROM deployments WHERE network_id = $1 LIMIT 1",
     [networkId]
   );
   return rows[0] ?? null;

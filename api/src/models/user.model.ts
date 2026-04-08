@@ -1,4 +1,4 @@
-import { getPool } from '../config/database';
+import { getPool } from "../config/database";
 
 export async function getOrCreateUserByWallet(
   companyId: string,
@@ -7,15 +7,14 @@ export async function getOrCreateUserByWallet(
 ): Promise<{ id: string }> {
   const pool = getPool();
   const { rows: existing } = await pool.query<{ id: string }>(
-    'SELECT id FROM users WHERE company_id = $1 AND wallet_address = $2 LIMIT 1',
+    "SELECT id FROM users WHERE company_id = $1 AND wallet_address = $2 LIMIT 1",
     [companyId, walletAddress]
   );
   if (existing[0]) {
     return existing[0];
   }
   const email =
-    emailHint?.trim() ||
-    `wallet-${walletAddress.slice(0, 12)}@rwa-api.placeholder`;
+    emailHint?.trim() || `wallet-${walletAddress.slice(0, 12)}@rwa-api.placeholder`;
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO users (email, wallet_address, company_id)
      VALUES ($1, $2, $3)
@@ -32,14 +31,14 @@ export async function getUserEmailForNotification(
 ): Promise<string | null> {
   const pool = getPool();
   const { rows } = await pool.query<{ email: string }>(
-    'SELECT email FROM users WHERE id = $1 AND company_id = $2 LIMIT 1',
+    "SELECT email FROM users WHERE id = $1 AND company_id = $2 LIMIT 1",
     [userId, companyId]
   );
   const email = rows[0]?.email?.trim();
-  if (!email || !email.includes('@')) {
+  if (!email || !email.includes("@")) {
     return null;
   }
-  if (email.includes('@rwa-api.placeholder')) {
+  if (email.includes("@rwa-api.placeholder")) {
     return null;
   }
   return email;

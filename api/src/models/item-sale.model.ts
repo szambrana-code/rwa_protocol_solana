@@ -1,4 +1,4 @@
-import { getPool } from '../config/database';
+import { getPool } from "../config/database";
 
 export async function insertItemSaleUpfrontPending(row: {
   user_id: string;

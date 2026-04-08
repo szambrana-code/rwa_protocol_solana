@@ -1,4 +1,4 @@
-import { getPool } from '../config/database';
+import { getPool } from "../config/database";
 
 export type CompanyRow = {
   id: string;
@@ -17,16 +17,19 @@ export type CompanyRow = {
 
 export async function getCompanyById(companyId: string): Promise<CompanyRow | null> {
   const pool = getPool();
-  const { rows } = await pool.query<CompanyRow>('SELECT * FROM companies WHERE id = $1', [
-    companyId,
-  ]);
+  const { rows } = await pool.query<CompanyRow>(
+    "SELECT * FROM companies WHERE id = $1",
+    [companyId]
+  );
   return rows[0] ?? null;
 }
 
-export async function getCompanySecretByCompanyId(companyId: string): Promise<string | null> {
+export async function getCompanySecretByCompanyId(
+  companyId: string
+): Promise<string | null> {
   const pool = getPool();
   const { rows } = await pool.query<{ jwt_secret: string }>(
-    'SELECT jwt_secret FROM companies WHERE id = $1',
+    "SELECT jwt_secret FROM companies WHERE id = $1",
     [companyId]
   );
   return rows[0]?.jwt_secret ?? null;

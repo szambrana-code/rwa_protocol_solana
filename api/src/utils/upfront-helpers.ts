@@ -1,10 +1,10 @@
-import { Connection, PublicKey, SystemProgram } from '@solana/web3.js';
+import { Connection, PublicKey, SystemProgram } from "@solana/web3.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   TOKEN_2022_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
   getAssociatedTokenAddressSync,
-} from '@solana/spl-token';
+} from "@solana/spl-token";
 
 export async function fetchTokenProgramForMint(
   connection: Connection,
@@ -74,10 +74,11 @@ export async function assertSplTokenAccountsForBuy(
       throw new Error(`No existe ${label}: ${pubkey.toBase58()}`);
     }
     if (!info.owner.equals(tokenProgram)) {
-      const empty = info.owner.equals(SystemProgram.programId) && info.data.length === 0;
+      const empty =
+        info.owner.equals(SystemProgram.programId) && info.data.length === 0;
       throw new Error(
         `${label} (${pubkey.toBase58()}): owner distinto del token program esperado${
-          empty ? ' (¿ATA no creado?)' : ''
+          empty ? " (¿ATA no creado?)" : ""
         }`
       );
     }

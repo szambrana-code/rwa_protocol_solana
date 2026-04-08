@@ -1,18 +1,18 @@
-import fs from 'fs';
-import path from 'path';
-import winston from 'winston';
+import fs from "fs";
+import path from "path";
+import winston from "winston";
 
-const isProd = process.env.NODE_ENV === 'production';
-const logLevel = process.env.LOG_LEVEL ?? (isProd ? 'info' : 'debug');
+const isProd = process.env.NODE_ENV === "production";
+const logLevel = process.env.LOG_LEVEL ?? (isProd ? "info" : "debug");
 
-const logsDir = path.join(__dirname, '../../logs');
+const logsDir = path.join(__dirname, "../../logs");
 if (!fs.existsSync(logsDir)) {
   fs.mkdirSync(logsDir, { recursive: true });
 }
 
 const winstonLogger = winston.createLogger({
   level: logLevel,
-  defaultMeta: { service: 'rwa-protocol-api' },
+  defaultMeta: { service: "rwa-protocol-api" },
   format: winston.format.combine(
     winston.format.timestamp(),
     winston.format.errors({ stack: true }),
@@ -20,11 +20,11 @@ const winstonLogger = winston.createLogger({
   ),
   transports: [
     new winston.transports.File({
-      filename: path.join(logsDir, 'error.log'),
-      level: 'error',
+      filename: path.join(logsDir, "error.log"),
+      level: "error",
     }),
     new winston.transports.File({
-      filename: path.join(logsDir, 'combined.log'),
+      filename: path.join(logsDir, "combined.log"),
     }),
   ],
 });
@@ -35,8 +35,10 @@ if (!isProd) {
       format: winston.format.combine(
         winston.format.colorize(),
         winston.format.printf(({ level, message, service, timestamp, ...rest }) => {
-          const meta = Object.keys(rest).length ? ` ${JSON.stringify(rest)}` : '';
-          return `${String(timestamp)} [${String(service)}] ${level}: ${String(message)}${meta}`;
+          const meta = Object.keys(rest).length ? ` ${JSON.stringify(rest)}` : "";
+          return `${String(timestamp)} [${String(service)}] ${level}: ${String(
+            message
+          )}${meta}`;
         })
       ),
     })

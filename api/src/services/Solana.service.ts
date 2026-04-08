@@ -1,13 +1,13 @@
-import * as fs from 'fs';
-import { Keypair, PublicKey } from '@solana/web3.js';
-import * as anchor from '@coral-xyz/anchor';
+import * as fs from "fs";
+import { Keypair, PublicKey } from "@solana/web3.js";
+import * as anchor from "@coral-xyz/anchor";
 import {
   getCommitment,
   getConnection,
   getMasterProgramId,
   resolveMasterIdlPath,
-} from '../config/solana';
-import { logger } from '../utils/logger';
+} from "../config/solana";
+import { logger } from "../utils/logger";
 
 export type MasterStateRead = {
   authority: string;
@@ -33,7 +33,9 @@ export class SolanaService {
     }
     const connection = getConnection();
     const programId = getMasterProgramId();
-    const idlRaw = JSON.parse(fs.readFileSync(idlPath, 'utf8')) as anchor.Idl & { address?: string };
+    const idlRaw = JSON.parse(fs.readFileSync(idlPath, "utf8")) as anchor.Idl & {
+      address?: string;
+    };
     idlRaw.address = programId.toBase58();
     const wallet = new anchor.Wallet(Keypair.generate());
     const provider = new anchor.AnchorProvider(connection, wallet, {
@@ -45,13 +47,13 @@ export class SolanaService {
 
   static deriveMasterStatePda(programId?: PublicKey): PublicKey {
     const pid = programId ?? getMasterProgramId();
-    const [pda] = PublicKey.findProgramAddressSync([Buffer.from('master')], pid);
+    const [pda] = PublicKey.findProgramAddressSync([Buffer.from("master")], pid);
     return pda;
   }
 
   static deriveRolesStatePda(programId?: PublicKey): PublicKey {
     const pid = programId ?? getMasterProgramId();
-    const [pda] = PublicKey.findProgramAddressSync([Buffer.from('roles_state')], pid);
+    const [pda] = PublicKey.findProgramAddressSync([Buffer.from("roles_state")], pid);
     return pda;
   }
 
@@ -61,7 +63,9 @@ export class SolanaService {
     const programId = getMasterProgramId();
     const info = await connection.getAccountInfo(programId);
     if (!info) {
-      throw new Error(`Programa merso_master_rwa no desplegado o program ID inválido: ${programId.toBase58()}`);
+      throw new Error(
+        `Programa merso_master_rwa no desplegado o program ID inválido: ${programId.toBase58()}`
+      );
     }
     if (!info.executable) {
       throw new Error(`La cuenta ${programId.toBase58()} no es un programa ejecutable`);
@@ -79,11 +83,16 @@ export class SolanaService {
     const rolesStatePda = this.deriveRolesStatePda(programId);
 
     try {
-      const state = await (program.account as { masterState: { fetch: (k: PublicKey) => Promise<unknown> } }).masterState.fetch(
-        masterStatePda
-      );
+      const state = await (
+        program.account as {
+          masterState: { fetch: (k: PublicKey) => Promise<unknown> };
+        }
+      ).masterState.fetch(masterStatePda);
       const s = state as Record<string, unknown>;
-      const rolesStatePk = (s.rolesState ?? s.roles_state ?? null) as PublicKey | null | undefined;
+      const rolesStatePk = (s.rolesState ?? s.roles_state ?? null) as
+        | PublicKey
+        | null
+        | undefined;
 
       let rolesState: string | null = null;
       let owner: string | null = null;
@@ -91,7 +100,9 @@ export class SolanaService {
         rolesState = rolesStatePda.toBase58();
         try {
           const rolesAccount = await (
-            program.account as { rolesState: { fetch: (k: PublicKey) => Promise<unknown> } }
+            program.account as {
+              rolesState: { fetch: (k: PublicKey) => Promise<unknown> };
+            }
           ).rolesState.fetch(rolesStatePda);
           const r = rolesAccount as { owner?: PublicKey };
           if (r?.owner) {
@@ -114,13 +125,18 @@ export class SolanaService {
       };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      logger.error('Error leyendo MasterState', err instanceof Error ? err : new Error(msg));
+      logger.error(
+        "Error leyendo MasterState",
+        err instanceof Error ? err : new Error(msg)
+      );
       if (
-        msg.includes('Account does not exist') ||
-        msg.includes('Invalid account discriminator') ||
-        msg.includes('could not find account')
+        msg.includes("Account does not exist") ||
+        msg.includes("Invalid account discriminator") ||
+        msg.includes("could not find account")
       ) {
-        throw new Error('MasterState no existe en esta red; inicializa el programa master.');
+        throw new Error(
+          "MasterState no existe en esta red; inicializa el programa master."
+        );
       }
       throw new Error(`Failed to get master state: ${msg}`);
     }

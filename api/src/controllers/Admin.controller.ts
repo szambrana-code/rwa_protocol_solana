@@ -1,6 +1,6 @@
-import type { Request, Response } from 'express';
-import { SolanaService } from '../services/Solana.service';
-import { logger } from '../utils/logger';
+import type { Request, Response } from "express";
+import { SolanaService } from "../services/Solana.service";
+import { logger } from "../utils/logger";
 
 export class AdminController {
   /** GET /get-master-status — lectura on-chain; la red es la del RPC (`ANCHOR_PROVIDER_URL`). */
@@ -21,12 +21,12 @@ export class AdminController {
       });
     } catch (error: unknown) {
       logger.error(
-        'Error in getMasterStatus',
+        "Error in getMasterStatus",
         error instanceof Error ? error : new Error(String(error))
       );
       res.status(500).json({
         success: false,
-        error: error instanceof Error ? error.message : 'Failed to get master status',
+        error: error instanceof Error ? error.message : "Failed to get master status",
       });
     }
   }

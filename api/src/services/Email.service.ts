@@ -1,12 +1,12 @@
-import nodemailer from 'nodemailer';
-import type { Transporter } from 'nodemailer';
+import nodemailer from "nodemailer";
+import type { Transporter } from "nodemailer";
 import {
   getEmailFromAddress,
   getSmtpTransportOptions,
   isEmailSendingEnabled,
-} from '../config/email';
-import { logger } from '../utils/logger';
-import type { EmailTemplate } from '../utils/email-templates';
+} from "../config/email";
+import { logger } from "../utils/logger";
+import type { EmailTemplate } from "../utils/email-templates";
 import {
   bnplPrepareSignTemplate,
   bnplPurchaseOpenedTemplate,
@@ -15,9 +15,9 @@ import {
   upfrontPurchaseCompletedTemplate,
   upfrontPrepareSignTemplate,
   welcomeUserTemplate,
-} from '../utils/email-templates';
+} from "../utils/email-templates";
 
-const PLACEHOLDER_DOMAIN = '@rwa-api.placeholder';
+const PLACEHOLDER_DOMAIN = "@rwa-api.placeholder";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -44,9 +44,9 @@ function getTransport(): Transporter | null {
       cachedTransport = nodemailer.createTransport(getSmtpTransportOptions());
     } catch (e) {
       logger.error(
-        'Email transport init failed',
+        "Email transport init failed",
         e instanceof Error ? e : new Error(String(e)),
-        { event_type: 'email_transport_init_error' }
+        { event_type: "email_transport_init_error" }
       );
       cachedTransport = null;
     }
@@ -57,8 +57,8 @@ function getTransport(): Transporter | null {
 async function sendMailWithRetry(to: string, template: EmailTemplate): Promise<void> {
   const transport = getTransport();
   if (!transport) {
-    logger.debug('Email omitido (SMTP deshabilitado o no configurado)', {
-      event_type: 'email_skipped_no_smtp',
+    logger.debug("Email omitido (SMTP deshabilitado o no configurado)", {
+      event_type: "email_skipped_no_smtp",
       to,
       subject: template.subject,
     });
@@ -79,18 +79,19 @@ async function sendMailWithRetry(to: string, template: EmailTemplate): Promise<v
         text: template.text,
         html: template.html,
       });
-      logger.info('Email enviado', {
-        event_type: 'email_send_success',
+      logger.info("Email enviado", {
+        event_type: "email_send_success",
         to,
         subject: template.subject,
         attempt,
-        response: typeof info.response === 'string' ? info.response.slice(0, 200) : undefined,
+        response:
+          typeof info.response === "string" ? info.response.slice(0, 200) : undefined,
       });
       return;
     } catch (err) {
       lastErr = err instanceof Error ? err : new Error(String(err));
-      logger.warn('Email fallo, reintento posible', {
-        event_type: 'email_send_retry',
+      logger.warn("Email fallo, reintento posible", {
+        event_type: "email_send_retry",
         to,
         subject: template.subject,
         attempt,
@@ -104,20 +105,16 @@ async function sendMailWithRetry(to: string, template: EmailTemplate): Promise<v
     }
   }
 
-  logger.error(
-    'Email agotó reintentos',
-    lastErr,
-    {
-      event_type: 'email_send_exhausted',
-      to,
-      subject: template.subject,
-      max_attempts: max,
-    }
-  );
+  logger.error("Email agotó reintentos", lastErr, {
+    event_type: "email_send_exhausted",
+    to,
+    subject: template.subject,
+    max_attempts: max,
+  });
 }
 
 function isNotifiableUserEmail(email: string | null | undefined): email is string {
-  if (!email || !email.includes('@')) {
+  if (!email || !email.includes("@")) {
     return false;
   }
   if (email.includes(PLACEHOLDER_DOMAIN)) {
@@ -129,7 +126,7 @@ function isNotifiableUserEmail(email: string | null | undefined): email is strin
 function defaultInstallmentsNote(): string {
   return (
     process.env.EMAIL_BNPL_INSTALLMENTS_HINT?.trim() ||
-    'Según las condiciones del programa BNPL de la compañía.'
+    "Según las condiciones del programa BNPL de la compañía."
   );
 }
 
@@ -139,7 +136,7 @@ function adminRecipients(): string[] {
     return [];
   }
   return raw
-    .split(',')
+    .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
 }
@@ -255,8 +252,8 @@ export class EmailService {
   }): Promise<void> {
     const recipients = adminRecipients();
     if (recipients.length === 0) {
-      logger.debug('Alerta operativa sin destinatarios ADMIN_NOTIFY_EMAIL', {
-        event_type: 'email_operational_skipped',
+      logger.debug("Alerta operativa sin destinatarios ADMIN_NOTIFY_EMAIL", {
+        event_type: "email_operational_skipped",
         title: params.title,
       });
       return;

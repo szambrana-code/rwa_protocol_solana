@@ -1,4 +1,4 @@
-import { getPool } from '../config/database';
+import { getPool } from "../config/database";
 
 export type LoanRow = {
   id: string;
@@ -62,7 +62,7 @@ export async function getLoanByIdForCompany(
 ): Promise<LoanRow | null> {
   const pool = getPool();
   const { rows } = await pool.query<LoanRow>(
-    'SELECT * FROM loans WHERE id = $1 AND company_id = $2',
+    "SELECT * FROM loans WHERE id = $1 AND company_id = $2",
     [loanId, companyId]
   );
   return rows[0] ?? null;
@@ -85,7 +85,7 @@ export async function insertLoanTransactionIfNew(
   loanId: string,
   networkId: number,
   hash: string,
-  txKind = 'bnpl_purchase_v0'
+  txKind = "bnpl_purchase_v0"
 ): Promise<boolean> {
   const pool = getPool();
   const r = await pool.query(
@@ -98,7 +98,10 @@ export async function insertLoanTransactionIfNew(
   return (r.rowCount ?? 0) > 0;
 }
 
-export async function markLoanConfirmed(loanId: string, signature: string): Promise<void> {
+export async function markLoanConfirmed(
+  loanId: string,
+  signature: string
+): Promise<void> {
   const pool = getPool();
   await pool.query(
     `UPDATE loans SET status = 'confirmed', purchase_tx_signature = $2, updated_at = (now() AT TIME ZONE 'UTC')
@@ -107,7 +110,10 @@ export async function markLoanConfirmed(loanId: string, signature: string): Prom
   );
 }
 
-export async function markLoanSubmitted(loanId: string, signature: string): Promise<void> {
+export async function markLoanSubmitted(
+  loanId: string,
+  signature: string
+): Promise<void> {
   const pool = getPool();
   await pool.query(
     `UPDATE loans SET status = 'submitted', purchase_tx_signature = $2, updated_at = (now() AT TIME ZONE 'UTC')
@@ -126,4 +132,66 @@ export async function findLoanByLoanPdaAndStatuses(
     [loanPda, statuses]
   );
   return rows[0] ?? null;
+}
+
+export async function getLoanByIdAny(loanId: string): Promise<LoanRow | null> {
+  const pool = getPool();
+  const { rows } = await pool.query<LoanRow>("SELECT * FROM loans WHERE id = $1", [
+    loanId,
+  ]);
+  return rows[0] ?? null;
+}
+
+export async function listLoansByCompanyAndBuyer(
+  companyId: string,
+  buyerWallet: string,
+  opts: { limit: number; offset: number }
+): Promise<{ rows: LoanRow[]; total: number }> {
+  const pool = getPool();
+  const countR = await pool.query<{ c: string }>(
+    `SELECT COUNT(*)::text AS c FROM loans WHERE company_id = $1 AND buyer_wallet = $2`,
+    [companyId, buyerWallet]
+  );
+  const total = Number(countR.rows[0]?.c ?? 0);
+  const { rows } = await pool.query<LoanRow>(
+    `SELECT * FROM loans WHERE company_id = $1 AND buyer_wallet = $2
+     ORDER BY created_at DESC
+     LIMIT $3 OFFSET $4`,
+    [companyId, buyerWallet, opts.limit, opts.offset]
+  );
+  return { rows, total };
+}
+
+export type LoanTransactionRow = {
+  id: string;
+  loan_id: string;
+  network_id: number;
+  hash: string;
+  tx_kind: string;
+  created_at: Date;
+};
+
+/** Si companyId es null (JWT admin), no filtra por compañía. */
+export async function listLoanTransactionsForLoan(
+  loanId: string,
+  companyId: string | null
+): Promise<LoanTransactionRow[]> {
+  const pool = getPool();
+  if (companyId) {
+    const { rows } = await pool.query<LoanTransactionRow>(
+      `SELECT lt.id, lt.loan_id, lt.network_id, lt.hash, lt.tx_kind, lt.created_at
+       FROM loan_transactions lt
+       INNER JOIN loans l ON l.id = lt.loan_id
+       WHERE lt.loan_id = $1 AND l.company_id = $2
+       ORDER BY lt.created_at ASC`,
+      [loanId, companyId]
+    );
+    return rows;
+  }
+  const { rows } = await pool.query<LoanTransactionRow>(
+    `SELECT id, loan_id, network_id, hash, tx_kind, created_at
+     FROM loan_transactions WHERE loan_id = $1 ORDER BY created_at ASC`,
+    [loanId]
+  );
+  return rows;
 }

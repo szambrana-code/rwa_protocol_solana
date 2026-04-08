@@ -1,23 +1,26 @@
-import type { Request, Response } from 'express';
-import { PublicKey } from '@solana/web3.js';
-import { getCompanyById } from '../models/company.model';
-import { getDeploymentByNetworkId } from '../models/deployment.model';
-import { getOrCreateUserByWallet, getUserEmailForNotification } from '../models/user.model';
-import { HttpError } from '../middleware/errorHandler';
-import { BnplPurchaseService } from '../services/BnplPurchase.service';
-import { PurchaseReconciliationService } from '../services/PurchaseReconciliation.service';
-import { UpfrontConfirmationService } from '../services/UpfrontConfirmation.service';
-import { UpfrontPurchaseService } from '../services/UpfrontPurchase.service';
-import { logger } from '../utils/logger';
-import { EmailService } from '../services/Email.service';
-import { getLoanByIdForCompany } from '../models/loan.model';
-import { getItemSaleByIdForCompany } from '../models/item-sale.model';
+import type { Request, Response } from "express";
+import { PublicKey } from "@solana/web3.js";
+import { getCompanyById } from "../models/company.model";
+import { getDeploymentByNetworkId } from "../models/deployment.model";
+import {
+  getOrCreateUserByWallet,
+  getUserEmailForNotification,
+} from "../models/user.model";
+import { HttpError } from "../middleware/errorHandler";
+import { BnplPurchaseService } from "../services/BnplPurchase.service";
+import { PurchaseReconciliationService } from "../services/PurchaseReconciliation.service";
+import { UpfrontConfirmationService } from "../services/UpfrontConfirmation.service";
+import { UpfrontPurchaseService } from "../services/UpfrontPurchase.service";
+import { logger } from "../utils/logger";
+import { EmailService } from "../services/Email.service";
+import { getLoanByIdForCompany } from "../models/loan.model";
+import { getItemSaleByIdForCompany } from "../models/item-sale.model";
 
 export class BnplController {
   static async mersoBuyItem(req: Request, res: Response): Promise<void> {
     const companyId = req.companyId;
     if (!companyId) {
-      res.status(403).json({ error: 'Se requiere token de compañía' });
+      res.status(403).json({ error: "Se requiere token de compañía" });
       return;
     }
 
@@ -36,13 +39,13 @@ export class BnplController {
     try {
       itemIdBn = BigInt(String(itemId));
     } catch {
-      res.status(400).json({ error: 'Invalid item ID' });
+      res.status(400).json({ error: "Invalid item ID" });
       return;
     }
     try {
       itemPriceBn = BigInt(String(itemPrice));
     } catch {
-      res.status(400).json({ error: 'Invalid item price' });
+      res.status(400).json({ error: "Invalid item price" });
       return;
     }
 
@@ -50,14 +53,14 @@ export class BnplController {
     try {
       buyerPk = new PublicKey(String(userAddress));
     } catch {
-      res.status(400).json({ error: 'Invalid userAddress' });
+      res.status(400).json({ error: "Invalid userAddress" });
       return;
     }
 
     try {
       const company = await getCompanyById(companyId);
       if (!company) {
-        res.status(404).json({ error: 'Company not found' });
+        res.status(404).json({ error: "Company not found" });
         return;
       }
 
@@ -65,20 +68,21 @@ export class BnplController {
       const deployment = await getDeploymentByNetworkId(networkId);
       if (!deployment) {
         res.status(422).json({
-          error: 'No hay despliegue en BD para default_network_id de la compañía; revisa tabla deployments.',
+          error:
+            "No hay despliegue en BD para default_network_id de la compañía; revisa tabla deployments.",
         });
         return;
       }
 
       const mintStr =
-        tokenAddress === undefined || tokenAddress === null || tokenAddress === ''
+        tokenAddress === undefined || tokenAddress === null || tokenAddress === ""
           ? company.default_token
           : String(tokenAddress);
       let itemMint: PublicKey;
       try {
         itemMint = new PublicKey(mintStr);
       } catch {
-        res.status(400).json({ error: 'Invalid tokenAddress / mint' });
+        res.status(400).json({ error: "Invalid tokenAddress / mint" });
         return;
       }
 
@@ -87,7 +91,7 @@ export class BnplController {
         try {
           tokenProgram = new PublicKey(String(tokenProgramBody));
         } catch {
-          res.status(400).json({ error: 'Invalid tokenProgram' });
+          res.status(400).json({ error: "Invalid tokenProgram" });
           return;
         }
       }
@@ -96,15 +100,15 @@ export class BnplController {
       const userRow = await getOrCreateUserByWallet(companyId, buyerPk.toBase58());
 
       const nonceBn =
-        nonceBody !== undefined && nonceBody !== null && String(nonceBody) !== ''
+        nonceBody !== undefined && nonceBody !== null && String(nonceBody) !== ""
           ? BigInt(String(nonceBody))
           : BigInt(Date.now());
 
       const modeRaw =
-        paymentMode !== undefined && paymentMode !== null && String(paymentMode) !== ''
+        paymentMode !== undefined && paymentMode !== null && String(paymentMode) !== ""
           ? String(paymentMode).toUpperCase()
           : String(company.default_payment_mode).toUpperCase();
-      const isUpfront = modeRaw === 'UPFRONT';
+      const isUpfront = modeRaw === "UPFRONT";
 
       if (isUpfront) {
         const result = await UpfrontPurchaseService.buildUpfrontPurchaseTransaction({
@@ -126,7 +130,7 @@ export class BnplController {
         });
         res.json({
           success: true,
-          paymentMode: 'UPFRONT',
+          paymentMode: "UPFRONT",
           itemSaleId: result.itemSaleId,
           upfrontPurchaseId: result.upfrontPurchaseId,
           usedDigestPda: result.usedDigestPda,
@@ -135,7 +139,7 @@ export class BnplController {
           lastValidBlockHeight: result.lastValidBlockHeight,
           digestHex: result.digestHex,
           message:
-            'Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-upfront-confirm con itemSaleId y signature.',
+            "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-upfront-confirm con itemSaleId y signature.",
         });
         {
           const to = await getUserEmailForNotification(companyId, userRow.id);
@@ -147,7 +151,7 @@ export class BnplController {
               itemId: String(itemIdBn),
             }).catch((e) =>
               logger.error(
-                'email upfront prepare',
+                "email upfront prepare",
                 e instanceof Error ? e : new Error(String(e)),
                 { item_sale_id: result.itemSaleId }
               )
@@ -180,7 +184,7 @@ export class BnplController {
 
       res.json({
         success: true,
-        paymentMode: 'PNPL',
+        paymentMode: "PNPL",
         loanId: result.loanId,
         loanPda: result.loanPda,
         usedDigestPda: result.usedDigestPda,
@@ -189,7 +193,7 @@ export class BnplController {
         lastValidBlockHeight: result.lastValidBlockHeight,
         digestHex: result.digestHex,
         message:
-          'Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature.',
+          "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature.",
       });
       {
         const to = await getUserEmailForNotification(companyId, userRow.id);
@@ -202,7 +206,7 @@ export class BnplController {
             itemId: String(itemIdBn),
           }).catch((e) =>
             logger.error(
-              'email bnpl prepare',
+              "email bnpl prepare",
               e instanceof Error ? e : new Error(String(e)),
               { loan_id: result.loanId }
             )
@@ -215,27 +219,34 @@ export class BnplController {
         return;
       }
       logger.error(
-        'mersoBuyItem',
+        "mersoBuyItem",
         err instanceof Error ? err : new Error(String(err)),
         { company_id: companyId }
       );
-      res.status(500).json({ error: 'Failed to build purchase' });
+      res.status(500).json({ error: "Failed to build purchase" });
     }
   }
 
   static async mersoUpfrontConfirm(req: Request, res: Response): Promise<void> {
     const companyId = req.companyId;
     if (!companyId) {
-      res.status(403).json({ error: 'Se requiere token de compañía' });
+      res.status(403).json({ error: "Se requiere token de compañía" });
       return;
     }
-    const { itemSaleId, signature } = req.body as { itemSaleId?: string; signature?: string };
+    const { itemSaleId, signature } = req.body as {
+      itemSaleId?: string;
+      signature?: string;
+    };
     if (!itemSaleId || !signature) {
-      res.status(400).json({ error: 'itemSaleId y signature son obligatorios' });
+      res.status(400).json({ error: "itemSaleId y signature son obligatorios" });
       return;
     }
     try {
-      await UpfrontConfirmationService.confirmPurchase(itemSaleId, companyId, signature);
+      await UpfrontConfirmationService.confirmPurchase(
+        itemSaleId,
+        companyId,
+        signature
+      );
       const sale = await getItemSaleByIdForCompany(itemSaleId, companyId);
       const company = await getCompanyById(companyId);
       if (sale && company) {
@@ -249,7 +260,7 @@ export class BnplController {
             signature,
           }).catch((e) =>
             logger.error(
-              'email upfront completed',
+              "email upfront completed",
               e instanceof Error ? e : new Error(String(e)),
               { item_sale_id: itemSaleId }
             )
@@ -263,23 +274,23 @@ export class BnplController {
         return;
       }
       logger.error(
-        'mersoUpfrontConfirm',
+        "mersoUpfrontConfirm",
         err instanceof Error ? err : new Error(String(err)),
         { itemSaleId }
       );
-      res.status(500).json({ error: 'Confirmación upfront fallida' });
+      res.status(500).json({ error: "Confirmación upfront fallida" });
     }
   }
 
   static async mersoBnplConfirm(req: Request, res: Response): Promise<void> {
     const companyId = req.companyId;
     if (!companyId) {
-      res.status(403).json({ error: 'Se requiere token de compañía' });
+      res.status(403).json({ error: "Se requiere token de compañía" });
       return;
     }
     const { loanId, signature } = req.body as { loanId?: string; signature?: string };
     if (!loanId || !signature) {
-      res.status(400).json({ error: 'loanId y signature son obligatorios' });
+      res.status(400).json({ error: "loanId y signature son obligatorios" });
       return;
     }
     try {
@@ -298,7 +309,7 @@ export class BnplController {
             signature,
           }).catch((e) =>
             logger.error(
-              'email bnpl opened',
+              "email bnpl opened",
               e instanceof Error ? e : new Error(String(e)),
               { loan_id: loanId }
             )
@@ -312,11 +323,11 @@ export class BnplController {
         return;
       }
       logger.error(
-        'mersoBnplConfirm',
+        "mersoBnplConfirm",
         err instanceof Error ? err : new Error(String(err)),
         { loanId }
       );
-      res.status(500).json({ error: 'Confirmación fallida' });
+      res.status(500).json({ error: "Confirmación fallida" });
     }
   }
 }

@@ -1,4 +1,4 @@
-import { getPool } from '../config/database';
+import { getPool } from "../config/database";
 
 export async function insertUpfrontPurchase(row: {
   item_sale_id: string;
@@ -16,9 +16,7 @@ export async function insertUpfrontPurchase(row: {
   return rows[0]!.id;
 }
 
-export async function getUpfrontPurchaseBySaleId(
-  itemSaleId: string
-): Promise<{
+export async function getUpfrontPurchaseBySaleId(itemSaleId: string): Promise<{
   id: string;
   used_digest_pda: string;
   status: string;
@@ -28,9 +26,10 @@ export async function getUpfrontPurchaseBySaleId(
     id: string;
     used_digest_pda: string;
     status: string;
-  }>('SELECT id, used_digest_pda, status FROM upfront_purchases WHERE item_sale_id = $1', [
-    itemSaleId,
-  ]);
+  }>(
+    "SELECT id, used_digest_pda, status FROM upfront_purchases WHERE item_sale_id = $1",
+    [itemSaleId]
+  );
   return rows[0] ?? null;
 }
 

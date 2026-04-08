@@ -1,5 +1,5 @@
-import { PurchaseReconciliationService } from './PurchaseReconciliation.service';
-import { logger } from '../utils/logger';
+import { PurchaseReconciliationService } from "./PurchaseReconciliation.service";
+import { logger } from "../utils/logger";
 
 function verifyHeliusSecret(signatureHeader: string | undefined): boolean {
   const secret = process.env.HELIUS_WEBHOOK_SECRET?.trim();
@@ -7,7 +7,7 @@ function verifyHeliusSecret(signatureHeader: string | undefined): boolean {
     return true;
   }
   if (!signatureHeader) {
-    logger.debug('[Helius] Sin cabecera de firma; se acepta (modo desarrollo).');
+    logger.debug("[Helius] Sin cabecera de firma; se acepta (modo desarrollo).");
     return true;
   }
   return signatureHeader === secret || signatureHeader.includes(secret);
@@ -17,7 +17,7 @@ function collectSignatures(value: unknown, out: Set<string>): void {
   if (value === null || value === undefined) {
     return;
   }
-  if (typeof value === 'string' && /^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(value)) {
+  if (typeof value === "string" && /^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(value)) {
     out.add(value);
     return;
   }
@@ -27,12 +27,12 @@ function collectSignatures(value: unknown, out: Set<string>): void {
     }
     return;
   }
-  if (typeof value === 'object') {
+  if (typeof value === "object") {
     const o = value as Record<string, unknown>;
-    if (typeof o.signature === 'string') {
+    if (typeof o.signature === "string") {
       collectSignatures(o.signature, out);
     }
-    if (typeof o.transactionSignature === 'string') {
+    if (typeof o.transactionSignature === "string") {
       collectSignatures(o.transactionSignature, out);
     }
     for (const k of Object.keys(o)) {

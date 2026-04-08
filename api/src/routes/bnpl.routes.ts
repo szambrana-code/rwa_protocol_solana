@@ -1,35 +1,35 @@
-import { Router } from 'express';
-import { verifyJWT, requireCompany } from '../middleware/auth.middleware';
-import { requireBodyParams } from '../middleware/requireParams';
-import { BnplController } from '../controllers/Bnpl.controller';
+import { Router } from "express";
+import { verifyJWT, requireCompany } from "../middleware/auth.middleware";
+import { requireBodyParams } from "../middleware/requireParams";
+import { BnplController } from "../controllers/Bnpl.controller";
 
 const router = Router();
 
 router.post(
-  '/merso-buy-item',
+  "/merso-buy-item",
   verifyJWT,
   requireCompany,
-  requireBodyParams('itemId', 'itemPrice', 'userAddress'),
+  requireBodyParams("itemId", "itemPrice", "userAddress"),
   (req, res, next) => {
     void BnplController.mersoBuyItem(req, res).catch(next);
   }
 );
 
 router.post(
-  '/merso-bnpl-confirm',
+  "/merso-bnpl-confirm",
   verifyJWT,
   requireCompany,
-  requireBodyParams('loanId', 'signature'),
+  requireBodyParams("loanId", "signature"),
   (req, res, next) => {
     void BnplController.mersoBnplConfirm(req, res).catch(next);
   }
 );
 
 router.post(
-  '/merso-upfront-confirm',
+  "/merso-upfront-confirm",
   verifyJWT,
   requireCompany,
-  requireBodyParams('itemSaleId', 'signature'),
+  requireBodyParams("itemSaleId", "signature"),
   (req, res, next) => {
     void BnplController.mersoUpfrontConfirm(req, res).catch(next);
   }
