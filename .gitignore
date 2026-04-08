@@ -13,5 +13,6 @@ wallets/
 .wallets/
 scripts/squads/.create-key-devnet.json
 .env
+.env-localnet
 .env.rwa.pdas.snippet
 output/

@@ -2,7 +2,7 @@
 /**
  * Crea un Squad (multisig) en Solana devnet para usar como OWNER del protocolo RWA (p. ej. `RolesState.owner` en merso_master_rwa).
  *
- * Miembros: 1) Protocol, 2) Treasury, 3) Fee Collector (tres wallets vía .env o `.wallets/devnet/`).
+ * Miembros: 1) Protocol, 2) Treasury, 3) Fee Collector (tres wallets vía .env o `wallets/devnet/`).
  * Umbral: 2 de 3 (cualquier 2 firmas pueden aprobar una propuesta).
  *
  * Tras crear el Squad, comprueba que Multisig PDA y Vault PDA estén exentas de renta;
@@ -12,7 +12,7 @@
  *   npm run squads:create-devnet
  *   # o: npx ts-node scripts/squads/create-squad-devnet.ts
  *
- * Requiere en `.env` (o rutas por defecto en `.wallets/devnet/`):
+ * Requiere en `.env` (o rutas por defecto en `wallets/devnet/`; generar con `npm run wallet:init-devnet`):
  *   - PROTOCOL_WALLET_PATH o PROTOCOL_WALLET_BASE64 (creador, paga la tx y posibles top-ups de renta)
  *   - TREASURY_WALLET_PATH o TREASURY_WALLET_BASE64
  *   - FEE_COLLECTOR_WALLET_PATH o FEE_COLLECTOR_WALLET_BASE64
@@ -128,19 +128,19 @@ async function ensureRentExempt(
 const defaults = {
   protocol: path.join(
     process.cwd(),
-    ".wallets",
+    "wallets",
     "devnet",
     "protocol-keypair.json"
   ),
   treasury: path.join(
     process.cwd(),
-    ".wallets",
+    "wallets",
     "devnet",
     "treasury-keypair.json"
   ),
   feeCollector: path.join(
     process.cwd(),
-    ".wallets",
+    "wallets",
     "devnet",
     "fee-collector-keypair.json"
   ),

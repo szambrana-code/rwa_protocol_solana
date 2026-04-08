@@ -17,7 +17,7 @@ merso_upfront_rwa = "FVad2nFv7uuurZ9scbapFxqweaRELgXrDXMDNWQrcRVm"
 url = "https://api.apr.dev"
 
 [provider]
-cluster = "localnet"
+cluster = "devnet"
 wallet = "~/.config/solana/id.json"
 
 [scripts]
