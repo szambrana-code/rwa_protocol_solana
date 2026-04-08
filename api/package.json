@@ -11,6 +11,7 @@
     "audit:deps": "npm audit",
     "audit:deps:prod": "npm audit --omit=dev",
     "migrate": "ts-node scripts/run-migrations.ts",
+    "migrate:status": "ts-node scripts/migrate-status.ts",
     "test-api:bnpl": "bash scripts/test-api-bnpl-purchase.sh",
     "test-api:upfront": "bash scripts/test-api-upfront-purchase.sh",
     "test-api:complete": "ts-node scripts/test-api-complete.ts",

@@ -142,6 +142,23 @@ export async function getLoanByIdAny(loanId: string): Promise<LoanRow | null> {
   return rows[0] ?? null;
 }
 
+/**
+ * Préstamos BNPL con compra ya confirmada on-chain (candidatos a cuotas).
+ * El estado “cerrado” se filtra mejor leyendo `BnplLoan.completed` en cadena.
+ */
+export async function listConfirmedLoansByCompany(
+  companyId: string
+): Promise<LoanRow[]> {
+  const pool = getPool();
+  const { rows } = await pool.query<LoanRow>(
+    `SELECT * FROM loans
+     WHERE company_id = $1 AND status = 'confirmed'
+     ORDER BY created_at ASC`,
+    [companyId]
+  );
+  return rows;
+}
+
 export async function listLoansByCompanyAndBuyer(
   companyId: string,
   buyerWallet: string,

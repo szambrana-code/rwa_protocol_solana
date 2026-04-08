@@ -22,3 +22,12 @@ export async function getDeploymentByNetworkId(
   );
   return rows[0] ?? null;
 }
+
+/** Todas las redes desplegadas (p. ej. worker de cuotas tipo Ethereum `payPortionRWA`). */
+export async function listAllDeployments(): Promise<DeploymentRow[]> {
+  const pool = getPool();
+  const { rows } = await pool.query<DeploymentRow>(
+    "SELECT * FROM deployments ORDER BY network_id ASC"
+  );
+  return rows;
+}
