@@ -5,7 +5,7 @@
 
 import "dotenv/config";
 import { Client } from "pg";
-import { resolvePgSsl } from "../src/config/pg-ssl";
+import { parsePgConnectionString } from "../src/config/pg-ssl";
 
 async function main(): Promise<void> {
   const url = process.env.DATABASE_URL?.trim();
@@ -13,7 +13,8 @@ async function main(): Promise<void> {
     console.error("DATABASE_URL no definida");
     process.exit(1);
   }
-  const client = new Client({ connectionString: url, ssl: resolvePgSsl(url) });
+  const { connectionString, ssl } = parsePgConnectionString(url);
+  const client = new Client({ connectionString, ssl });
   await client.connect();
   const r = await client.query("SELECT current_database() AS db, now() AS now");
   console.log("PostgreSQL OK:", r.rows[0]);

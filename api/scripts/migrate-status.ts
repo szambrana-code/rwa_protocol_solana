@@ -5,7 +5,7 @@
 
 import "dotenv/config";
 import { Client } from "pg";
-import { resolvePgSsl } from "../src/config/pg-ssl";
+import { parsePgConnectionString } from "../src/config/pg-ssl";
 
 async function main(): Promise<void> {
   const url = process.env.DATABASE_URL?.trim();
@@ -14,7 +14,8 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const client = new Client({ connectionString: url, ssl: resolvePgSsl(url) });
+  const { connectionString, ssl } = parsePgConnectionString(url);
+  const client = new Client({ connectionString, ssl });
   await client.connect();
   try {
     const exists = await client.query(`

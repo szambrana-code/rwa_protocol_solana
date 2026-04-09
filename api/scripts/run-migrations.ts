@@ -10,7 +10,7 @@ import "dotenv/config";
 import fs from "fs";
 import path from "path";
 import { Client } from "pg";
-import { resolvePgSsl } from "../src/config/pg-ssl";
+import { parsePgConnectionString } from "../src/config/pg-ssl";
 
 const MIGRATIONS_TABLE = `
 CREATE TABLE IF NOT EXISTS api_schema_migrations (
@@ -44,10 +44,8 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const client = new Client({
-    connectionString: url,
-    ssl: resolvePgSsl(url),
-  });
+  const { connectionString, ssl } = parsePgConnectionString(url);
+  const client = new Client({ connectionString, ssl });
 
   await client.connect();
   try {
