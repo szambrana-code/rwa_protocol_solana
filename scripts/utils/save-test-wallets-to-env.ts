@@ -66,8 +66,8 @@ async function main() {
   const walletsDir = fs.existsSync(modernDir)
     ? modernDir
     : fs.existsSync(legacyDir)
-      ? legacyDir
-      : null;
+    ? legacyDir
+    : null;
 
   if (!walletsDir) {
     console.error(

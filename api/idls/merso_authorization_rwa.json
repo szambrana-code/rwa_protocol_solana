@@ -1,0 +1,197 @@
+{
+  "address": "4Pce7HVoMp6bnaN3HRuqZxRcRyDPRQDPBbiTvMJRMa27",
+  "metadata": {
+    "name": "merso_authorization_rwa",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Verificación de autoración firmada por EXECUTOR (paridad Authorization.sol + BNPL merso_authorization)"
+  },
+  "instructions": [
+    {
+      "name": "verify_authorization",
+      "docs": [
+        "Verifica firma Ed25519 del digest SHA256 del mensaje canónico (6 campos, ver `Authorization.sol`).",
+        "Anti-replay: crea PDA `used_digest`. Cuentas: `payer`, `merso_master_program`, `master_state`, `authority_signer`, `roles_state`, `used_digest`, `system_program`.",
+        "El firmante off-chain debe estar en `roles_state.executors`."
+      ],
+      "discriminator": [
+        43,
+        9,
+        131,
+        59,
+        74,
+        118,
+        113,
+        170
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "merso_master_program",
+          "docs": [
+            "Programa **`merso_master_rwa`**: ID fijado en `merso_common` y cuenta ejecutable (no wallet arbitraria)."
+          ]
+        },
+        {
+          "name": "master_state",
+          "docs": [
+            "PDA `[MASTER_SEED]` bajo `merso_master_program` (validación Anchor)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "authority_signer",
+          "docs": [
+            "Pubkey del executor que firmó el digest off-chain (no firma esta tx)."
+          ]
+        },
+        {
+          "name": "roles_state",
+          "docs": [
+            "PDA `[ROLES_STATE_SEED]` bajo `merso_master_program`."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "used_digest",
+          "docs": [
+            "PDA `used_digest` (cliente deriva con `[AUTHORIZATION_USED_DIGEST_SEED, digest]`).",
+            "Si ya existe cargo → replay."
+          ],
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "customer",
+          "type": "pubkey"
+        },
+        {
+          "name": "item_id",
+          "type": "u64"
+        },
+        {
+          "name": "item_token",
+          "type": "pubkey"
+        },
+        {
+          "name": "item_price",
+          "type": "u64"
+        },
+        {
+          "name": "user_address",
+          "type": "pubkey"
+        },
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "signature",
+          "type": {
+            "array": [
+              "u8",
+              64
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "DigestAlreadyUsed",
+      "msg": "Digest already used (replay)"
+    },
+    {
+      "code": 6001,
+      "name": "InvalidSignature",
+      "msg": "Invalid signature"
+    },
+    {
+      "code": 6002,
+      "name": "SignerNotExecutor",
+      "msg": "Signer is not an executor in RolesState"
+    },
+    {
+      "code": 6003,
+      "name": "InvalidRolesState",
+      "msg": "Invalid RolesState account (wrong owner program)"
+    },
+    {
+      "code": 6004,
+      "name": "InvalidMessage",
+      "msg": "Invalid authorization message or PDA"
+    },
+    {
+      "code": 6005,
+      "name": "ProtocolPaused",
+      "msg": "Protocol is paused (MasterState)"
+    },
+    {
+      "code": 6006,
+      "name": "InvalidMasterState",
+      "msg": "Invalid MasterState PDA, layout, or roles_state link"
+    },
+    {
+      "code": 6007,
+      "name": "WrongMasterProgram",
+      "msg": "merso_master_program is not the expected Merso master program ID"
+    },
+    {
+      "code": 6008,
+      "name": "InvalidAuthoritySigner",
+      "msg": "authority_signer cannot be the default (zero) pubkey"
+    }
+  ]
+}

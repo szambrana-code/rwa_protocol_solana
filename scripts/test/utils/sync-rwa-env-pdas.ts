@@ -5,6 +5,7 @@
  * Uso (raíz del repo):
  *   npx ts-node scripts/test/utils/sync-rwa-env-pdas.ts
  *   npx ts-node scripts/test/utils/sync-rwa-env-pdas.ts --write
+ *   (Reescribe el bloque «# 3. PDAs» en `.env` raíz hasta antes de SQUADS_MULTISIG.)
  *
  * Requiere en entorno (p. ej. `.env` cargado vía shell o variables ya exportadas):
  *   MERSO_MASTER_RWA_PROGRAM_ID
@@ -93,9 +94,42 @@ function writeSnippetFile(snippetPath: string, body: string): void {
   fs.writeFileSync(full, body, "utf-8");
 }
 
+/** Sustituye en `.env` el bloque desde «# 3. PDAs» hasta antes de `SQUADS_MULTISIG_PDA`. */
+function writeEnvPdaSection(): void {
+  const envPath = path.join(process.cwd(), ".env");
+  if (!fs.existsSync(envPath)) {
+    throw new Error(".env no encontrado en la raíz del repo");
+  }
+  let text = fs.readFileSync(envPath, "utf-8");
+  const innerLines = buildBlock()
+    .split("\n")
+    .filter((line) => !line.startsWith("# PDAs globales RWA (copiar"));
+  const inner = innerLines.join("\n").trimEnd();
+  const newSection =
+    "# -----------------------------------------------------------------------------\n" +
+    "# 3. PDAs (globales: npm run env:sync-rwa-pdas)\n" +
+    "# -----------------------------------------------------------------------------\n" +
+    inner +
+    "\n";
+  const re = /# -+\n# 3\. PDAs[^\n]*\n# -+\n[\s\S]*?(?=\nSQUADS_MULTISIG_PDA=)/;
+  if (!re.test(text)) {
+    throw new Error(
+      "No se encontró el bloque # 3. PDAs … SQUADS_MULTISIG_PDA en .env"
+    );
+  }
+  text = text.replace(re, newSection);
+  fs.writeFileSync(envPath, text, "utf-8");
+  console.log("✅ Bloque # 3. PDAs actualizado en .env");
+}
+
 function main(): void {
   const writeSnippet = process.argv.includes("--write-snippet");
+  const writeEnv = process.argv.includes("--write");
   const block = buildBlock();
+
+  if (writeEnv) {
+    writeEnvPdaSection();
+  }
 
   if (writeSnippet) {
     const out = ".env.rwa.pdas.snippet";

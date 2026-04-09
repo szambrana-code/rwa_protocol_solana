@@ -73,7 +73,9 @@ function main(): void {
   console.log("\nListo.");
   console.log("Puedes ejecutar:");
   console.log("npm run wallets:roles:create");
-  console.log("npm run wallet:init-devnet   # incluye roles + squads + test customer/user");
+  console.log(
+    "npm run wallet:init-devnet   # incluye roles + squads + test customer/user"
+  );
 }
 
 main();

@@ -30,6 +30,7 @@ import * as os from "os";
 import * as path from "path";
 
 import { loadEnvFileOptional } from "../../scripts/test/utils/env";
+import { runAnchorProgramDeploy } from "./utils/run-anchor-program-deploy";
 
 const PROGRAM_NAME = "merso_authorization_rwa";
 const DEFAULT_ROLES_DIR = path.join("wallets", "localnet", "roles");
@@ -182,12 +183,24 @@ async function deployProgram(
       );
       return false;
     }
-    const cmd = `anchor deploy --program-name ${PROGRAM_NAME} --provider.wallet "${walletPath}" --provider.cluster "${cluster}" --program-keypair "${programKeypairPath}"`;
-    execSync(cmd, {
-      stdio: "inherit",
-      cwd: process.cwd(),
+    const result = runAnchorProgramDeploy({
+      programName: PROGRAM_NAME,
+      walletPath,
+      cluster,
+      programKeypairPath,
     });
-    console.log(`✅ ${PROGRAM_NAME} desplegado\n`);
+    if (!result.ok) {
+      console.error(
+        `❌ Error al desplegar:`,
+        result.combinedOutput || "(sin salida)"
+      );
+      return false;
+    }
+    if (result.usedNoIdlFallback) {
+      console.log(`✅ ${PROGRAM_NAME} desplegado (sin IDL on-chain)\n`);
+    } else {
+      console.log(`✅ ${PROGRAM_NAME} desplegado\n`);
+    }
     return true;
   } catch (error: any) {
     console.error(`❌ Error al desplegar:`, error.message);

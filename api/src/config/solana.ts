@@ -21,11 +21,12 @@ export function getCommitment(): Commitment {
 }
 
 /**
- * RPC: `ANCHOR_PROVIDER_URL` (monorepo) o `SOLANA_RPC_URL` o devnet público.
+ * RPC (orden): `HELIUS_RPC_URL` → `ANCHOR_PROVIDER_URL` → `SOLANA_RPC_URL` → devnet público.
  */
 export function getConnection(): Connection {
   if (!connectionSingleton) {
     const rpc =
+      process.env.HELIUS_RPC_URL?.trim() ||
       process.env.ANCHOR_PROVIDER_URL?.trim() ||
       process.env.SOLANA_RPC_URL?.trim() ||
       "https://api.devnet.solana.com";

@@ -31,6 +31,7 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { loadEnvFileOptional } from "../../scripts/test/utils/env";
+import { runAnchorProgramDeploy } from "./utils/run-anchor-program-deploy";
 
 const PROGRAM_NAME = "merso_upfront_rwa";
 const DEFAULT_ROLES_DIR = path.join("wallets", "localnet", "roles");
@@ -299,66 +300,22 @@ async function deployProgram(
     return false;
   }
 
-  const baseCmd = `anchor deploy --program-name ${PROGRAM_NAME} --provider.wallet "${walletPath}" --provider.cluster "${cluster}" --program-keypair "${programKeypairPath}"`;
-  try {
-    const out = execSync(baseCmd, {
-      encoding: "utf-8",
-      cwd: process.cwd(),
-    });
-    if (out?.trim()) console.log(out);
-    console.log(`✅ ${PROGRAM_NAME} desplegado\n`);
-    return true;
-  } catch (error: unknown) {
-    const err = error as {
-      stdout?: string;
-      stderr?: string;
-      message?: string;
-    };
-    const out = [
-      err?.stdout?.toString?.() ?? "",
-      err?.stderr?.toString?.() ?? "",
-      err?.message ?? "",
-    ].join("\n");
-    if (out.trim()) console.log(out);
-
-    const idlSizeError =
-      out.includes("IdlSetBuffer") ||
-      out.includes("RequireGteViolated") ||
-      out.includes("custom program error: 0x9ca");
-
-    if (!idlSizeError) {
-      console.error("❌ Error al desplegar.");
-      return false;
-    }
-
-    console.warn(
-      "⚠️  Falló actualización de IDL por tamaño de buffer. Reintentando con --no-idl..."
-    );
-    try {
-      const fallbackCmd = `anchor deploy --program-name ${PROGRAM_NAME} --provider.wallet "${walletPath}" --provider.cluster "${cluster}" --program-keypair "${programKeypairPath}" --no-idl`;
-      const fallbackOut = execSync(fallbackCmd, {
-        encoding: "utf-8",
-        cwd: process.cwd(),
-      });
-      if (fallbackOut?.trim()) console.log(fallbackOut);
-      console.log(`✅ ${PROGRAM_NAME} desplegado (sin IDL on-chain)\n`);
-      return true;
-    } catch (fallbackError: unknown) {
-      const fe = fallbackError as {
-        stdout?: string;
-        stderr?: string;
-        message?: string;
-      };
-      const fallbackOut = [
-        fe?.stdout?.toString?.() ?? "",
-        fe?.stderr?.toString?.() ?? "",
-        fe?.message ?? "",
-      ].join("\n");
-      console.error("❌ Error al desplegar (incluyendo fallback --no-idl):");
-      console.error(fallbackOut || fallbackError);
-      return false;
-    }
+  const result = runAnchorProgramDeploy({
+    programName: PROGRAM_NAME,
+    walletPath,
+    cluster,
+    programKeypairPath,
+  });
+  if (!result.ok) {
+    console.error("❌ Error al desplegar.");
+    return false;
   }
+  if (result.usedNoIdlFallback) {
+    console.log(`✅ ${PROGRAM_NAME} desplegado (sin IDL on-chain)\n`);
+  } else {
+    console.log(`✅ ${PROGRAM_NAME} desplegado\n`);
+  }
+  return true;
 }
 
 async function initializeAndVerify(

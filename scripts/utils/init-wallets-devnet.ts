@@ -63,7 +63,9 @@ function main(): void {
   const rolesDir = path.join(base, "roles");
   fs.mkdirSync(rolesDir, { recursive: true });
 
-  console.log("Inicializando wallets devnet (Squads + roles + test customer/user)\n");
+  console.log(
+    "Inicializando wallets devnet (Squads + roles + test customer/user)\n"
+  );
   console.log("Base:", base, "\n");
 
   console.log("--- Squads (npm run squads:create-devnet) ---");
@@ -71,7 +73,9 @@ function main(): void {
     ensureKeypairJson(path.join(base, name), name, false);
   }
 
-  console.log("\n--- Roles RWA (owner / admin / executor) → wallets/devnet/roles/ ---");
+  console.log(
+    "\n--- Roles RWA (owner / admin / executor) → wallets/devnet/roles/ ---"
+  );
   for (const role of ROLE_FILES) {
     const fileName = `${role}.json`;
     ensureKeypairJson(path.join(rolesDir, fileName), `roles/${fileName}`, true);
@@ -91,13 +95,24 @@ function main(): void {
     ensureKeypairJson(path.join(base, name), name, false);
   }
 
-  console.log("\n--- Variables sugeridas (copiar al .env o usar env:wallets-save) ---");
+  console.log("\n--- ATL v0 (firma / cuentas auxiliares compra v0) ---");
+  ensureKeypairJson(
+    path.join(base, "atl-v0-keypair.json"),
+    "atl-v0-keypair.json",
+    false
+  );
+
+  console.log(
+    "\n--- Variables sugeridas (copiar al .env o usar env:wallets-save) ---"
+  );
   for (const role of ROLE_FILES) {
     const p = path.join(rolesDir, `${role}.json`);
     if (fs.existsSync(p)) {
       const data = JSON.parse(fs.readFileSync(p, "utf-8")) as number[];
       const kp = Keypair.fromSecretKey(Uint8Array.from(data));
-      console.log(`RWA_${role.toUpperCase()}_PUBKEY=${kp.publicKey.toBase58()}`);
+      console.log(
+        `RWA_${role.toUpperCase()}_PUBKEY=${kp.publicKey.toBase58()}`
+      );
     }
   }
 
