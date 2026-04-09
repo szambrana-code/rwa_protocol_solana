@@ -1,17 +1,36 @@
 # Despliegue Heroku — API en api/ (Express RWA).
 #
-# Variables CI/CD (GitLab → Settings → CI/CD → Variables):
-#   HEROKU_API_KEY     — API key de Heroku (masked, protected en prod).
-#   HEROKU_GIT_APP     — nombre corto de la app Heroku, p.ej. merso-rwa-sol-backend-dev
-#                        (sin https:// ni .git; es el segmento de git.heroku.com/<app>.git)
+# Variables CI/CD obligatorias (GitLab → Settings → CI/CD → Variables):
+#   HEROKU_API_KEY  — API key de Heroku (masked, protected si aplica).
+#   HEROKU_GIT_APP  — nombre corto EXACTO de la app en Heroku Dashboard (pestaña Settings
+#                     → App name), p. ej. merso-rwa-sol-backend-dev
+#                     Sin https://, sin .git, sin espacios. Si falta o está vacía, el remote
+#                     queda https://git.heroku.com/.git y Heroku responde "Invalid path".
 #
-# Opcional: ramas distintas → apps distintas (definir HEROKU_GIT_APP_DEV / HEROKU_GIT_APP_PROD
-# y sustituir en script).
+# Si una variable está marcada "Protected", solo existen en pipelines de ramas/tags protegidos.
+# Si el job corre en main pero la variable no es protected (o al revés), puede quedar vacía.
 
 stages:
   - deploy
 
+# Comprueba que GitLab inyectó las variables (evita push a git.heroku.com/.git)
+.heroku_deploy_env:
+  before_script:
+    - |
+      if [ -z "${HEROKU_GIT_APP:-}" ]; then
+        echo "ERROR: HEROKU_GIT_APP vacía o no definida."
+        echo "En GitLab: Settings → CI/CD → Variables → añade HEROKU_GIT_APP = nombre de la app Heroku (ej. merso-rwa-sol-backend-dev)."
+        echo "Comprueba también 'Protected': debe coincidir con si la rama del pipeline está protegida."
+        exit 1
+      fi
+      if [ -z "${HEROKU_API_KEY:-}" ]; then
+        echo "ERROR: HEROKU_API_KEY vacía o no definida."
+        exit 1
+      fi
+      echo "Heroku app (HEROKU_GIT_APP): ${HEROKU_GIT_APP}"
+
 deploy_dev:
+  extends: .heroku_deploy_env
   tags:
     - saas-linux-small-amd64
   stage: deploy
@@ -22,10 +41,11 @@ deploy_dev:
     - curl https://cli-assets.heroku.com/install.sh | sh
     - git fetch --all --unshallow
     - git remote remove heroku || true
-    - git remote add heroku https://heroku:$HEROKU_API_KEY@git.heroku.com/${HEROKU_GIT_APP}.git
+    - git remote add heroku "https://heroku:${HEROKU_API_KEY}@git.heroku.com/${HEROKU_GIT_APP}.git"
     - git push heroku HEAD:main --force
 
 deploy_prod:
+  extends: .heroku_deploy_env
   tags:
     - saas-linux-small-amd64
   stage: deploy
@@ -36,5 +56,5 @@ deploy_prod:
     - curl https://cli-assets.heroku.com/install.sh | sh
     - git fetch --all --unshallow
     - git remote remove heroku || true
-    - git remote add heroku https://heroku:$HEROKU_API_KEY@git.heroku.com/${HEROKU_GIT_APP}.git
+    - git remote add heroku "https://heroku:${HEROKU_API_KEY}@git.heroku.com/${HEROKU_GIT_APP}.git"
     - git push heroku HEAD:refs/heads/main --force
