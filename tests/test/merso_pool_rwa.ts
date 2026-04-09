@@ -26,6 +26,7 @@ import {
 import { loadEnvFileOptional } from "../../scripts/test/utils/env";
 import { getMersoMasterRwaProgram } from "../../scripts/test/utils/program";
 import { defaultRwaRolesDir } from "../../scripts/test/utils/rwa-roles-paths";
+import { fundKeypairForTests } from "./utils/fund-keypair-for-tests";
 
 const { PublicKey, Keypair, SystemProgram } = anchor.web3;
 
@@ -126,6 +127,7 @@ describe("merso_pool_rwa", () => {
   anchor.setProvider(anchor.AnchorProvider.env());
 
   const provider = anchor.getProvider() as anchor.AnchorProvider;
+  const providerPayer = (provider.wallet as anchor.Wallet).payer as Keypair;
   const poolProgram = getPoolProgram(provider);
   const masterProgram = getMersoMasterRwaProgram(provider);
   const { owner: ownerKp, admin: adminKp } = loadRoleKeypairs();
@@ -161,14 +163,7 @@ describe("merso_pool_rwa", () => {
   let poolAta: PublicKey;
 
   async function fund(kp: anchor.web3.Keypair, minSol = 3) {
-    const minLamports = Math.floor(minSol * anchor.web3.LAMPORTS_PER_SOL);
-    const bal = await provider.connection.getBalance(kp.publicKey);
-    if (bal >= minLamports) return;
-    const sig = await provider.connection.requestAirdrop(
-      kp.publicKey,
-      minLamports - bal
-    );
-    await provider.connection.confirmTransaction(sig, "confirmed");
+    await fundKeypairForTests(provider.connection, providerPayer, kp, minSol);
   }
 
   async function sleep(ms: number) {

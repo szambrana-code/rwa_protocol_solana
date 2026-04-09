@@ -1,0 +1,31 @@
+# Heroku slug: solo hace falta lo necesario para `cd api && npm start`
+# (IDLs empaquetados en api/idls/; no hace falta target/idl ni Rust)
+
+yarn.lock
+
+# Anchor / Rust (no se ejecutan en dyno)
+target/
+Cargo.lock
+Cargo.toml
+programs/
+common/
+Anchor.toml
+rust-toolchain.toml
+
+# Tests y migraciones locales (no runtime API)
+scripts/
+tests/
+migrations/
+
+# Raíz: dependencias del monorepo para Anchor/tests; la API instala api/node_modules en build
+node_modules/
+
+# Artefactos locales
+output/
+test-ledger/
+.env
+.env.*
+*.local
+
+# Docs opcionales (reduce slug; quitar línea si quieres incluir api/docs en el slug)
+api/docs/

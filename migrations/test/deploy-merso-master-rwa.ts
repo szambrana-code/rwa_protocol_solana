@@ -17,6 +17,7 @@
  *   RWA_ADMIN_PUBKEY    — pubkey admin (override opcional)
  *   RWA_EXECUTOR_PUBKEY — pubkey executor (override opcional)
  *   RWA_ROLES_DIR       — carpeta wallets de roles (default: wallets/localnet/roles)
+ *   MERSO_DEPLOY_RPC_RETRIES — reintentos al leer PDAs tras deploy (default: 10, máx. 30)
  *
  * Antes del build se ejecuta `anchor keys sync` para que el program id (declare_id!)
  * coincida con target/deploy/<program>-keypair.json y se evite DeclaredProgramIdMismatch.
@@ -68,6 +69,72 @@ const ROLES_STATE_SEED = Buffer.from("roles_state");
 
 /** Desplegar .so + rent del programa en devnet suele requerir bastante más que una tx normal */
 const RECOMMENDED_DEPLOYER_LAMPORTS = 100_000_000; // ~0.1 SOL
+
+function deployRpcMaxAttempts(): number {
+  const raw = process.env.MERSO_DEPLOY_RPC_RETRIES?.trim();
+  if (!raw) return 10;
+  const n = parseInt(raw, 10);
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, 30) : 10;
+}
+
+function isTransientRpcError(err: unknown): boolean {
+  const msg = String(err instanceof Error ? err.message : err);
+  return (
+    msg.includes("fetch failed") ||
+    msg.includes("Failed to fetch") ||
+    msg.includes("ECONNRESET") ||
+    msg.includes("ETIMEDOUT") ||
+    msg.includes("EAI_AGAIN") ||
+    msg.includes("socket hang up") ||
+    msg.includes("502") ||
+    msg.includes("503") ||
+    msg.includes("504") ||
+    msg.includes("UND_ERR_SOCKET")
+  );
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Tras un `program deploy` largo el RPC (p. ej. Helius) a veces devuelve `TypeError: fetch failed`
+ * en la primera lectura; reintentar suele bastar.
+ */
+async function getMasterAndRolesAccountInfo(
+  conn: anchor.web3.Connection,
+  masterStatePda: anchor.web3.PublicKey,
+  rolesStatePda: anchor.web3.PublicKey
+): Promise<{
+  masterAcc: anchor.web3.AccountInfo<Buffer> | null;
+  rolesAcc: anchor.web3.AccountInfo<Buffer> | null;
+}> {
+  const maxAttempts = deployRpcMaxAttempts();
+  let lastErr: unknown;
+  for (let i = 1; i <= maxAttempts; i++) {
+    try {
+      const [masterAcc, rolesAcc] = await Promise.all([
+        conn.getAccountInfo(masterStatePda, "confirmed"),
+        conn.getAccountInfo(rolesStatePda, "confirmed"),
+      ]);
+      return { masterAcc, rolesAcc };
+    } catch (e) {
+      lastErr = e;
+      const retry = isTransientRpcError(e) && i < maxAttempts;
+      if (!retry) {
+        throw e;
+      }
+      const delayMs = Math.min(1500 * i, 20_000);
+      console.warn(
+        `⚠️  RPC al leer master/roles (intento ${i}/${maxAttempts}): ${
+          e instanceof Error ? e.message : String(e)
+        }. Reintento en ${delayMs}ms…`
+      );
+      await sleepMs(delayMs);
+    }
+  }
+  throw lastErr;
+}
 
 function printDeployWalletAirdropHelp(
   deployerPubkey: anchor.web3.PublicKey,
@@ -270,8 +337,11 @@ async function initializeProtocol(
   );
 
   const conn = provider.connection;
-  const masterAcc = await conn.getAccountInfo(masterStatePda, "confirmed");
-  const rolesAcc = await conn.getAccountInfo(rolesStatePda, "confirmed");
+  const { masterAcc, rolesAcc } = await getMasterAndRolesAccountInfo(
+    conn,
+    masterStatePda,
+    rolesStatePda
+  );
   const isProgramData = (
     acc: anchor.web3.AccountInfo<Buffer> | null
   ): boolean => !!acc && acc.owner.equals(programId) && acc.data.length > 0;

@@ -8,6 +8,7 @@ pub mod revoke_role;
 pub mod set_authority;
 pub mod set_authority_by_upgrade_authority;
 pub mod set_upgrade_authority;
+pub mod update_roles_owner;
 
 pub use assert_master_active::*;
 pub use assert_role::*;
@@ -19,3 +20,4 @@ pub use revoke_role::*;
 pub use set_authority::*;
 pub use set_authority_by_upgrade_authority::*;
 pub use set_upgrade_authority::*;
+pub use update_roles_owner::*;

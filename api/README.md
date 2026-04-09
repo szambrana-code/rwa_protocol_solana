@@ -25,6 +25,34 @@ Con JWT de **compañía** o **admin** (ver OpenAPI tag **Loans**):
 
 `database/schema.sql` define las tablas **`companies`**, **`users`**, **`deployments`**, **`item_sales`**, **`transactions`** con los mismos nombres que `rwa_protocol-ethereum/src/database/` (los valores en `deployments.*_address` son Program IDs Solana Base58). Ver la guía del monorepo §4.
 
+### Tabla `deployments` (listeners on-chain)
+
+Sin filas aquí, la API arranca bien pero **no** se suscribe a eventos Anchor (`BlockchainEventService`). `network_id` debe coincidir con `companies.default_network_id` (p. ej. `1` = devnet convención interna, o el id que uses).
+
+Ejemplo de inserción (sustituye por los Program IDs de tu despliegue; los de ejemplo coinciden con `package.json` del monorepo en test):
+
+```sql
+INSERT INTO deployments (
+  network_id,
+  master_address,
+  bnpl_address,
+  upfront_address,
+  authorization_address,
+  token_pool_address,
+  limits_address
+) VALUES (
+  1,
+  'Hy8twh1kPC1VG8zZpEh3qA8hSnAR2hajGkeWXRuF4xdH',
+  '2HuQzZfPGK2fqkTyiMcVk9oxHXr1PCYBQnRBnq6nJqAh',
+  'FVad2nFv7uuurZ9scbapFxqweaRELgXrDXMDNWQrcRVm',
+  '4Pce7HVoMp6bnaN3HRuqZxRcRyDPRQDPBbiTvMJRMa27',
+  'AWs9QDRPWWHXnCDNHjoZFuqudS8f7TN6tyDcNoJ2CZEc',
+  'Cn2ihv4aLWDwKX9Z1R3FzJj5Vh2oJx4RWLzo5PeUgxgw'
+);
+```
+
+Para desarrollo sin WebSocket: `ENABLE_BLOCKCHAIN_EVENTS=false` en `api/.env`.
+
 ## Requisitos
 
 - Node ≥ 18

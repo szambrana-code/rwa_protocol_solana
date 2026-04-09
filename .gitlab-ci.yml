@@ -1,0 +1,40 @@
+# Despliegue Heroku — API en api/ (Express RWA).
+#
+# Variables CI/CD (GitLab → Settings → CI/CD → Variables):
+#   HEROKU_API_KEY     — API key de Heroku (masked, protected en prod).
+#   HEROKU_GIT_APP     — nombre corto de la app Heroku, p.ej. merso-rwa-sol-backend-dev
+#                        (sin https:// ni .git; es el segmento de git.heroku.com/<app>.git)
+#
+# Opcional: ramas distintas → apps distintas (definir HEROKU_GIT_APP_DEV / HEROKU_GIT_APP_PROD
+# y sustituir en script).
+
+stages:
+  - deploy
+
+deploy_dev:
+  tags:
+    - saas-linux-small-amd64
+  stage: deploy
+  except:
+    - main
+  script:
+    - echo "Deploy RWA API → Heroku (rama no main)..."
+    - curl https://cli-assets.heroku.com/install.sh | sh
+    - git fetch --all --unshallow
+    - git remote remove heroku || true
+    - git remote add heroku https://heroku:$HEROKU_API_KEY@git.heroku.com/${HEROKU_GIT_APP}.git
+    - git push heroku HEAD:main --force
+
+deploy_prod:
+  tags:
+    - saas-linux-small-amd64
+  stage: deploy
+  only:
+    - main
+  script:
+    - echo "Deploy RWA API → Heroku (rama main)..."
+    - curl https://cli-assets.heroku.com/install.sh | sh
+    - git fetch --all --unshallow
+    - git remote remove heroku || true
+    - git remote add heroku https://heroku:$HEROKU_API_KEY@git.heroku.com/${HEROKU_GIT_APP}.git
+    - git push heroku HEAD:refs/heads/main --force

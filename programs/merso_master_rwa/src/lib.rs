@@ -34,6 +34,11 @@ pub mod merso_master_rwa {
         instructions::initialize_roles::handler(ctx, owner, admin, executor_initial)
     }
 
+    /// Solo puede firmar el `RolesState.owner` actual. Útil para pasar el owner al PDA vault de Squads.
+    pub fn update_roles_owner(ctx: Context<UpdateRolesOwner>, new_owner: Pubkey) -> Result<()> {
+        instructions::update_roles_owner::handler(ctx, new_owner)
+    }
+
     pub fn grant_role(ctx: Context<GrantRole>, role: Role, user: Pubkey) -> Result<()> {
         instructions::grant_role::handler(ctx, role, user)
     }

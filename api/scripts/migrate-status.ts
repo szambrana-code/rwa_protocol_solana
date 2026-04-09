@@ -5,13 +5,7 @@
 
 import "dotenv/config";
 import { Client } from "pg";
-
-function sslFromEnv(): boolean | { rejectUnauthorized: boolean } | undefined {
-  if (process.env.DATABASE_SSL === "true") {
-    return { rejectUnauthorized: false };
-  }
-  return undefined;
-}
+import { resolvePgSsl } from "../src/config/pg-ssl";
 
 async function main(): Promise<void> {
   const url = process.env.DATABASE_URL?.trim();
@@ -20,7 +14,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const client = new Client({ connectionString: url, ssl: sslFromEnv() });
+  const client = new Client({ connectionString: url, ssl: resolvePgSsl(url) });
   await client.connect();
   try {
     const exists = await client.query(`

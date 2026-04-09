@@ -3,20 +3,14 @@
  * y registra cada archivo en api_schema_migrations (idempotente por nombre de archivo).
  *
  * Uso (desde api/): npm run migrate
- * Variables: DATABASE_URL, DATABASE_SSL=true opcional
+ * Variables: DATABASE_URL, DATABASE_SSL=true si el host exige TLS (o sslmode=require en la URL)
  */
 
 import "dotenv/config";
 import fs from "fs";
 import path from "path";
 import { Client } from "pg";
-
-function sslFromEnv(): boolean | { rejectUnauthorized: boolean } | undefined {
-  if (process.env.DATABASE_SSL === "true") {
-    return { rejectUnauthorized: false };
-  }
-  return undefined;
-}
+import { resolvePgSsl } from "../src/config/pg-ssl";
 
 const MIGRATIONS_TABLE = `
 CREATE TABLE IF NOT EXISTS api_schema_migrations (
@@ -52,7 +46,7 @@ async function main(): Promise<void> {
 
   const client = new Client({
     connectionString: url,
-    ssl: sslFromEnv(),
+    ssl: resolvePgSsl(url),
   });
 
   await client.connect();

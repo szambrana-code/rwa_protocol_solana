@@ -13,9 +13,7 @@ export class PurchaseMonitorService {
   static async runOnce(): Promise<{ scanned: number; updated: number }> {
     const eventsEnabled = process.env.ENABLE_BLOCKCHAIN_EVENTS !== "false";
     if (eventsEnabled) {
-      logger.debug(
-        "[RWA API][PurchaseMonitor] Modo pasivo: ENABLE_BLOCKCHAIN_EVENTS activo; no polling agresivo de pendientes"
-      );
+      /* Sin log por tick: el worker ya indica el modo al arrancar; evita ruido cada intervalo. */
       return { scanned: 0, updated: 0 };
     }
 

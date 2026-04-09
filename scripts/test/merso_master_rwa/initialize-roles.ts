@@ -3,8 +3,11 @@
  *
  * Uso:
  *   npx ts-node scripts/test/merso_master/initialize-roles.ts <owner> <admin> <executor>
- *   npx ts-node scripts/test/merso_master/initialize-roles.ts
+ *   npx ts-node scripts/test/merso_master_rwa/initialize-roles.ts
  *     (usa RWA_OWNER_PUBKEY, RWA_ADMIN_PUBKEY, RWA_EXECUTOR_PUBKEY del .env)
+ *
+ *   Si MERSO_USE_SQUADS_VAULT_AS_ROLES_OWNER=1 y existe SQUADS_VAULT_PDA, el owner
+ *   inicial es el vault de Squads (gobernanza Owner vía multisig).
  */
 import * as anchor from "@coral-xyz/anchor";
 import { PublicKey } from "@solana/web3.js";
@@ -32,12 +35,20 @@ async function main(): Promise<void> {
   let admin: PublicKey;
   let executor: PublicKey;
 
+  const useSquadsVaultOwner =
+    process.env.MERSO_USE_SQUADS_VAULT_AS_ROLES_OWNER === "1" ||
+    process.env.MERSO_USE_SQUADS_VAULT_AS_ROLES_OWNER === "true";
+
   if (args.length >= 3) {
     owner = requirePubkey("owner", args[0]);
     admin = requirePubkey("admin", args[1]);
     executor = requirePubkey("executor", args[2]);
   } else {
-    owner = requirePubkey("RWA_OWNER_PUBKEY", process.env.RWA_OWNER_PUBKEY);
+    if (useSquadsVaultOwner) {
+      owner = requirePubkey("SQUADS_VAULT_PDA", process.env.SQUADS_VAULT_PDA);
+    } else {
+      owner = requirePubkey("RWA_OWNER_PUBKEY", process.env.RWA_OWNER_PUBKEY);
+    }
     admin = requirePubkey("RWA_ADMIN_PUBKEY", process.env.RWA_ADMIN_PUBKEY);
     executor = requirePubkey(
       "RWA_EXECUTOR_PUBKEY",

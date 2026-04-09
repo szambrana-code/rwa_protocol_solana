@@ -21,6 +21,7 @@ import { PurchaseMonitorWorker } from "./workers/PurchaseMonitor.worker";
 import { PaymentMonitorWorker } from "./workers/PaymentMonitor.worker";
 import { BlockchainEventService } from "./services/BlockchainEvent.service";
 import { logger } from "./utils/logger";
+import { logStartupDiagnostics } from "./utils/startup-diagnostics";
 
 dotenv.config();
 dotenv.config({ path: path.resolve(__dirname, "../../.env"), override: true });
@@ -143,15 +144,22 @@ async function start(): Promise<void> {
     logger.info("[RWA API] Base de datos lista");
 
     const enableBlockchainEvents = process.env.ENABLE_BLOCKCHAIN_EVENTS !== "false";
+    let blockchainListening = false;
     if (enableBlockchainEvents) {
       try {
-        await BlockchainEventService.startListening();
-        logger.info(
-          "[RWA API] BlockchainEventService iniciado — eventos merso_bnpl_rwa (cuotas / impagos / compra)"
-        );
+        blockchainListening = await BlockchainEventService.startListening();
+        if (blockchainListening) {
+          logger.info(
+            "[RWA API] BlockchainEventService iniciado — eventos merso_bnpl_rwa (cuotas / impagos / compra)"
+          );
+        } else {
+          logger.info(
+            "[RWA API] BlockchainEventService sin suscripción (revisa deployments o ENABLE_BLOCKCHAIN_EVENTS=false)"
+          );
+        }
       } catch (err) {
         logger.error(
-          "[RWA API] BlockchainEventService no pudo iniciarse (IDL, RPC o deployments); la API sigue sin listeners on-chain",
+          "[RWA API] BlockchainEventService no pudo iniciarse (IDL, RPC u otro error); la API sigue sin listeners on-chain",
           err instanceof Error ? err : new Error(String(err))
         );
       }
@@ -162,16 +170,22 @@ async function start(): Promise<void> {
     }
 
     const enablePaymentMonitor = process.env.ENABLE_PAYMENT_MONITOR !== "false";
+    const paymentMonitorPassive = enableBlockchainEvents;
+    const paymentDefaultInterval = paymentMonitorPassive ? 300_000 : 15_000;
+    const paymentRaw = process.env.PAYMENT_MONITOR_INTERVAL_MS;
+    const paymentParsed =
+      paymentRaw !== undefined ? Number(paymentRaw) : paymentDefaultInterval;
+    const paymentMonitorIntervalMs =
+      Number.isFinite(paymentParsed) && paymentParsed > 0
+        ? paymentParsed
+        : paymentDefaultInterval;
     if (enablePaymentMonitor) {
-      const passive = enableBlockchainEvents;
-      const defaultInterval = passive ? 300_000 : 15_000;
-      const raw = process.env.PAYMENT_MONITOR_INTERVAL_MS;
-      const interval = raw !== undefined ? Number(raw) : defaultInterval;
-      const ms = Number.isFinite(interval) && interval > 0 ? interval : defaultInterval;
-      new PaymentMonitorWorker(ms, { passive }).start();
+      new PaymentMonitorWorker(paymentMonitorIntervalMs, {
+        passive: paymentMonitorPassive,
+      }).start();
       logger.info(
-        `[RWA API] PaymentMonitorWorker iniciado (intervalo ${ms}ms, modo ${
-          passive ? "passive" : "active"
+        `[RWA API] PaymentMonitorWorker iniciado (intervalo ${paymentMonitorIntervalMs}ms, modo ${
+          paymentMonitorPassive ? "passive" : "active"
         }) — sync BnplLoan`
       );
     } else {
@@ -181,18 +195,31 @@ async function start(): Promise<void> {
     }
 
     const enablePurchaseMonitor = process.env.ENABLE_PURCHASE_MONITOR === "true";
+    const purchaseParsed = Number(process.env.PURCHASE_MONITOR_INTERVAL_MS ?? "60000");
+    const purchaseMonitorIntervalMs = Number.isFinite(purchaseParsed)
+      ? purchaseParsed
+      : 60_000;
     if (enablePurchaseMonitor) {
-      const interval = Number(process.env.PURCHASE_MONITOR_INTERVAL_MS ?? "60000");
-      const ms = Number.isFinite(interval) ? interval : 60_000;
-      new PurchaseMonitorWorker(ms).start();
+      new PurchaseMonitorWorker(purchaseMonitorIntervalMs).start();
       logger.info(
-        `[RWA API] PurchaseMonitorWorker iniciado (intervalo ${ms}ms) — reconciliación fallback préstamos pendientes`
+        `[RWA API] PurchaseMonitorWorker iniciado (intervalo ${purchaseMonitorIntervalMs}ms) — reconciliación fallback préstamos pendientes`
       );
     } else {
       logger.info(
         "[RWA API] PurchaseMonitorWorker desactivado (ENABLE_PURCHASE_MONITOR distinto de true)"
       );
     }
+
+    await logStartupDiagnostics({
+      databaseConnected: true,
+      enableBlockchainEvents,
+      blockchainListening,
+      enablePaymentMonitor,
+      paymentMonitorIntervalMs,
+      paymentMonitorPassive,
+      enablePurchaseMonitor,
+      purchaseMonitorIntervalMs,
+    });
 
     const baseUrl = process.env.PUBLIC_URL?.trim() || `http://localhost:${port}`;
     app.listen(port, () => {
