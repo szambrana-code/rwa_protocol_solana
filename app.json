@@ -1,0 +1,32 @@
+{
+  "name": "Merso RWA Protocol API",
+  "description": "API REST para el protocolo RWA en Solana (BNPL + upfront, PostgreSQL, JWT, Helius)",
+  "repository": "https://gitlab.com/samuzg-merso/rwa_protocol_solana",
+  "logo": "",
+  "keywords": ["solana", "rwa", "bnpl", "blockchain", "api", "anchor"],
+  "success_url": "/health",
+  "env": {
+    "NODE_ENV": {
+      "description": "Entorno de ejecución",
+      "value": "production"
+    },
+    "PORT": {
+      "description": "Heroku asigna PORT automáticamente; dejar que la API lo lea",
+      "required": false
+    }
+  },
+  "formation": {
+    "web": {
+      "quantity": 1,
+      "size": "basic"
+    }
+  },
+  "buildpacks": [
+    {
+      "url": "heroku/nodejs"
+    }
+  ],
+  "scripts": {
+    "postdeploy": "echo 'Configura Config Vars; aplica migraciones con npm --prefix api run migrate (DATABASE_URL) o job CI.'"
+  }
+}

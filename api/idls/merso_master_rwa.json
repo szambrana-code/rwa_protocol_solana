@@ -714,6 +714,76 @@
           "type": "pubkey"
         }
       ]
+    },
+    {
+      "name": "update_roles_owner",
+      "docs": [
+        "Solo puede firmar el `RolesState.owner` actual. Útil para pasar el owner al PDA vault de Squads."
+      ],
+      "discriminator": [
+        14,
+        11,
+        215,
+        170,
+        93,
+        8,
+        244,
+        205
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "master_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "roles_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "new_owner",
+          "type": "pubkey"
+        }
+      ]
     }
   ],
   "accounts": [
@@ -808,6 +878,19 @@
         206,
         62,
         61
+      ]
+    },
+    {
+      "name": "RolesOwnerUpdated",
+      "discriminator": [
+        48,
+        0,
+        102,
+        205,
+        67,
+        82,
+        153,
+        193
       ]
     },
     {
@@ -957,6 +1040,22 @@
           },
           {
             "name": "user",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RolesOwnerUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "old_owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "new_owner",
             "type": "pubkey"
           }
         ]

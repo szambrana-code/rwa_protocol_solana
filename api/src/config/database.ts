@@ -1,14 +1,8 @@
 import { Pool } from "pg";
 import { logger } from "../utils/logger";
+import { resolvePgSsl } from "./pg-ssl";
 
 let pool: Pool | null = null;
-
-function sslFromEnv(): boolean | { rejectUnauthorized: boolean } | undefined {
-  if (process.env.DATABASE_SSL === "true") {
-    return { rejectUnauthorized: false };
-  }
-  return undefined;
-}
 
 export function getPool(): Pool {
   if (!pool) {
@@ -28,7 +22,7 @@ export async function connectDatabase(): Promise<void> {
 
   pool = new Pool({
     connectionString: url,
-    ssl: sslFromEnv(),
+    ssl: resolvePgSsl(url),
     max: 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,

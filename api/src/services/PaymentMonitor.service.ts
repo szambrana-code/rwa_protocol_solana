@@ -22,7 +22,10 @@ export class PaymentMonitorService {
     const mode = opts?.mode ?? "active";
     const loans = await listConfirmedLoansForSync(40);
     if (loans.length === 0) {
-      logger.debug(`${LOG} Sin préstamos confirmed para sincronizar (${mode})`);
+      /* En pasivo no spamear cada intervalo; en activo un debug ayuda a ver que el worker vive. */
+      if (mode === "active") {
+        logger.debug(`${LOG} Sin préstamos confirmed para sincronizar (${mode})`);
+      }
       return;
     }
 

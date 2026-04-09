@@ -27,6 +27,7 @@ import {
   getMersoAuthorizationRwaProgram,
   getMersoMasterRwaProgram,
 } from "../../scripts/test/utils/program";
+import { fundKeypairForTests } from "./utils/fund-keypair-for-tests";
 
 const { PublicKey, Keypair, SystemProgram } = anchor.web3;
 
@@ -132,16 +133,9 @@ describe("merso_authorization_rwa", () => {
     );
 
     testExecutorKp = Keypair.generate();
-    const min = 2 * anchor.web3.LAMPORTS_PER_SOL;
+    const payer = (provider.wallet as anchor.Wallet).payer as Keypair;
     for (const kp of [testExecutorKp, ownerKp, fileExecutorKp]) {
-      const bal = await provider.connection.getBalance(kp.publicKey);
-      if (bal < min) {
-        const sig = await provider.connection.requestAirdrop(
-          kp.publicKey,
-          min - bal
-        );
-        await provider.connection.confirmTransaction(sig, "confirmed");
-      }
+      await fundKeypairForTests(provider.connection, payer, kp, 2);
     }
 
     try {

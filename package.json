@@ -27,14 +27,16 @@
   },
   "contributors": [],
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
   },
   "scripts": {
     "lint:fix": "prettier */*.js \"*/**/*{.js,.ts}\" -w",
     "lint": "prettier */*.js \"*/**/*{.js,.ts}\" --check",
     "lint:check": "prettier */*.js \"*/**/*{.js,.ts}\" --check",
-    "build": "npm run build:ts",
+    "build": "cd api && npm install --include=dev && npm run build",
     "build:ts": "tsc --noEmit",
+    "start": "cd api && npm start",
     "test": "npx ts-mocha -p ./tsconfig.json -t 1000000 \"tests/**/*.ts\"",
     "test:merso-master-rwa": "MERSO_MASTER_RWA_PROGRAM_ID=Hy8twh1kPC1VG8zZpEh3qA8hSnAR2hajGkeWXRuF4xdH MERSO_TEST_JSON_SUITE=merso_master_rwa npx ts-mocha -p ./tsconfig.json -t 1000000 --reporter tests/reporters/json-export-reporter.js tests/test/merso_master_rwa.ts",
     "test:merso-authorization-rwa": "MERSO_MASTER_RWA_PROGRAM_ID=Hy8twh1kPC1VG8zZpEh3qA8hSnAR2hajGkeWXRuF4xdH MERSO_AUTHORIZATION_RWA_PROGRAM_ID=4Pce7HVoMp6bnaN3HRuqZxRcRyDPRQDPBbiTvMJRMa27 MERSO_TEST_JSON_SUITE=merso_authorization_rwa npx ts-mocha -p ./tsconfig.json -t 1000000 --reporter tests/reporters/json-export-reporter.js tests/test/merso_authorization_rwa.ts",
@@ -81,9 +83,13 @@
     "wallets:roles:airdrop": "ts-node scripts/utils/PreConfigLocalnet/airdrop-roles-localnet.ts",
     "wallet:init-devnet": "ts-node scripts/utils/init-wallets-devnet.ts",
     "wallets:balances-devnet": "ts-node scripts/utils/show-devnet-wallet-balances.ts",
+    "wallets:fund-devnet-from-owner": "ts-node scripts/utils/fund-devnet-wallets-from-owner.ts",
     "squads:create-devnet": "ts-node scripts/squads/create-squad-devnet.ts",
     "squads:ensure-rent-exempt": "ts-node scripts/squads/ensure-squads-rent-exempt.ts",
+    "squads:align-roles-owner": "ts-node scripts/squads/align-roles-owner-to-squads-vault.ts",
+    "squads:align-roles-grant-admin-only": "ts-node scripts/squads/align-roles-owner-to-squads-vault.ts --grant-admin-only",
     "idl:sync-api": "node scripts/utils/sync-idls.js",
+    "idl:build-and-sync": "anchor build && npm run idl:sync-api",
     "idl:push-onchain": "ts-node scripts/utils/push-rwa-idls-onchain.ts",
     "verify:programs": "ts-node scripts/utils/verify-programs-rwa.ts",
     "verify:rwa:onchain": "ts-node scripts/utils/verify-rwa-stack-onchain.ts",

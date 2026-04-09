@@ -35,6 +35,7 @@ import {
   getMersoMasterRwaProgram,
   getMersoPoolRwaProgram,
 } from "../../scripts/test/utils/program";
+import { fundKeypairForTests } from "./utils/fund-keypair-for-tests";
 
 const { PublicKey, Keypair, SystemProgram } = anchor.web3;
 
@@ -196,14 +197,12 @@ describe("merso_bnpl_rwa", () => {
   }
 
   async function fund(kp: anchor.web3.Keypair, minSol = 4) {
-    const minLamports = Math.floor(minSol * anchor.web3.LAMPORTS_PER_SOL);
-    const bal = await provider.connection.getBalance(kp.publicKey);
-    if (bal >= minLamports) return;
-    const sig = await provider.connection.requestAirdrop(
-      kp.publicKey,
-      minLamports - bal
+    await fundKeypairForTests(
+      provider.connection,
+      (provider.wallet as anchor.Wallet).payer as Keypair,
+      kp,
+      minSol
     );
-    await provider.connection.confirmTransaction(sig, "confirmed");
   }
 
   async function ensureMasterReady() {

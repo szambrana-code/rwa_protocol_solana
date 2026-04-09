@@ -103,17 +103,23 @@ export class BlockchainEventService {
     };
   }
 
-  static async startListening(): Promise<void> {
+  /**
+   * @returns true si hay listeners WebSocket activos; false si se omitió (p. ej. deployments vacía).
+   */
+  static async startListening(): Promise<boolean> {
     if (this.isListening) {
       logger.warn(`${LOG} Ya está escuchando eventos`);
-      return;
+      return true;
     }
 
     const deployments = await listAllDeployments();
     if (deployments.length === 0) {
-      throw new Error(
-        "No hay filas en deployments; no se pueden suscribir listeners on-chain"
+      logger.warn(
+        `${LOG} Tabla deployments vacía: sin listeners on-chain. ` +
+          `Inserta al menos una fila (network_id + Program IDs Base58) o usa ENABLE_BLOCKCHAIN_EVENTS=false. ` +
+          `Ver api/README.md § deployments.`
       );
+      return false;
     }
 
     logger.info(
@@ -370,6 +376,7 @@ export class BlockchainEventService {
     logger.info(
       `${LOG} Escucha activa: BNPL (compra/cuotas/impagos) + upfront (ItemSold, admin, lecturas CPI)`
     );
+    return true;
   }
 
   /** Eventos del programa `merso_upfront_rwa` (distintos de BNPL aunque compartan nombre en Rust). */
@@ -532,3 +539,33 @@ export class BlockchainEventService {
     this.processedEvents.clear();
   }
 }
+
+/** Eventos Anchor registrados para `merso_bnpl_rwa` (mantener alineado con `register` en esta clase). */
+export const BLOCKCHAIN_LISTENER_EVENTS_BNPL: readonly string[] = [
+  "bnplInitialized",
+  "newCustomerAdded",
+  "bnplPurchaseOpened",
+  "bnplPoolLegCompleted",
+  "paymentAuthorityDelegated",
+  "rwaPortionPaid",
+  "rwaUnpaymentRecorded",
+  "rwaLoanLiquidatedByUnpayment",
+  "bnplPauseSet",
+  "customerAllowedMintAdded",
+  "customerAllowedMintRemoved",
+  "customerFeeSet",
+];
+
+/** Eventos Anchor registrados para `merso_upfront_rwa` (mantener alineado con `attachUpfrontListeners`). */
+export const BLOCKCHAIN_LISTENER_EVENTS_UPFRONT: readonly string[] = [
+  "upfrontInitialized",
+  "newCustomerAdded",
+  "customerPayoutWalletUpdated",
+  "customerFeeUpdated",
+  "itemSold",
+  "upfrontPauseSet",
+  "customerPayoutWalletRead",
+  "customerFeeRead",
+  "authorizationProgramRead",
+  "mersoTreasuryRead",
+];

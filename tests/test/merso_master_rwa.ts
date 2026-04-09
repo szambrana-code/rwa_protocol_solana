@@ -16,6 +16,7 @@ import * as os from "os";
 import * as path from "path";
 
 import { defaultRwaRolesDir } from "../../scripts/test/utils/rwa-roles-paths";
+import { fundKeypairForTests } from "./utils/fund-keypair-for-tests";
 
 const { PublicKey, Keypair } = anchor.web3;
 
@@ -179,15 +180,12 @@ describe("merso_master_rwa", () => {
   let rolesStatePda: PublicKey;
 
   async function fundKeypair(kp: Keypair, minSol: number) {
-    const minLamports = Math.floor(minSol * anchor.web3.LAMPORTS_PER_SOL);
-    const current = await provider.connection.getBalance(kp.publicKey);
-    if (current >= minLamports) return;
-    const sig = await provider.connection.requestAirdrop(
-      kp.publicKey,
-      minLamports - current
+    await fundKeypairForTests(
+      provider.connection,
+      upgradeAuthorityKp,
+      kp,
+      minSol
     );
-    // confirmTransaction signature varía según versión; ts-nocheck evita tipado.
-    await provider.connection.confirmTransaction(sig, "confirmed");
   }
 
   function findKeypairForPubkey(pubkey: PublicKey): Keypair | null {
@@ -471,6 +469,47 @@ describe("merso_master_rwa", () => {
     });
   });
 
+  describe("update_roles_owner", () => {
+    it("transfiere owner y revierte (solo el owner actual puede firmar)", async () => {
+      const masterState = await program.account.masterState.fetch(
+        masterStatePda
+      );
+      if (!masterState.rolesState) {
+        console.log("   [skip] Sin RolesState.");
+        return;
+      }
+
+      const tmp = Keypair.generate();
+      await fundKeypair(tmp, 0.05);
+
+      await (program.methods as any)
+        .updateRolesOwner(tmp.publicKey)
+        .accounts({
+          signer: ownerKeypair.publicKey,
+          masterState: masterStatePda,
+          rolesState: rolesStatePda,
+        })
+        .signers([ownerKeypair])
+        .rpc();
+
+      let rs = await program.account.rolesState.fetch(rolesStatePda);
+      expect(rs.owner.toString()).to.equal(tmp.publicKey.toString());
+
+      await (program.methods as any)
+        .updateRolesOwner(ownerKeypair.publicKey)
+        .accounts({
+          signer: tmp.publicKey,
+          masterState: masterStatePda,
+          rolesState: rolesStatePda,
+        })
+        .signers([tmp])
+        .rpc();
+
+      rs = await program.account.rolesState.fetch(rolesStatePda);
+      expect(rs.owner.toString()).to.equal(ownerKeypair.publicKey.toString());
+    });
+  });
+
   describe("pause_protocol", () => {
     beforeEach(async () => {
       await ensureProtocolActive();
@@ -645,8 +684,8 @@ describe("merso_master_rwa", () => {
         next.publicKey.toString()
       );
 
-      const nextProv = createProviderWithKeypair(provider.connection, next);
-      anchor.setProvider(nextProv);
+      // No cambiar el provider a `next`: su keypair no tiene SOL y sería fee payer → tx falla en devnet.
+      // El pagador de fees sigue siendo ANCHOR_WALLET; `next` solo firma como upgrade_authority.
       await (program.methods as any)
         .setUpgradeAuthority(currentUpgrade)
         .accounts({
@@ -655,7 +694,6 @@ describe("merso_master_rwa", () => {
         })
         .signers([next])
         .rpc();
-      anchor.setProvider(provider);
 
       ms = await program.account.masterState.fetch(masterStatePda);
       expect(ms.upgradeAuthority.toString()).to.equal(

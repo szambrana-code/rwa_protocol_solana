@@ -1,0 +1,67 @@
+# Ejemplo de Config Vars en Heroku (Dashboard → Settings → Config Vars).
+# NO subir valores reales a git. Copiar claves y rellenar en Heroku.
+# Alineado con .env raíz + api/.env del monorepo RWA.
+#
+# Migraciones DB: el Procfile no ejecuta release (Heroku quita devDependencies tras el build
+# y `npm run migrate` usa ts-node). Opciones:
+#   - Desde tu máquina con DATABASE_URL de Heroku: npm --prefix api run migrate
+#   - O job GitLab que haga npm ci en api/ (con dev) y ejecute migrate contra DATABASE_URL
+#   - O one-off: heroku run bash -lc 'cd api && npx --yes ts-node@10 scripts/run-migrations.ts' -a <app>
+
+# --- Obligatorias API ---
+NODE_ENV=production
+DATABASE_URL=postgres://...?sslmode=require
+DATABASE_SSL=true
+JWT_MERSO_SECRET=<mismo criterio que en local; largo y aleatorio>
+
+# --- Solana / RPC (devnet/mainnet según despliegue) ---
+HELIUS_RPC_URL=https://devnet.helius-rpc.com/?api-key=<HELIUS_RPC_API_KEY>
+SOLANA_RPC_URL=<misma URL o fallback>
+ANCHOR_PROVIDER_URL=<misma URL o fallback>
+
+# --- Program IDs (6 contratos RWA) ---
+MERSO_MASTER_RWA_PROGRAM_ID=
+MERSO_AUTHORIZATION_RWA_PROGRAM_ID=
+MERSO_LIMITS_RWA_PROGRAM_ID=
+MERSO_POOL_RWA_PROGRAM_ID=
+MERSO_BNPL_RWA_PROGRAM_ID=
+MERSO_UPFRONT_RWA_PROGRAM_ID=
+
+# --- IDLs en dyno (repo incluye api/idls/*.json; sin Anchor en Heroku) ---
+MERSO_IDL_DIR=idls
+MERSO_MASTER_RWA_IDL_PATH=idls/merso_master_rwa.json
+
+# --- Compras BNPL/upfront desde API (keypairs en BASE64 recomendado en prod) ---
+BNPL_RELAYER_KEYPAIR_BASE64=<base64 del JSON array de secret key>
+BNPL_EXECUTOR_KEYPAIR_BASE64=<base64 del JSON array>
+# o rutas solo si subes ficheros al slug (no recomendado):
+# BNPL_RELAYER_KEYPAIR_PATH=
+# BNPL_EXECUTOR_KEYPAIR_PATH=
+
+BNPL_PURCHASE_ALT_ADDRESS=<pubkey ALT v0>
+
+# --- Webhook Helius (NO reutilizar la API key del RPC) ---
+HELIUS_WEBHOOK_SECRET=<secreto del webhook en dashboard Helius>
+# URL pública de tu app: https://<app>.herokuapp.com/helius-webhook
+
+# --- HTTP ---
+CORS_ORIGIN=*
+PUBLIC_URL=https://<app>.herokuapp.com
+TRUST_PROXY=true
+
+# --- Workers / eventos ---
+ENABLE_BLOCKCHAIN_EVENTS=true
+ENABLE_PAYMENT_MONITOR=true
+ENABLE_PURCHASE_MONITOR=true
+PAYMENT_MONITOR_INTERVAL_MS=60000
+PURCHASE_MONITOR_INTERVAL_MS=60000
+
+# --- Opcional banner / roles (públicas) ---
+RWA_OWNER_PUBKEY=
+RWA_ADMIN_PUBKEY=
+RWA_EXECUTOR_PUBKEY=
+SQUADS_MULTISIG_PDA=
+SQUADS_VAULT_PDA=
+
+# Swagger en prod (deshabilitar si no quieres UI pública)
+# SWAGGER_ENABLED=false

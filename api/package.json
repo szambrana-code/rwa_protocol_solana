@@ -19,6 +19,7 @@
     "token:admin": "ts-node scripts/generate-admin-token.ts",
     "script:test-values": "ts-node scripts/get-test-values.ts",
     "script:verify-idls": "ts-node scripts/verify-idls-rwa.ts",
+    "idl:sync-from-monorepo": "npm --prefix .. run idl:sync-api",
     "script:test-rpc": "ts-node scripts/test-rpc-connection.ts",
     "script:check-tables": "ts-node scripts/check-table-structure.ts",
     "script:test-db": "bash scripts/test-db.sh",

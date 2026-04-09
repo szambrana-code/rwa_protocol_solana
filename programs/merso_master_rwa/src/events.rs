@@ -35,3 +35,9 @@ pub struct UpgradeAuthorityUpdated {
     pub old_upgrade_authority: Pubkey,
     pub new_upgrade_authority: Pubkey,
 }
+
+#[event]
+pub struct RolesOwnerUpdated {
+    pub old_owner: Pubkey,
+    pub new_owner: Pubkey,
+}

@@ -26,4 +26,25 @@ npm run squads:ensure-rent-exempt
 
 Tras crear el Squad, copia `SQUADS_MULTISIG_PDA` y `SQUADS_VAULT_PDA` al `.env` y usa el **vault** como owner al inicializar roles.
 
+### Roles ya creados con otro owner
+
+Tras desplegar el programa master con `update_roles_owner`:
+
+```bash
+# Firmar con la keypair del owner on-chain actual (p. ej. owner.json)
+npm run squads:align-roles-owner
+```
+
+Solo añadir el vault como **admin** (sin cambiar owner):
+
+```bash
+npx ts-node scripts/squads/align-roles-owner-to-squads-vault.ts --grant-admin-only
+```
+
+Inicialización nueva con vault como owner desde `.env`:
+
+```bash
+MERSO_USE_SQUADS_VAULT_AS_ROLES_OWNER=1 npx ts-node scripts/test/merso_master_rwa/initialize-roles.ts
+```
+
 El archivo `scripts/squads/.create-key-devnet.json` (create key interno) no debe subirse al repositorio.
