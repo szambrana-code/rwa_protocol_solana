@@ -1,6 +1,6 @@
 import { Pool } from "pg";
 import { logger } from "../utils/logger";
-import { resolvePgSsl } from "./pg-ssl";
+import { parsePgConnectionString } from "./pg-ssl";
 
 let pool: Pool | null = null;
 
@@ -20,9 +20,11 @@ export async function connectDatabase(): Promise<void> {
     return;
   }
 
+  const { connectionString, ssl } = parsePgConnectionString(url);
+
   pool = new Pool({
-    connectionString: url,
-    ssl: resolvePgSsl(url),
+    connectionString,
+    ssl,
     max: 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,

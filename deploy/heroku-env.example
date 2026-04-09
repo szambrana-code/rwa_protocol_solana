@@ -10,6 +10,8 @@
 
 # --- Obligatorias API ---
 NODE_ENV=production
+# Puedes dejar ?sslmode=require en DATABASE_URL; la API quita sslmode del URL al conectar
+# para evitar verify-full en node-pg (error "unable to get local issuer certificate" en Heroku+RDS).
 DATABASE_URL=postgres://...?sslmode=require
 DATABASE_SSL=true
 JWT_MERSO_SECRET=<mismo criterio que en local; largo y aleatorio>
