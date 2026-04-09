@@ -1,0 +1,3592 @@
+{
+  "address": "2HuQzZfPGK2fqkTyiMcVk9oxHXr1PCYBQnRBnq6nJqAh",
+  "metadata": {
+    "name": "merso_bnpl_rwa",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "BNPL RWA — esqueleto (guía §2.8)"
+  },
+  "instructions": [
+    {
+      "name": "add_customer_allowed_mint",
+      "discriminator": [
+        142,
+        31,
+        203,
+        236,
+        23,
+        190,
+        147,
+        239
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "merso_master_program"
+        },
+        {
+          "name": "master_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "roles_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "bnpl_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "registered_customer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint_account"
+        },
+        {
+          "name": "customer_allowed_mint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  97,
+                  108,
+                  108,
+                  111,
+                  119,
+                  101,
+                  100,
+                  95,
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              },
+              {
+                "kind": "arg",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "mint",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "add_new_customer",
+      "docs": [
+        "Orquesta en una sola instrucción: CPI `add_customer_to_bnpl` + `set_customer_and_user_loans_limit`",
+        "(firmando como PDA `bnpl_state`) y crea `CustomerConfig` + primer `CustomerAllowedMint`."
+      ],
+      "discriminator": [
+        234,
+        80,
+        242,
+        86,
+        49,
+        41,
+        149,
+        196
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "merso_master_program"
+        },
+        {
+          "name": "master_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "roles_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "bnpl_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "limits_program"
+        },
+        {
+          "name": "bnpl_customer_relation",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  114,
+                  101,
+                  108,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "bnpl_state"
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "limits_program"
+            }
+          }
+        },
+        {
+          "name": "limits_customer_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "limits_program"
+            }
+          }
+        },
+        {
+          "name": "customer_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "first_mint_account"
+        },
+        {
+          "name": "customer_allowed_mint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  97,
+                  108,
+                  108,
+                  111,
+                  119,
+                  101,
+                  100,
+                  95,
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              },
+              {
+                "kind": "arg",
+                "path": "first_item_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "first_item_mint",
+          "type": "pubkey"
+        },
+        {
+          "name": "fee_bps_1000",
+          "type": "u16"
+        },
+        {
+          "name": "customer_daily_limit",
+          "type": "u64"
+        },
+        {
+          "name": "maximum_user_limit",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "add_unpayment_rwa",
+      "docs": [
+        "Registra impago manual (executor), con liquidación automática al llegar al umbral."
+      ],
+      "discriminator": [
+        157,
+        186,
+        203,
+        209,
+        176,
+        125,
+        199,
+        95
+      ],
+      "accounts": [
+        {
+          "name": "fee_payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "merso_master_program"
+        },
+        {
+          "name": "master_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "roles_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "bnpl_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              },
+              {
+                "kind": "arg",
+                "path": "borrower"
+              },
+              {
+                "kind": "arg",
+                "path": "item_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "limits_program"
+        },
+        {
+          "name": "bnpl_customer_relation",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  114,
+                  101,
+                  108,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "bnpl_state"
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "limits_program"
+            }
+          }
+        },
+        {
+          "name": "user_customer_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  115,
+                  101,
+                  114,
+                  95,
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              },
+              {
+                "kind": "arg",
+                "path": "borrower"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "limits_program"
+            }
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "borrower",
+          "type": "pubkey"
+        },
+        {
+          "name": "item_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "deposit_and_withdraw_pool_for_bnpl",
+      "docs": [
+        "Paso 1 pool: 50% al vault + retiro 85% del precio al ATA de `bnpl_state` (`withdraw_token_to_buy_item`)."
+      ],
+      "discriminator": [
+        247,
+        135,
+        168,
+        255,
+        5,
+        74,
+        220,
+        249
+      ],
+      "accounts": [
+        {
+          "name": "bnpl",
+          "accounts": [
+            {
+              "name": "user",
+              "writable": true,
+              "signer": true
+            },
+            {
+              "name": "fee_payer",
+              "writable": true,
+              "signer": true
+            },
+            {
+              "name": "loan",
+              "writable": true,
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      108,
+                      111,
+                      97,
+                      110
+                    ]
+                  },
+                  {
+                    "kind": "arg",
+                    "path": "customer_wallet"
+                  },
+                  {
+                    "kind": "account",
+                    "path": "user"
+                  },
+                  {
+                    "kind": "arg",
+                    "path": "item_id"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "merso_master_program"
+            },
+            {
+              "name": "master_state",
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      109,
+                      97,
+                      115,
+                      116,
+                      101,
+                      114
+                    ]
+                  }
+                ],
+                "program": {
+                  "kind": "account",
+                  "path": "merso_master_program"
+                }
+              }
+            },
+            {
+              "name": "roles_state",
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      114,
+                      111,
+                      108,
+                      101,
+                      115,
+                      95,
+                      115,
+                      116,
+                      97,
+                      116,
+                      101
+                    ]
+                  }
+                ],
+                "program": {
+                  "kind": "account",
+                  "path": "merso_master_program"
+                }
+              }
+            },
+            {
+              "name": "bnpl_state",
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      98,
+                      110,
+                      112,
+                      108,
+                      95,
+                      115,
+                      116,
+                      97,
+                      116,
+                      101
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "customer_config",
+              "docs": [
+                "`onlyAllowedCustomer`: cuenta BNPL del comercio con fee válido (paridad Solidity)."
+              ],
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      99,
+                      117,
+                      115,
+                      116,
+                      111,
+                      109,
+                      101,
+                      114,
+                      95,
+                      99,
+                      111,
+                      110,
+                      102,
+                      105,
+                      103
+                    ]
+                  },
+                  {
+                    "kind": "arg",
+                    "path": "customer_wallet"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "pool",
+          "accounts": [
+            {
+              "name": "fee_payer",
+              "docs": [
+                "Debe ser la misma cuenta que `bnpl.fee_payer`."
+              ],
+              "writable": true,
+              "signer": true
+            },
+            {
+              "name": "bnpl_state",
+              "docs": [
+                "Debe ser la misma cuenta que `bnpl.bnpl_state` (mismas constraints)."
+              ],
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      98,
+                      110,
+                      112,
+                      108,
+                      95,
+                      115,
+                      116,
+                      97,
+                      116,
+                      101
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "pool_program"
+            },
+            {
+              "name": "pool_state",
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      112,
+                      111,
+                      111,
+                      108,
+                      95,
+                      115,
+                      116,
+                      97,
+                      116,
+                      101
+                    ]
+                  }
+                ],
+                "program": {
+                  "kind": "account",
+                  "path": "pool_program"
+                }
+              }
+            },
+            {
+              "name": "allowed_buyer"
+            },
+            {
+              "name": "token_mint"
+            },
+            {
+              "name": "token_program"
+            },
+            {
+              "name": "user_token_account",
+              "writable": true
+            },
+            {
+              "name": "pool_token_account",
+              "writable": true,
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "account",
+                    "path": "pool_state"
+                  },
+                  {
+                    "kind": "account",
+                    "path": "token_program"
+                  },
+                  {
+                    "kind": "account",
+                    "path": "token_mint"
+                  }
+                ],
+                "program": {
+                  "kind": "const",
+                  "value": [
+                    140,
+                    151,
+                    37,
+                    143,
+                    78,
+                    36,
+                    137,
+                    241,
+                    187,
+                    61,
+                    16,
+                    41,
+                    20,
+                    142,
+                    13,
+                    131,
+                    11,
+                    90,
+                    19,
+                    153,
+                    218,
+                    255,
+                    16,
+                    132,
+                    4,
+                    142,
+                    123,
+                    216,
+                    219,
+                    233,
+                    248,
+                    89
+                  ]
+                }
+              }
+            },
+            {
+              "name": "bnpl_token_account",
+              "writable": true,
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "account",
+                    "path": "bnpl_state"
+                  },
+                  {
+                    "kind": "account",
+                    "path": "token_program"
+                  },
+                  {
+                    "kind": "account",
+                    "path": "token_mint"
+                  }
+                ],
+                "program": {
+                  "kind": "const",
+                  "value": [
+                    140,
+                    151,
+                    37,
+                    143,
+                    78,
+                    36,
+                    137,
+                    241,
+                    187,
+                    61,
+                    16,
+                    41,
+                    20,
+                    142,
+                    13,
+                    131,
+                    11,
+                    90,
+                    19,
+                    153,
+                    218,
+                    255,
+                    16,
+                    132,
+                    4,
+                    142,
+                    123,
+                    216,
+                    219,
+                    233,
+                    248,
+                    89
+                  ]
+                }
+              }
+            },
+            {
+              "name": "system_program",
+              "address": "11111111111111111111111111111111"
+            },
+            {
+              "name": "associated_token_program",
+              "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "item_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "forward_bnpl_pool_payout_to_merchant",
+      "docs": [
+        "Paso 2 pool: transfiere ese 85% del ATA BNPL al comercio. Misma tx que el paso 1 recomendado."
+      ],
+      "discriminator": [
+        43,
+        52,
+        183,
+        69,
+        13,
+        148,
+        18,
+        1
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "fee_payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              },
+              {
+                "kind": "arg",
+                "path": "item_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "customer"
+        },
+        {
+          "name": "bnpl_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "customer_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "delegate"
+        },
+        {
+          "name": "token_mint"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "bnpl_token_account",
+          "writable": true
+        },
+        {
+          "name": "user_token_account",
+          "writable": true
+        },
+        {
+          "name": "customer_token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "customer"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "token_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "item_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "initialize",
+      "discriminator": [
+        175,
+        175,
+        109,
+        31,
+        13,
+        152,
+        155,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "bnpl_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "open_bnpl_purchase",
+      "discriminator": [
+        207,
+        199,
+        222,
+        98,
+        36,
+        198,
+        226,
+        185
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "fee_payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "merso_master_program"
+        },
+        {
+          "name": "master_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "roles_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "bnpl_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "customer_allowed_mint",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  97,
+                  108,
+                  108,
+                  111,
+                  119,
+                  101,
+                  100,
+                  95,
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              },
+              {
+                "kind": "arg",
+                "path": "item_token"
+              }
+            ]
+          }
+        },
+        {
+          "name": "bnpl_customer_config",
+          "docs": [
+            "Cliente registrado en BNPL con fee válido (`onlyAllowedCustomer` en Solidity)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "item_mint"
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              },
+              {
+                "kind": "arg",
+                "path": "user_address"
+              },
+              {
+                "kind": "arg",
+                "path": "item_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "used_digest"
+        },
+        {
+          "name": "limits_program"
+        },
+        {
+          "name": "bnpl_customer_relation",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  114,
+                  101,
+                  108,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "bnpl_state"
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "limits_program"
+            }
+          }
+        },
+        {
+          "name": "customer_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "limits_program"
+            }
+          }
+        },
+        {
+          "name": "user_customer_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  115,
+                  101,
+                  114,
+                  95,
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              },
+              {
+                "kind": "arg",
+                "path": "user_address"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "limits_program"
+            }
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "item_id",
+          "type": "u64"
+        },
+        {
+          "name": "item_token",
+          "type": "pubkey"
+        },
+        {
+          "name": "item_price",
+          "type": "u64"
+        },
+        {
+          "name": "user_address",
+          "type": "pubkey"
+        },
+        {
+          "name": "nonce",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "pay_rwa_portion",
+      "discriminator": [
+        15,
+        80,
+        244,
+        239,
+        214,
+        94,
+        48,
+        146
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "merso_master_program"
+        },
+        {
+          "name": "master_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "roles_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "bnpl_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              },
+              {
+                "kind": "arg",
+                "path": "item_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "customer_allowed_mint",
+          "docs": [
+            "`onlyAllowedToken`: el mint del préstamo sigue en la lista del cliente (paridad Solidity)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  97,
+                  108,
+                  108,
+                  111,
+                  119,
+                  101,
+                  100,
+                  95,
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              },
+              {
+                "kind": "arg",
+                "path": "item_token"
+              }
+            ]
+          }
+        },
+        {
+          "name": "limits_program"
+        },
+        {
+          "name": "pool_program"
+        },
+        {
+          "name": "pool_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "pool_program"
+            }
+          }
+        },
+        {
+          "name": "bnpl_customer_relation",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  114,
+                  101,
+                  108,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "bnpl_state"
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "limits_program"
+            }
+          }
+        },
+        {
+          "name": "user_customer_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  115,
+                  101,
+                  114,
+                  95,
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "limits_program"
+            }
+          }
+        },
+        {
+          "name": "token_mint"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "user_token_account",
+          "writable": true
+        },
+        {
+          "name": "pool_token_account",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "item_id",
+          "type": "u64"
+        },
+        {
+          "name": "item_token",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "pay_rwa_portion_automatic",
+      "docs": [
+        "Cuota BNPL con **executor** + `transfer_checked` vía delegación al PDA BNPL (sin firma del usuario)."
+      ],
+      "discriminator": [
+        243,
+        87,
+        203,
+        142,
+        185,
+        17,
+        123,
+        175
+      ],
+      "accounts": [
+        {
+          "name": "fee_payer",
+          "docs": [
+            "Executor: firma la transacción y paga fees (paridad `fee_payer` en BNPL legacy)."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "merso_master_program"
+        },
+        {
+          "name": "master_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "roles_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "bnpl_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              },
+              {
+                "kind": "arg",
+                "path": "borrower"
+              },
+              {
+                "kind": "arg",
+                "path": "item_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "customer_allowed_mint",
+          "docs": [
+            "`onlyAllowedToken` para el token cobrado (`payUserItemPortion` Solidity)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  97,
+                  108,
+                  108,
+                  111,
+                  119,
+                  101,
+                  100,
+                  95,
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              },
+              {
+                "kind": "arg",
+                "path": "item_token"
+              }
+            ]
+          }
+        },
+        {
+          "name": "limits_program"
+        },
+        {
+          "name": "pool_program"
+        },
+        {
+          "name": "pool_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "pool_program"
+            }
+          }
+        },
+        {
+          "name": "bnpl_customer_relation",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  114,
+                  101,
+                  108,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "bnpl_state"
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "limits_program"
+            }
+          }
+        },
+        {
+          "name": "user_customer_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  115,
+                  101,
+                  114,
+                  95,
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              },
+              {
+                "kind": "arg",
+                "path": "borrower"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "limits_program"
+            }
+          }
+        },
+        {
+          "name": "token_mint"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "user_token_account",
+          "writable": true
+        },
+        {
+          "name": "pool_token_account",
+          "writable": true
+        },
+        {
+          "name": "delegate"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "borrower",
+          "type": "pubkey"
+        },
+        {
+          "name": "item_id",
+          "type": "u64"
+        },
+        {
+          "name": "item_token",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "remove_customer_allowed_mint",
+      "discriminator": [
+        67,
+        145,
+        249,
+        22,
+        79,
+        173,
+        133,
+        247
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "merso_master_program"
+        },
+        {
+          "name": "master_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "roles_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "bnpl_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "registered_customer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "customer_allowed_mint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  97,
+                  108,
+                  108,
+                  111,
+                  119,
+                  101,
+                  100,
+                  95,
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              },
+              {
+                "kind": "arg",
+                "path": "mint"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "mint",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "set_customer_fee",
+      "discriminator": [
+        15,
+        77,
+        107,
+        194,
+        202,
+        78,
+        21,
+        24
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "merso_master_program"
+        },
+        {
+          "name": "master_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "roles_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "bnpl_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "customer_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "fee_bps_1000",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "set_pause",
+      "discriminator": [
+        63,
+        32,
+        154,
+        2,
+        56,
+        103,
+        79,
+        45
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "merso_master_program"
+        },
+        {
+          "name": "master_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "roles_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "bnpl_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  110,
+                  112,
+                  108,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "stopped",
+          "type": "bool"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "BnplLoan",
+      "discriminator": [
+        203,
+        42,
+        61,
+        144,
+        187,
+        95,
+        144,
+        207
+      ]
+    },
+    {
+      "name": "BnplState",
+      "discriminator": [
+        188,
+        244,
+        197,
+        121,
+        71,
+        34,
+        254,
+        156
+      ]
+    },
+    {
+      "name": "CustomerAllowedMint",
+      "discriminator": [
+        158,
+        190,
+        218,
+        102,
+        178,
+        231,
+        110,
+        43
+      ]
+    },
+    {
+      "name": "CustomerConfig",
+      "discriminator": [
+        32,
+        243,
+        154,
+        66,
+        223,
+        166,
+        216,
+        99
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "BnplInitialized",
+      "discriminator": [
+        177,
+        203,
+        48,
+        255,
+        65,
+        92,
+        145,
+        36
+      ]
+    },
+    {
+      "name": "BnplPauseSet",
+      "discriminator": [
+        187,
+        6,
+        196,
+        229,
+        245,
+        248,
+        119,
+        37
+      ]
+    },
+    {
+      "name": "BnplPoolLegCompleted",
+      "discriminator": [
+        119,
+        159,
+        157,
+        218,
+        225,
+        122,
+        128,
+        138
+      ]
+    },
+    {
+      "name": "BnplPurchaseOpened",
+      "discriminator": [
+        240,
+        111,
+        197,
+        115,
+        247,
+        88,
+        42,
+        71
+      ]
+    },
+    {
+      "name": "CustomerAllowedMintAdded",
+      "discriminator": [
+        12,
+        225,
+        179,
+        253,
+        180,
+        174,
+        212,
+        138
+      ]
+    },
+    {
+      "name": "CustomerAllowedMintRemoved",
+      "discriminator": [
+        213,
+        38,
+        111,
+        216,
+        240,
+        152,
+        179,
+        242
+      ]
+    },
+    {
+      "name": "CustomerFeeSet",
+      "discriminator": [
+        61,
+        182,
+        159,
+        83,
+        8,
+        240,
+        58,
+        25
+      ]
+    },
+    {
+      "name": "NewCustomerAdded",
+      "discriminator": [
+        198,
+        160,
+        251,
+        226,
+        67,
+        176,
+        113,
+        136
+      ]
+    },
+    {
+      "name": "PaymentAuthorityDelegated",
+      "discriminator": [
+        120,
+        51,
+        190,
+        213,
+        193,
+        38,
+        113,
+        88
+      ]
+    },
+    {
+      "name": "RwaLoanLiquidatedByUnpayment",
+      "discriminator": [
+        176,
+        153,
+        70,
+        226,
+        73,
+        64,
+        180,
+        20
+      ]
+    },
+    {
+      "name": "RwaPortionPaid",
+      "discriminator": [
+        186,
+        58,
+        46,
+        15,
+        217,
+        214,
+        188,
+        227
+      ]
+    },
+    {
+      "name": "RwaUnpaymentRecorded",
+      "discriminator": [
+        72,
+        91,
+        170,
+        71,
+        105,
+        180,
+        249,
+        90
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "Unauthorized",
+      "msg": "Unauthorized"
+    },
+    {
+      "code": 6001,
+      "name": "WrongMasterProgram",
+      "msg": "Wrong master program"
+    },
+    {
+      "code": 6002,
+      "name": "WrongLimitsProgram",
+      "msg": "Wrong limits program"
+    },
+    {
+      "code": 6003,
+      "name": "Stopped",
+      "msg": "Contract is stopped"
+    },
+    {
+      "code": 6004,
+      "name": "InvalidMint",
+      "msg": "Invalid mint"
+    },
+    {
+      "code": 6005,
+      "name": "InvalidItemPrice",
+      "msg": "Invalid item price"
+    },
+    {
+      "code": 6006,
+      "name": "InvalidUsedDigest",
+      "msg": "Invalid used digest account"
+    },
+    {
+      "code": 6007,
+      "name": "InactiveRelation",
+      "msg": "BNPL customer relation inactive"
+    },
+    {
+      "code": 6008,
+      "name": "UserMismatch",
+      "msg": "User must match authorization message"
+    },
+    {
+      "code": 6009,
+      "name": "InstallmentTooSoon",
+      "msg": "Too soon between installments"
+    },
+    {
+      "code": 6010,
+      "name": "NoInstallmentsRemaining",
+      "msg": "No installments remaining"
+    },
+    {
+      "code": 6011,
+      "name": "LoanAlreadyCompleted",
+      "msg": "Loan already completed"
+    },
+    {
+      "code": 6012,
+      "name": "TransferFailed",
+      "msg": "Transfer failed"
+    },
+    {
+      "code": 6013,
+      "name": "WrongPoolProgram",
+      "msg": "Pool program mismatch"
+    },
+    {
+      "code": 6014,
+      "name": "InvalidAllowedBuyer",
+      "msg": "Allowed buyer invalid or not allowed"
+    },
+    {
+      "code": 6015,
+      "name": "InvalidItemPriceDivisors",
+      "msg": "Item price must be divisible for pool maths (2 and 100)"
+    },
+    {
+      "code": 6016,
+      "name": "PoolLegAlreadyDone",
+      "msg": "Pool leg already completed for this loan"
+    },
+    {
+      "code": 6017,
+      "name": "PoolLegIncomplete",
+      "msg": "Complete pool leg before paying installments"
+    },
+    {
+      "code": 6018,
+      "name": "PoolWithdrawStepIncomplete",
+      "msg": "Pool deposit/withdraw step not done yet"
+    },
+    {
+      "code": 6019,
+      "name": "PoolWithdrawStepAlreadyDone",
+      "msg": "Pool withdraw step already done"
+    },
+    {
+      "code": 6020,
+      "name": "InsufficientTokenDelegate",
+      "msg": "Token account has no delegate to BNPL PDA or insufficient delegated amount"
+    },
+    {
+      "code": 6021,
+      "name": "InsufficientExecutorBalance",
+      "msg": "Executor fee payer balance too low for automatic instruction"
+    },
+    {
+      "code": 6022,
+      "name": "UnpaymentTooSoon",
+      "msg": "Too soon since last event to register unpayment"
+    },
+    {
+      "code": 6023,
+      "name": "InvalidCustomerFee",
+      "msg": "Invalid customer fee (must be between 1 and 1000)"
+    },
+    {
+      "code": 6024,
+      "name": "CustomerAlreadyRegistered",
+      "msg": "Customer already registered for this BNPL"
+    },
+    {
+      "code": 6025,
+      "name": "InvalidLoanLimit",
+      "msg": "Invalid loans limit (must be > 0)"
+    },
+    {
+      "code": 6026,
+      "name": "ItemNotRegistered",
+      "msg": "Item / loan not registered for this customer"
+    }
+  ],
+  "types": [
+    {
+      "name": "BnplInitialized",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "limits_program",
+            "type": "pubkey"
+          },
+          {
+            "name": "pool_program",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BnplLoan",
+      "docs": [
+        "Préstamo BNPL RWA por ítem (sin NFT): 50% inicial off-chain/pool y 4 × 12,5% vía cuotas on-chain."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "item_id",
+            "type": "u64"
+          },
+          {
+            "name": "item_token_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "item_price",
+            "type": "u64"
+          },
+          {
+            "name": "split_payment",
+            "type": "u64"
+          },
+          {
+            "name": "installments_remaining",
+            "type": "u8"
+          },
+          {
+            "name": "unpayment_number",
+            "type": "u8"
+          },
+          {
+            "name": "last_payment_ts",
+            "type": "i64"
+          },
+          {
+            "name": "completed",
+            "type": "bool"
+          },
+          {
+            "name": "pool_withdraw_done",
+            "docs": [
+              "Tras `deposit_and_withdraw_pool_for_bnpl` (50% al pool + 85% precio del pool al ATA BNPL)."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "pool_leg_complete",
+            "docs": [
+              "Tras `forward_bnpl_pool_payout_to_merchant` (del ATA BNPL al comercio)."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BnplPauseSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "stopped",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BnplPoolLegCompleted",
+      "docs": [
+        "Tras `complete_bnpl_purchase_pool`: 50% al vault del pool + 85% del precio al comercio (paridad flujo BNPL RWA)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "item_id",
+            "type": "u64"
+          },
+          {
+            "name": "item_token",
+            "type": "pubkey"
+          },
+          {
+            "name": "item_price",
+            "type": "u64"
+          },
+          {
+            "name": "down_payment_to_pool",
+            "type": "u64"
+          },
+          {
+            "name": "merchant_payout_from_pool",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BnplPurchaseOpened",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "item_id",
+            "type": "u64"
+          },
+          {
+            "name": "item_token",
+            "type": "pubkey"
+          },
+          {
+            "name": "item_price",
+            "type": "u64"
+          },
+          {
+            "name": "split_payment",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BnplState",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "limits_program",
+            "type": "pubkey"
+          },
+          {
+            "name": "pool_program",
+            "type": "pubkey"
+          },
+          {
+            "name": "is_stopped",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CustomerAllowedMint",
+      "docs": [
+        "Mint permitido para ítems de un **cliente** concreto (paridad `customerAllowedTokens[customer][token]` en Solidity)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CustomerAllowedMintAdded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CustomerAllowedMintRemoved",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CustomerConfig",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_bps_1000",
+            "docs": [
+              "Fee en base 1000 (1..=1000), paridad con Solidity."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CustomerFeeSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_bps_1000",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NewCustomerAdded",
+      "docs": [
+        "Paridad con `NewCustomerAdded` en Solidity: alta atómica de relación en límites + fee + primer mint."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "first_item_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_bps_1000",
+            "type": "u16"
+          },
+          {
+            "name": "customer_daily_limit",
+            "type": "u64"
+          },
+          {
+            "name": "maximum_user_limit",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PaymentAuthorityDelegated",
+      "docs": [
+        "Tras `forward_bnpl_pool_payout_to_merchant`: `approve` del ATA del usuario al PDA BNPL por las 4 cuotas restantes."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "item_id",
+            "type": "u64"
+          },
+          {
+            "name": "item_token",
+            "type": "pubkey"
+          },
+          {
+            "name": "total_amount_delegated",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RwaLoanLiquidatedByUnpayment",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "item_id",
+            "type": "u64"
+          },
+          {
+            "name": "unpayment_number",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RwaPortionPaid",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "item_id",
+            "type": "u64"
+          },
+          {
+            "name": "installments_remaining",
+            "type": "u8"
+          },
+          {
+            "name": "pool_vault",
+            "docs": [
+              "Vault del token pool (`pool_state`) que recibe la cuota (paridad Ethereum: user → pool)."
+            ],
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RwaUnpaymentRecorded",
+      "docs": [
+        "Cobro automático fallido por saldo: se incrementa `unpayment_number` (paridad `pay_user_nft_portion_automatic`)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "item_id",
+            "type": "u64"
+          },
+          {
+            "name": "unpayment_number",
+            "type": "u8"
+          }
+        ]
+      }
+    }
+  ]
+}

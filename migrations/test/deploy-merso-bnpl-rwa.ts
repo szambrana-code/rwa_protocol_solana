@@ -13,6 +13,10 @@
  *   MERSO_MASTER_RWA_PROGRAM_ID    — Program ID del master (o MERSO_MASTER_PROGRAM_ID)
  *   MERSO_LIMITS_RWA_PROGRAM_ID    — Para verificación post-init (default: common / Anchor.toml)
  *   MERSO_POOL_RWA_PROGRAM_ID      — Para verificación post-init (default: common / Anchor.toml)
+ *   MERSO_PROGRAM_DEPLOY_MAX_SIGN_ATTEMPTS — Reintentos si expira blockhash durante `solana program deploy`
+ *     (default: 80). En devnet con RPC público, BNPL es grande y suele hacer falta ≥ 30–60.
+ *   MERSO_PROGRAM_DEPLOY_CU_PRICE — Opcional: micro-lamports/CU (`--with-compute-unit-price`) para priorizar inclusion.
+ *   HELIUS_RPC_URL / SOLANA_RPC_URL — RPC más estable que api.devnet.solana.com reduce fallos por blockhash.
  *
  * Recomendado desplegar antes (mismo orden que el stack RWA):
  *   yarn deploy:master-rwa
@@ -333,7 +337,19 @@ async function deployProgram(
     "deploy",
     `${PROGRAM_NAME}.so`
   );
-  const deployArgs = [
+
+  const maxAttemptsRaw = process.env.MERSO_PROGRAM_DEPLOY_MAX_SIGN_ATTEMPTS;
+  const maxSignAttempts = Math.max(
+    5,
+    parseInt(maxAttemptsRaw ?? "250", 10) || 250
+  );
+  const cuPriceRaw = process.env.MERSO_PROGRAM_DEPLOY_CU_PRICE?.trim();
+  const cuPrice =
+    cuPriceRaw !== undefined && cuPriceRaw !== ""
+      ? parseInt(cuPriceRaw, 10)
+      : NaN;
+
+  const deployArgs: string[] = [
     "program",
     "deploy",
     "--url",
@@ -346,10 +362,19 @@ async function deployProgram(
     "--commitment",
     "confirmed",
     "--max-sign-attempts",
-    "5",
+    String(maxSignAttempts),
     "--verbose",
-    programSoPath,
   ];
+  if (Number.isFinite(cuPrice) && cuPrice > 0) {
+    deployArgs.push("--with-compute-unit-price", String(cuPrice));
+  }
+  deployArgs.push(programSoPath);
+
+  console.log(
+    `   (solana program deploy: max-sign-attempts=${maxSignAttempts}` +
+      (Number.isFinite(cuPrice) && cuPrice > 0 ? `, cu-price=${cuPrice}` : "") +
+      ")\n"
+  );
 
   try {
     // Salida en vivo para evitar sensación de "colgado" y permitir Ctrl+C manual si hiciera falta.
@@ -367,6 +392,28 @@ async function deployProgram(
     ].join("\n");
     if (out.trim()) console.log(out);
     console.error("❌ Error al desplegar.");
+    if (
+      out.includes("Blockhash expired") ||
+      out.includes("Max retries exceeded") ||
+      out.includes("blockhash")
+    ) {
+      console.error(
+        "\n   Suele deberse a RPC lento (devnet público) + programa grande: sube el valor, p. ej.\n" +
+          "   MERSO_PROGRAM_DEPLOY_MAX_SIGN_ATTEMPTS=120\n" +
+          "   y usa HELIUS_RPC_URL o SOLANA_RPC_URL en .env (misma URL en ANCHOR_PROVIDER_URL).\n" +
+          "   Opcional: MERSO_PROGRAM_DEPLOY_CU_PRICE=5000 (micro-lamports/CU) para priorizar la tx.\n"
+      );
+    }
+    if (
+      out.includes("Recover the intermediate account") ||
+      out.includes("program close")
+    ) {
+      console.error(
+        "\n   Si el CLI imprimió una frase de recuperación de buffer: guárdala en sitio seguro.\n" +
+          "   Puedes reanudar con el keypair del buffer en --buffer, o cerrar la cuenta buffer con\n" +
+          "   solana program close <BUFFER_PUBKEY> --url <RPC> (recuperas rent) y volver a desplegar.\n"
+      );
+    }
     return false;
   }
 }

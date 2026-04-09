@@ -18,6 +18,11 @@
  *   - FEE_COLLECTOR_WALLET_PATH o FEE_COLLECTOR_WALLET_BASE64
  *   - SOLANA_RPC_URL o HELIUS_RPC_URL apuntando a devnet
  *
+ * La wallet **Protocol** (miembro 1) paga fees y rent: necesita SOL en devnet. Si ves
+ * "Attempt to debit an account but found no record of a prior credit", haz airdrop:
+ *   solana airdrop 2 <PROTOCOL_PUBKEY> --url https://api.devnet.solana.com
+ *   (o https://faucet.solana.com con la misma dirección)
+ *
  * Al terminar imprime SQUADS_MULTISIG_PDA y SQUADS_VAULT_PDA (este último suele usarse como owner en `initialize-roles`).
  *
  * Usa el mismo program ID de Squads que el SDK (@sqds/multisig) que en bnpl_protocol_solana.
@@ -30,6 +35,7 @@ import {
   Connection,
   Keypair,
   PublicKey,
+  SendTransactionError,
   Transaction,
   SystemProgram,
   sendAndConfirmTransaction,
@@ -77,6 +83,45 @@ function getConnection(): Connection {
     process.env.ANCHOR_PROVIDER_URL ||
     "https://api.devnet.solana.com";
   return new Connection(rpc, "confirmed");
+}
+
+/** ~0.05 SOL: margen para fee + cuentas nuevas del multisig en devnet */
+const RECOMMENDED_CREATOR_LAMPORTS = 50_000_000;
+
+function printAirdropHelp(creatorPub: PublicKey, rpcEndpoint: string): void {
+  const pk = creatorPub.toBase58();
+  console.error(
+    "\n❌ La wallet que paga (Protocol / miembro 1) no tiene saldo suficiente en esta RPC."
+  );
+  console.error("   Dirección:", pk);
+  console.error("   RPC:", rpcEndpoint);
+  console.error("\n   Opción A — CLI Solana:");
+  console.error(`     solana airdrop 2 ${pk} --url ${rpcEndpoint}`);
+  console.error("     (repite si hace falta; algunos faucets limitan por día)");
+  console.error(
+    "\n   Opción B — navegador: https://faucet.solana.com (red devnet, pega la dirección de arriba)\n"
+  );
+}
+
+async function assertCreatorHasSol(
+  connection: Connection,
+  creator: Keypair
+): Promise<void> {
+  const bal = await connection.getBalance(creator.publicKey, "confirmed");
+  if (bal === 0) {
+    printAirdropHelp(creator.publicKey, connection.rpcEndpoint);
+    throw new Error(
+      "Wallet Protocol sin SOL en devnet: imposible firmar/pagar la transacción (airdrop primero)."
+    );
+  }
+  if (bal < RECOMMENDED_CREATOR_LAMPORTS) {
+    console.warn(
+      `   ⚠️  Saldo bajo del pagador: ${bal} lamports (~${(bal / 1e9).toFixed(
+        4
+      )} SOL). ` +
+        `Recomendado ≥ ${RECOMMENDED_CREATOR_LAMPORTS} lamports (~0.05 SOL) para fees + rent.`
+    );
+  }
 }
 
 /**
@@ -174,6 +219,8 @@ async function main() {
   console.log("   Miembro 3 (Fee Collector):", member3.publicKey.toString());
   console.log("   Umbral: 2 de 3");
 
+  await assertCreatorHasSol(connection, creator);
+
   const createKeyKeypair = Keypair.generate();
   const createKey = createKeyKeypair.publicKey;
 
@@ -205,12 +252,35 @@ async function main() {
   });
 
   const tx = new Transaction().add(ix);
-  const signature = await sendAndConfirmTransaction(
-    connection,
-    tx,
-    [creator, createKeyKeypair],
-    { skipPreflight: false, commitment: "confirmed" }
-  );
+  let signature: string;
+  try {
+    signature = await sendAndConfirmTransaction(
+      connection,
+      tx,
+      [creator, createKeyKeypair],
+      { skipPreflight: false, commitment: "confirmed" }
+    );
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (
+      msg.includes("no record of a prior credit") ||
+      msg.includes("Insufficient funds") ||
+      msg.includes("insufficient funds")
+    ) {
+      printAirdropHelp(creator.publicKey, connection.rpcEndpoint);
+    }
+    if (err instanceof SendTransactionError) {
+      try {
+        const logs = await err.getLogs(connection);
+        if (logs?.length) {
+          console.error("   Logs simulación:", logs.join("\n   "));
+        }
+      } catch {
+        /* ignorar */
+      }
+    }
+    throw err;
+  }
 
   const [vaultPda] = multisig.getVaultPda({ multisigPda, index: 0 });
 

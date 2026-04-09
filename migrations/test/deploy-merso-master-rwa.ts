@@ -21,6 +21,13 @@
  * Antes del build se ejecuta `anchor keys sync` para que el program id (declare_id!)
  * coincida con target/deploy/<program>-keypair.json y se evite DeclaredProgramIdMismatch.
  * El deploy usa --program-keypair con ese keypair.
+ *
+ * Si ves "Attempt to debit an account but found no record of a prior credit", la
+ * ANCHOR_WALLET no tiene SOL en ese cluster (p. ej. devnet): solana airdrop 2 <PUBKEY> --url <RPC>
+ *
+ * El binario se despliega con `solana program deploy` (ver
+ * `migrations/test/utils/run-anchor-program-deploy.ts`): más reintentos de blockhash
+ * que `anchor program deploy`. IDL on-chain no se sube; usas `target/idl/*.json`.
  */
 
 import * as anchor from "@coral-xyz/anchor";
@@ -32,6 +39,7 @@ import * as os from "os";
 import * as path from "path";
 
 import { loadEnvFileOptional } from "../../scripts/test/utils/env";
+import { runAnchorProgramDeploy } from "./utils/run-anchor-program-deploy";
 // PublicKey/Keypair vía anchor.web3 (no requiere @solana/web3.js aparte)
 
 const PROGRAM_NAME = "merso_master_rwa";
@@ -57,6 +65,29 @@ const PROGRAM_ID_LOCALNET = "Hy8twh1kPC1VG8zZpEh3qA8hSnAR2hajGkeWXRuF4xdH";
 // Seeds (alineados con common/constants y merso_master_rwa)
 const MASTER_SEED = Buffer.from("master");
 const ROLES_STATE_SEED = Buffer.from("roles_state");
+
+/** Desplegar .so + rent del programa en devnet suele requerir bastante más que una tx normal */
+const RECOMMENDED_DEPLOYER_LAMPORTS = 100_000_000; // ~0.1 SOL
+
+function printDeployWalletAirdropHelp(
+  deployerPubkey: anchor.web3.PublicKey,
+  rpcEndpoint: string,
+  walletPath: string
+): void {
+  const pk = deployerPubkey.toBase58();
+  console.error(
+    "\n❌ La wallet de despliegue (ANCHOR_WALLET = upgrade authority) no tiene saldo en esta RPC."
+  );
+  console.error("   Archivo:", walletPath);
+  console.error("   Pubkey:", pk);
+  console.error("   RPC:", rpcEndpoint);
+  console.error("\n   Devnet / testnet — CLI:");
+  console.error(`     solana airdrop 2 ${pk} --url ${rpcEndpoint}`);
+  console.error(
+    "     (repite si hace falta; el deploy del programa puede costar >0.05 SOL en rent)"
+  );
+  console.error("\n   O https://faucet.solana.com (red devnet)\n");
+}
 
 function getProgramKeypairPath(): string {
   return path.resolve(
@@ -156,7 +187,11 @@ async function deployProgram(
     console.error(`❌ No encontrado: target/deploy/${PROGRAM_NAME}.so`);
     return false;
   }
+  let deployerPubkey: anchor.web3.PublicKey | null = null;
   try {
+    deployerPubkey = anchor.web3.Keypair.fromSecretKey(
+      new Uint8Array(JSON.parse(fs.readFileSync(walletPath, "utf-8")))
+    ).publicKey;
     const programKeypairPath = getProgramKeypairPath();
     if (!existsSync(programKeypairPath)) {
       console.error(
@@ -164,16 +199,49 @@ async function deployProgram(
       );
       return false;
     }
-    // --provider.wallet = upgrade authority (RWA owner); --program-keypair = programa se despliega a esta dirección (evita DeclaredProgramIdMismatch)
-    const cmd = `anchor deploy --program-name ${PROGRAM_NAME} --provider.wallet "${walletPath}" --provider.cluster "${cluster}" --program-keypair "${programKeypairPath}"`;
-    execSync(cmd, {
-      stdio: "inherit",
-      cwd: process.cwd(),
+    const result = runAnchorProgramDeploy({
+      programName: PROGRAM_NAME,
+      walletPath,
+      cluster,
+      programKeypairPath,
     });
-    console.log(`✅ ${PROGRAM_NAME} desplegado\n`);
+    if (!result.ok) {
+      const msg = result.combinedOutput;
+      console.error(`❌ Error al desplegar:`, msg || "(sin salida capturada)");
+      if (!msg.trim()) {
+        console.error(
+          "   Revisa la salida de anchor/solana justo arriba (deploy con salida en vivo)."
+        );
+      }
+      if (
+        msg.includes("no record of a prior credit") ||
+        msg.includes("insufficient funds") ||
+        msg.includes("Insufficient funds")
+      ) {
+        if (deployerPubkey) {
+          printDeployWalletAirdropHelp(deployerPubkey, cluster, walletPath);
+        }
+      }
+      return false;
+    }
+    if (result.usedNoIdlFallback) {
+      console.log(`✅ ${PROGRAM_NAME} desplegado (sin IDL on-chain)\n`);
+    } else {
+      console.log(`✅ ${PROGRAM_NAME} desplegado\n`);
+    }
     return true;
   } catch (error: any) {
-    console.error(`❌ Error al desplegar:`, error.message);
+    const msg = String(error?.message ?? error ?? "");
+    console.error(`❌ Error al desplegar:`, msg);
+    if (
+      msg.includes("no record of a prior credit") ||
+      msg.includes("insufficient funds") ||
+      msg.includes("Insufficient funds")
+    ) {
+      if (deployerPubkey) {
+        printDeployWalletAirdropHelp(deployerPubkey, cluster, walletPath);
+      }
+    }
     return false;
   }
 }
@@ -201,29 +269,99 @@ async function initializeProtocol(
     programId
   );
 
-  try {
-    const existing = (await (
-      program.account as Record<
-        string,
-        { fetch: (pk: anchor.web3.PublicKey) => Promise<unknown> }
-      >
-    ).masterState.fetch(masterStatePda)) as MasterStateAccount;
-    console.log("\n⚠️  Master ya inicializado.");
-    console.log("   Authority:", existing.authority.toString());
-    console.log("   Version:", existing.version);
-    console.log("   Is Active:", existing.isActive);
-    if (existing.rolesState) {
-      console.log("   RolesState:", existing.rolesState.toString());
+  const conn = provider.connection;
+  const masterAcc = await conn.getAccountInfo(masterStatePda, "confirmed");
+  const rolesAcc = await conn.getAccountInfo(rolesStatePda, "confirmed");
+  const isProgramData = (
+    acc: anchor.web3.AccountInfo<Buffer> | null
+  ): boolean => !!acc && acc.owner.equals(programId) && acc.data.length > 0;
+
+  const accountNs = program.account as Record<
+    string,
+    { fetch: (pk: anchor.web3.PublicKey) => Promise<unknown> }
+  >;
+
+  if (isProgramData(masterAcc) && isProgramData(rolesAcc)) {
+    try {
+      const existing = (await accountNs.masterState.fetch(
+        masterStatePda
+      )) as MasterStateAccount;
+      const rs = (await accountNs.rolesState.fetch(
+        rolesStatePda
+      )) as RolesStateAccount;
+      console.log("\n⚠️  Master y Roles ya inicializados.");
+      console.log("   Authority:", existing.authority.toString());
+      console.log("   Version:", existing.version);
+      console.log("   Is Active:", existing.isActive);
+      if (existing.rolesState) {
+        console.log("   RolesState:", existing.rolesState.toString());
+      }
+      console.log("   RolesState.owner:", rs.owner.toString());
+      console.log("\n✅ Saltando inicialización.\n");
+      return true;
+    } catch (e: unknown) {
+      const detail = e instanceof Error ? e.message : String(e);
+      console.warn(
+        "\n⚠️  Las PDAs master_state / roles_state existen on-chain para este programa,"
+      );
+      console.warn(
+        "   pero Anchor no pudo deserializarlas (p. ej. IDL distinto al .so desplegado)."
+      );
+      console.warn(
+        "   Se omite initialize_master / initialize_roles (evita 'already in use')."
+      );
+      console.warn(`   Detalle: ${detail}\n`);
+      return true;
     }
-    console.log("\n✅ Saltando inicialización.\n");
-    return true;
-  } catch {
-    console.log("   MasterState no existe; se inicializará.");
   }
 
-  const version = 1;
   const authority = provider.wallet.publicKey;
-  const upgradeAuthority = authority; // En test, mismo que authority
+  const upgradeAuthority = authority;
+  const rolesDir = process.env.RWA_ROLES_DIR ?? DEFAULT_ROLES_DIR;
+
+  if (isProgramData(masterAcc) && !isProgramData(rolesAcc)) {
+    console.log(
+      "\n   MasterState ya existe; falta roles_state → solo initialize_roles.\n"
+    );
+    const ownerPubkey = resolveRolePubkey(
+      "owner",
+      process.env.RWA_OWNER_PUBKEY,
+      rolesDir,
+      authority
+    );
+    const adminPubkey = resolveRolePubkey(
+      "admin",
+      process.env.RWA_ADMIN_PUBKEY,
+      rolesDir,
+      authority
+    );
+    const executorPubkey = resolveRolePubkey(
+      "executor",
+      process.env.RWA_EXECUTOR_PUBKEY,
+      rolesDir,
+      authority
+    );
+    console.log("\n📋 initialize_roles:");
+    console.log("   Roles dir:", path.resolve(process.cwd(), rolesDir));
+    console.log("   Owner:", ownerPubkey.toString());
+    console.log("   Admin:", adminPubkey.toString());
+    console.log("   Executor:", executorPubkey.toString());
+    await (program.methods as any)
+      .initializeRoles(ownerPubkey, adminPubkey, executorPubkey)
+      .accounts({
+        authority,
+        masterState: masterStatePda,
+        rolesState: rolesStatePda,
+        systemProgram: anchor.web3.SystemProgram.programId,
+      })
+      .rpc();
+    console.log("   ✅ Roles inicializados.\n");
+    return true;
+  }
+
+  console.log("   MasterState no existe; se inicializará.");
+
+  const version = 1;
 
   console.log("\n📋 initialize_master:");
   console.log("   Version:", version);
@@ -243,7 +381,6 @@ async function initializeProtocol(
   console.log("   ✅ Master inicializado.");
 
   // initialize_roles: owner, admin, executor
-  const rolesDir = process.env.RWA_ROLES_DIR ?? DEFAULT_ROLES_DIR;
   const ownerPubkey = resolveRolePubkey(
     "owner",
     process.env.RWA_OWNER_PUBKEY,
@@ -411,6 +548,28 @@ async function main() {
   );
   if (skipBuild) console.log("   ⏭️  Saltando compilación");
   if (skipInit) console.log("   ⏭️  Saltando inicialización");
+
+  const deployerBalance = await connection.getBalance(
+    walletKeypair.publicKey,
+    "confirmed"
+  );
+  if (deployerBalance === 0) {
+    printDeployWalletAirdropHelp(
+      walletKeypair.publicKey,
+      connection.rpcEndpoint,
+      walletPath
+    );
+    console.error("Abortando antes de compilar/desplegar.\n");
+    process.exit(1);
+  }
+  if (deployerBalance < RECOMMENDED_DEPLOYER_LAMPORTS) {
+    console.warn(
+      `   ⚠️  Saldo del deployer: ${deployerBalance} lamports (~${(
+        deployerBalance / 1e9
+      ).toFixed(4)} SOL). ` +
+        `Recomendado ≥ ${RECOMMENDED_DEPLOYER_LAMPORTS} lamports (~0.1 SOL) para rent del programa en devnet.`
+    );
+  }
 
   if (!skipBuild && !(await buildProgram())) {
     console.error("\n❌ Falló la compilación");

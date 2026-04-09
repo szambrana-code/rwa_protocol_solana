@@ -160,7 +160,12 @@ export function getTestCustomerWallet(): { keypair: Keypair; address: string } {
 
   if (isDevnet) {
     const candidates = [
-      path.join(process.cwd(), "wallets", "devnet", "test-customer-keypair.json"),
+      path.join(
+        process.cwd(),
+        "wallets",
+        "devnet",
+        "test-customer-keypair.json"
+      ),
       path.join(
         process.cwd(),
         ".wallets",
@@ -171,7 +176,10 @@ export function getTestCustomerWallet(): { keypair: Keypair; address: string } {
     for (const walletPath of candidates) {
       if (!fs.existsSync(walletPath)) continue;
       const kp = getKeypairFromFile(walletPath);
-      if (!customerAddressEnv || kp.publicKey.toBase58() === customerAddressEnv) {
+      if (
+        !customerAddressEnv ||
+        kp.publicKey.toBase58() === customerAddressEnv
+      ) {
         return { keypair: kp, address: kp.publicKey.toBase58() };
       }
     }
