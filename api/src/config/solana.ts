@@ -12,9 +12,31 @@ const DEFAULT_PUBLIC_RPC = "https://api.devnet.solana.com";
 
 let rpcMetaCache: { url: string; source: string } | null = null;
 
+/** UUID típico de API key Helius (valor solo, sin URL). */
+const HELIUS_API_KEY_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * Primera variable no vacía cuya URL empiece por `http://` o `https://`.
- * Valores mal formados (solo API key, host sin esquema, etc.) se ignoran con aviso en consola.
+ * Convierte valores habituales en Heroku mal pegados en URL usable por Connection.
+ * - URL http(s) completa → sin cambios
+ * - Solo API key Helius (UUID) → https://devnet.helius-rpc.com/?api-key=...
+ * - Host/ruta sin esquema (p. ej. devnet.helius-rpc.com/?api-key=…) → https://…
+ */
+export function normalizeRpcUrlCandidate(raw: string): string | null {
+  const t = raw.trim();
+  if (!t) return null;
+  if (/^https?:\/\//i.test(t)) return t;
+  if (HELIUS_API_KEY_UUID.test(t)) {
+    return `https://devnet.helius-rpc.com/?api-key=${encodeURIComponent(t)}`;
+  }
+  if (/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}[/:?&#=0-9a-z._~-]*$/i.test(t)) {
+    return `https://${t}`;
+  }
+  return null;
+}
+
+/**
+ * Primera variable no vacía que produzca URL http(s) válida (directa o normalizada).
  */
 export function resolveRpcEndpointWithSource(): { url: string; source: string } {
   if (rpcMetaCache) {
@@ -30,12 +52,18 @@ export function resolveRpcEndpointWithSource(): { url: string; source: string } 
   ];
   for (const { value, name } of candidates) {
     if (!value) continue;
-    if (/^https?:\/\//i.test(value)) {
-      rpcMetaCache = { url: value, source: name };
+    const normalized = normalizeRpcUrlCandidate(value);
+    if (normalized) {
+      if (normalized !== value) {
+        console.warn(
+          `[RWA API][solana] ${name}: valor no era URL completa; se normalizó para la conexión RPC (revisa Config Vars: usa https://… para evitar ambigüedad).`
+        );
+      }
+      rpcMetaCache = { url: normalized, source: name };
       return rpcMetaCache;
     }
     console.warn(
-      `[RWA API][solana] ${name} omitida: debe ser una URL completa que empiece por http:// o https:// (Helius: https://devnet.helius-rpc.com/?api-key=...)`
+      `[RWA API][solana] ${name} omitida: no es una URL RPC válida (ej. https://devnet.helius-rpc.com/?api-key=TU_KEY o solo la UUID de la key).`
     );
   }
   rpcMetaCache = { url: DEFAULT_PUBLIC_RPC, source: "(default interno devnet)" };

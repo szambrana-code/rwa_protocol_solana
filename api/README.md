@@ -51,6 +51,10 @@ INSERT INTO deployments (
 );
 ```
 
+Lo mismo está en la migración **`database/migrations/002_seed_deployments_devnet.sql`** (`ON CONFLICT DO NOTHING`): al ejecutar `npm run migrate` se crea la fila si no existía.
+
+**Nota:** `ENABLE_BLOCKCHAIN_EVENTS=true` solo activa listeners si hay **≥1 fila** en `deployments`; vacío → aviso en log y sin WebSocket (no es fallo de la variable).
+
 Para desarrollo sin WebSocket: `ENABLE_BLOCKCHAIN_EVENTS=false` en `api/.env`.
 
 ## Requisitos
