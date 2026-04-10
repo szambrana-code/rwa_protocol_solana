@@ -7,6 +7,41 @@ const DEFAULT_MERSO_MASTER_RWA_PROGRAM_ID =
 
 let connectionSingleton: Connection | null = null;
 
+/** Devnet público si todas las env RPC están vacías o son inválidas (p. ej. Heroku sin esquema). */
+const DEFAULT_PUBLIC_RPC = "https://api.devnet.solana.com";
+
+let rpcMetaCache: { url: string; source: string } | null = null;
+
+/**
+ * Primera variable no vacía cuya URL empiece por `http://` o `https://`.
+ * Valores mal formados (solo API key, host sin esquema, etc.) se ignoran con aviso en consola.
+ */
+export function resolveRpcEndpointWithSource(): { url: string; source: string } {
+  if (rpcMetaCache) {
+    return rpcMetaCache;
+  }
+  const candidates: { value: string; name: string }[] = [
+    { value: process.env.HELIUS_RPC_URL?.trim() ?? "", name: "HELIUS_RPC_URL" },
+    {
+      value: process.env.ANCHOR_PROVIDER_URL?.trim() ?? "",
+      name: "ANCHOR_PROVIDER_URL",
+    },
+    { value: process.env.SOLANA_RPC_URL?.trim() ?? "", name: "SOLANA_RPC_URL" },
+  ];
+  for (const { value, name } of candidates) {
+    if (!value) continue;
+    if (/^https?:\/\//i.test(value)) {
+      rpcMetaCache = { url: value, source: name };
+      return rpcMetaCache;
+    }
+    console.warn(
+      `[RWA API][solana] ${name} omitida: debe ser una URL completa que empiece por http:// o https:// (Helius: https://devnet.helius-rpc.com/?api-key=...)`
+    );
+  }
+  rpcMetaCache = { url: DEFAULT_PUBLIC_RPC, source: "(default interno devnet)" };
+  return rpcMetaCache;
+}
+
 export function getMasterProgramId(): PublicKey {
   const raw = process.env.MERSO_MASTER_RWA_PROGRAM_ID?.trim();
   return new PublicKey(raw || DEFAULT_MERSO_MASTER_RWA_PROGRAM_ID);
@@ -25,12 +60,8 @@ export function getCommitment(): Commitment {
  */
 export function getConnection(): Connection {
   if (!connectionSingleton) {
-    const rpc =
-      process.env.HELIUS_RPC_URL?.trim() ||
-      process.env.ANCHOR_PROVIDER_URL?.trim() ||
-      process.env.SOLANA_RPC_URL?.trim() ||
-      "https://api.devnet.solana.com";
-    connectionSingleton = new Connection(rpc, getCommitment());
+    const { url } = resolveRpcEndpointWithSource();
+    connectionSingleton = new Connection(url, getCommitment());
   }
   return connectionSingleton;
 }

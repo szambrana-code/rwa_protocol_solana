@@ -3,8 +3,13 @@
  */
 import * as fs from "fs";
 import * as path from "path";
-import { Keypair, PublicKey } from "@solana/web3.js";
-import { getCommitment, getConnection, getMasterProgramId } from "../config/solana";
+import { Connection, Keypair, PublicKey } from "@solana/web3.js";
+import {
+  getCommitment,
+  getConnection,
+  getMasterProgramId,
+  resolveRpcEndpointWithSource,
+} from "../config/solana";
 import {
   BLOCKCHAIN_LISTENER_EVENTS_BNPL,
   BLOCKCHAIN_LISTENER_EVENTS_UPFRONT,
@@ -111,13 +116,6 @@ function maskRpcUrl(url: string): string {
     .replace(/([?&]apiKey=)[^&]*/gi, "$1***");
 }
 
-function rpcEnvSource(): string {
-  if (process.env.HELIUS_RPC_URL?.trim()) return "HELIUS_RPC_URL";
-  if (process.env.ANCHOR_PROVIDER_URL?.trim()) return "ANCHOR_PROVIDER_URL";
-  if (process.env.SOLANA_RPC_URL?.trim()) return "SOLANA_RPC_URL";
-  return "(default interno devnet)";
-}
-
 function maskDatabaseUrl(url: string): string {
   try {
     const u = new URL(url);
@@ -170,22 +168,36 @@ export async function logStartupDiagnostics(
   line("Resumen de entorno RWA API");
   line("══════════════════════════════════════════════════════════════");
 
-  const conn = getConnection();
-  const endpoint = conn.rpcEndpoint;
-  const helius = /helius/i.test(endpoint);
-  const maskedRpc = maskRpcUrl(endpoint);
-  line(`RPC fuente env: ${rpcEnvSource()} | commitment: ${getCommitment()}`);
-  if (helius) {
-    line(`Conexión Helius (RPC estable): ${maskedRpc}`);
-  } else {
-    line(`Endpoint RPC: ${maskedRpc}`);
-  }
+  const { source: rpcSource } = resolveRpcEndpointWithSource();
+  let solanaConn: Connection | null = null;
   try {
-    const ver = await conn.getVersion();
-    line(`getVersion OK: ${JSON.stringify(ver)}`);
+    solanaConn = getConnection();
+    const endpoint = solanaConn.rpcEndpoint;
+    const helius = /helius/i.test(endpoint);
+    const maskedRpc = maskRpcUrl(endpoint);
+    line(`RPC fuente env: ${rpcSource} | commitment: ${getCommitment()}`);
+    if (helius) {
+      line(`Conexión Helius (RPC estable): ${maskedRpc}`);
+    } else {
+      line(`Endpoint RPC: ${maskedRpc}`);
+    }
+    try {
+      const ver = await solanaConn.getVersion();
+      line(`getVersion OK: ${JSON.stringify(ver)}`);
+    } catch (e) {
+      logger.warn(
+        `${BANNER} getVersion falló: ${e instanceof Error ? e.message : String(e)}`
+      );
+    }
   } catch (e) {
     logger.warn(
-      `${BANNER} getVersion falló: ${e instanceof Error ? e.message : String(e)}`
+      `${BANNER} No se pudo inicializar el cliente Solana RPC: ${
+        e instanceof Error ? e.message : String(e)
+      }`
+    );
+    line(`RPC fuente env: ${rpcSource} | commitment: ${getCommitment()}`);
+    line(
+      "Endpoint RPC: (error al crear Connection; revisa HELIUS_RPC_URL / ANCHOR_PROVIDER_URL / SOLANA_RPC_URL)"
     );
   }
 
@@ -261,11 +273,17 @@ export async function logStartupDiagnostics(
   line("— PDAs master_state / roles_state —");
   line(`master_state: ${masterPda.toBase58()}`);
   line(`roles_state:  ${rolesPda.toBase58()}`);
-  try {
-    const info = await conn.getAccountInfo(rolesPda, getCommitment());
-    line(`roles_state on-chain: ${info ? "cuenta presente" : "sin cuenta (no init)"}`);
-  } catch {
-    line("roles_state on-chain: (lectura falló)");
+  if (solanaConn) {
+    try {
+      const info = await solanaConn.getAccountInfo(rolesPda, getCommitment());
+      line(
+        `roles_state on-chain: ${info ? "cuenta presente" : "sin cuenta (no init)"}`
+      );
+    } catch {
+      line("roles_state on-chain: (lectura falló)");
+    }
+  } else {
+    line("roles_state on-chain: (sin conexión RPC; no se consultó)");
   }
 
   const alt = process.env.BNPL_PURCHASE_ALT_ADDRESS?.trim();
