@@ -125,13 +125,23 @@ export class BlockchainEventService {
     }
 
     logger.info(
-      `${LOG} Iniciando escucha on-chain (${deployments.length} despliegue(s)) — merso_bnpl_rwa + merso_upfront_rwa`
+      `${LOG} Iniciando escucha on-chain (${deployments.length} despliegue(s)) — merso_bnpl_rwa + merso_limits_rwa + merso_upfront_rwa`
     );
 
     for (const dep of deployments) {
       const bundle = loadBnplProgramsFromDeployment(this.deploymentAddresses(dep));
       const program = bundle.bnpl;
+      const limitsProgram = bundle.limits;
       const networkId = dep.network_id;
+
+      this.register(limitsProgram, "customerAddedToBnpl", (ev) => {
+        logger.info(`${LOG} customerAddedToBnpl`, {
+          event_type: "customer_added_to_bnpl",
+          customer_wallet: pkField(ev, "customerWallet", "customer_wallet"),
+          merso_bnpl: pkField(ev, "mersoBnpl", "merso_bnpl"),
+          network_id: networkId,
+        });
+      });
 
       this.register(program, "bnplInitialized", (ev) => {
         logger.info(`${LOG} bnplInitialized`, {
@@ -376,7 +386,7 @@ export class BlockchainEventService {
 
     this.isListening = true;
     logger.info(
-      `${LOG} Escucha activa: BNPL (compra/cuotas/impagos) + upfront (ItemSold, admin, lecturas CPI)`
+      `${LOG} Escucha activa: BNPL + limits (p. ej. customerAddedToBnpl) + upfront (ItemSold, admin, lecturas CPI)`
     );
     return true;
   }

@@ -61,6 +61,14 @@ async function main(): Promise<void> {
         "❌ Solo Owner o Admin pueden grant. Firmante actual:",
         w.toBase58()
       );
+      console.error(
+        "   Owner on-chain:",
+        roles.owner.toBase58(),
+        "(si es el vault de Squads, no tiene keypair: debes firmar con una cuenta que ya sea admin)."
+      );
+      console.error(
+        "   Prueba: SIGNER_WALLET=/ruta/admin.json npm run squads:align-roles-grant-admin-only"
+      );
       process.exit(1);
     }
     const tx = await (program.methods as any)

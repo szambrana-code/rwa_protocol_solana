@@ -78,6 +78,7 @@
     "api:dev": "npm --prefix api run dev",
     "api:build": "npm --prefix api run build",
     "api:lint": "npm --prefix api run lint",
+    "api:create-company": "npm --prefix api run script:create-company --",
     "rwa:create-spl-mint": "ts-node scripts/test/utils/create-spl-mint-and-mint.ts",
     "wallets:roles:create": "ts-node scripts/utils/PreConfigLocalnet/create-role-wallets.ts",
     "wallets:roles:airdrop": "ts-node scripts/utils/PreConfigLocalnet/airdrop-roles-localnet.ts",
