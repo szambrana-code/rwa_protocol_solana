@@ -115,9 +115,11 @@ export class BlockchainEventService {
     const deployments = await listAllDeployments();
     if (deployments.length === 0) {
       logger.warn(
-        `${LOG} Tabla deployments vacía: sin listeners on-chain. ` +
-          `Inserta al menos una fila (network_id + Program IDs Base58) o usa ENABLE_BLOCKCHAIN_EVENTS=false. ` +
-          `Ver api/README.md § deployments.`
+        `${LOG} ENABLE_BLOCKCHAIN_EVENTS está activo pero la tabla deployments no tiene filas: ` +
+          `no hay suscripción WebSocket Anchor (comportamiento esperado hasta poblar la tabla). ` +
+          `Ejecuta el INSERT de api/README.md § deployments, o la migración 002_seed_deployments_devnet.sql, ` +
+          `asegurando network_id = companies.default_network_id. ` +
+          `Para silenciar el intento: ENABLE_BLOCKCHAIN_EVENTS=false.`
       );
       return false;
     }

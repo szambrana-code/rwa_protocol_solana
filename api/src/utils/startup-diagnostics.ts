@@ -273,17 +273,58 @@ export async function logStartupDiagnostics(
   line("— PDAs master_state / roles_state —");
   line(`master_state: ${masterPda.toBase58()}`);
   line(`roles_state:  ${rolesPda.toBase58()}`);
-  if (solanaConn) {
-    try {
-      const info = await solanaConn.getAccountInfo(rolesPda, getCommitment());
-      line(
-        `roles_state on-chain: ${info ? "cuenta presente" : "sin cuenta (no init)"}`
-      );
-    } catch {
-      line("roles_state on-chain: (lectura falló)");
+
+  /** No bloquear app.listen: la RPC puede tardar o timeout en Heroku. */
+  const rawRolesMs = process.env.STARTUP_ROLES_STATE_RPC_MS?.trim();
+  const skipRolesProbe =
+    process.env.STARTUP_SKIP_ROLES_STATE_PROBE === "true" || rawRolesMs === "0";
+  let rolesProbeMs = 12_000;
+  if (rawRolesMs !== undefined && rawRolesMs !== "" && rawRolesMs !== "0") {
+    const n = Number(rawRolesMs);
+    if (Number.isFinite(n) && n >= 3_000) {
+      rolesProbeMs = Math.min(n, 60_000);
     }
-  } else {
+  }
+
+  if (!solanaConn) {
     line("roles_state on-chain: (sin conexión RPC; no se consultó)");
+  } else if (skipRolesProbe) {
+    line(
+      "roles_state on-chain: (omitido — STARTUP_SKIP_ROLES_STATE_PROBE=true o STARTUP_ROLES_STATE_RPC_MS=0)"
+    );
+  } else {
+    line(
+      "roles_state on-chain: comprobando en segundo plano (no retrasa el puerto HTTP)…"
+    );
+    const conn = solanaConn;
+    const pda = rolesPda;
+    const ms = rolesProbeMs;
+    void (async () => {
+      try {
+        const acctPromise = conn.getAccountInfo(pda, { commitment: "processed" });
+        const timeoutPromise = new Promise<never>((_, rej) => {
+          setTimeout(
+            () =>
+              rej(
+                new Error(`timeout ${ms}ms (STARTUP_ROLES_STATE_RPC_MS / RPC lento)`)
+              ),
+            ms
+          );
+        });
+        const info = await Promise.race([acctPromise, timeoutPromise]);
+        logger.info(
+          `${BANNER} roles_state on-chain: ${
+            info ? "cuenta presente" : "sin cuenta (no init)"
+          }`
+        );
+      } catch (e) {
+        logger.warn(
+          `${BANNER} roles_state getAccountInfo: ${
+            e instanceof Error ? e.message : String(e)
+          }`
+        );
+      }
+    })();
   }
 
   const alt = process.env.BNPL_PURCHASE_ALT_ADDRESS?.trim();

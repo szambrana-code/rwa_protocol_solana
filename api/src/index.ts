@@ -154,7 +154,7 @@ async function start(): Promise<void> {
           );
         } else {
           logger.info(
-            "[RWA API] BlockchainEventService sin suscripción (revisa deployments o ENABLE_BLOCKCHAIN_EVENTS=false)"
+            "[RWA API] BlockchainEventService sin suscripción — tabla deployments vacía o sin fila para tu red; ver api/README.md § deployments o migración 002. (ENABLE_BLOCKCHAIN_EVENTS solo intenta suscribirse si hay filas.)"
           );
         }
       } catch (err) {
