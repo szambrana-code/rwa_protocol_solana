@@ -8,6 +8,7 @@ import {
   type LoanRow,
 } from "../models/loan.model";
 import { logger } from "../utils/logger";
+import { PurchaseFlow } from "../utils/purchase-flow-log";
 
 const LOG = "[RWA API][PaymentMonitor]";
 
@@ -103,14 +104,22 @@ export class PaymentMonitorService {
       return false;
     }
 
-    logger.info(`${LOG} Actualizando snapshot desde cadena`, {
-      event_type: "loan_onchain_sync",
-      loan_id: loan.id,
-      loan_pda: loan.loan_pda,
-      installments_remaining: installmentsRemaining,
-      unpayment_number: unpaymentNumber,
-      completed,
-    });
+    logger.info(
+      `${LOG} Actualizando snapshot desde cadena (cuotas / impagos / completado)`,
+      {
+        event_type: "loan_onchain_sync",
+        purchase_flow: PurchaseFlow.BNPL_PORTION,
+        flow_step: "worker_installments_polled",
+        loan_id: loan.id,
+        loan_pda: loan.loan_pda,
+        prev_installments_remaining: prevIr,
+        installments_remaining: installmentsRemaining,
+        prev_unpayment_number: prevUn,
+        unpayment_number: unpaymentNumber,
+        prev_completed: prevC,
+        completed,
+      }
+    );
 
     await updateLoanOnChainSnapshot(loan.id, snap);
     return true;

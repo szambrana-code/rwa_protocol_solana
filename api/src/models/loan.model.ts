@@ -1,4 +1,14 @@
 import { getPool } from "../config/database";
+import { HttpError } from "../middleware/errorHandler";
+
+function isPgUniqueViolation(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "code" in err &&
+    (err as { code: string }).code === "23505"
+  );
+}
 
 export type LoanRow = {
   id: string;
@@ -57,6 +67,117 @@ export async function insertLoan(row: {
     ]
   );
   return rows[0]!.id;
+}
+
+export type LoanInsertRow = Parameters<typeof insertLoan>[0];
+
+/**
+ * Inserta fila `loans` o, si ya existe (mismo loan_pda + network_id), actualiza el borrador
+ * pendiente para devolver una nueva tx (mismo caso: stress / reintentos antes de firmar).
+ * El PDA on-chain es (customer, buyer, item_id): no incluye mint ni nonce. Si la fila previa
+ * tenía otro `item_mint` (p. ej. default_token desactualizado en BD) y el estado sigue siendo
+ * borrador (`tx_built` / `failed` / `cancelled`), se alinea el mint y se regenera la tx.
+ */
+export async function insertOrRefreshPendingLoanForBuild(
+  row: LoanInsertRow
+): Promise<string> {
+  try {
+    return await insertLoan(row);
+  } catch (e) {
+    if (!isPgUniqueViolation(e)) throw e;
+  }
+
+  const pool = getPool();
+  const { rows } = await pool.query<LoanRow>(
+    `SELECT * FROM loans WHERE loan_pda = $1 AND network_id = $2`,
+    [row.loan_pda, row.network_id]
+  );
+  const existing = rows[0];
+  if (!existing) {
+    throw new Error(
+      "Violación de unicidad en loans sin fila existente; revisa loan_pda y network_id."
+    );
+  }
+
+  if (existing.company_id !== row.company_id) {
+    throw new HttpError(
+      403,
+      "El préstamo on-chain para este ítem pertenece a otra compañía.",
+      "LOAN_COMPANY_MISMATCH"
+    );
+  }
+
+  const samePdaKeys =
+    existing.buyer_wallet === row.buyer_wallet &&
+    existing.customer_wallet === row.customer_wallet &&
+    existing.item_id === row.item_id;
+  if (!samePdaKeys) {
+    throw new HttpError(
+      409,
+      "Hay un préstamo registrado con el mismo PDA pero datos distintos (comprador, comercio o item_id).",
+      "LOAN_ROW_MISMATCH"
+    );
+  }
+
+  if (existing.loan_completed_on_chain) {
+    throw new HttpError(
+      409,
+      "Este préstamo BNPL ya figura como completado en cadena.",
+      "LOAN_ALREADY_COMPLETED"
+    );
+  }
+  const closed = ["confirmed", "completed", "liquidated"];
+  if (closed.includes(existing.status)) {
+    throw new HttpError(
+      409,
+      "Ya existe un préstamo confirmado o cerrado para este comprador e ítem. Usa otro itemId o otro flujo.",
+      "LOAN_ALREADY_CLOSED"
+    );
+  }
+  if (existing.status === "submitted") {
+    throw new HttpError(
+      409,
+      "Hay una transacción de compra ya enviada para este préstamo; espera la confirmación on-chain.",
+      "LOAN_PENDING_SUBMITTED"
+    );
+  }
+
+  if (existing.item_mint !== row.item_mint) {
+    const canRefreshMint =
+      existing.status === "tx_built" ||
+      existing.status === "failed" ||
+      existing.status === "cancelled";
+    if (!canRefreshMint) {
+      throw new HttpError(
+        409,
+        "Hay un préstamo con el mismo PDA pero otro mint en BD; no se puede sustituir el mint en estado " +
+          `'${existing.status}'. Si solo cambió default_token tras preconfig, borra la fila draft o usa otro itemId.`,
+        "LOAN_MINT_MISMATCH"
+      );
+    }
+  }
+
+  await pool.query(
+    `UPDATE loans SET
+      user_id = $2,
+      deployment_id = $3,
+      nonce = $4,
+      item_price_u64 = $5,
+      item_mint = $6,
+      status = 'tx_built',
+      purchase_tx_signature = NULL,
+      updated_at = (now() AT TIME ZONE 'UTC')
+     WHERE id = $1`,
+    [
+      existing.id,
+      row.user_id,
+      row.deployment_id,
+      row.nonce,
+      row.item_price_u64,
+      row.item_mint,
+    ]
+  );
+  return existing.id;
 }
 
 export async function getLoanByIdForCompany(
@@ -137,7 +258,12 @@ export async function findLoanByLoanPdaAndStatuses(
   return rows[0] ?? null;
 }
 
-/** Claves alineadas con eventos on-chain BNPL RWA (`customer_wallet`, `user` = buyer, `item_id`, mint). */
+/**
+ * Claves alineadas con eventos on-chain BNPL RWA (`customer_wallet`, `user` = buyer, `item_id`, mint).
+ * Si `item_mint` viene vacío (p. ej. `RwaPortionPaid`, `RwaUnpaymentRecorded`, `RwaLoanLiquidatedByUnpayment`
+ * no llevan mint en el IDL), se resuelve solo por comercio + comprador + ítem + red — coherente con el PDA
+ * del préstamo (no incluye mint en seeds).
+ */
 export async function findLoanByChainKeys(params: {
   customer_wallet: string;
   buyer_wallet: string;
@@ -146,6 +272,17 @@ export async function findLoanByChainKeys(params: {
   network_id: number;
 }): Promise<LoanRow | null> {
   const pool = getPool();
+  const mint = (params.item_mint ?? "").trim();
+  if (!mint) {
+    const { rows } = await pool.query<LoanRow>(
+      `SELECT * FROM loans
+       WHERE customer_wallet = $1 AND buyer_wallet = $2 AND item_id = $3 AND network_id = $4
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [params.customer_wallet, params.buyer_wallet, params.item_id, params.network_id]
+    );
+    return rows[0] ?? null;
+  }
   const { rows } = await pool.query<LoanRow>(
     `SELECT * FROM loans
      WHERE customer_wallet = $1 AND buyer_wallet = $2 AND item_id = $3 AND item_mint = $4 AND network_id = $5
@@ -155,7 +292,7 @@ export async function findLoanByChainKeys(params: {
       params.customer_wallet,
       params.buyer_wallet,
       params.item_id,
-      params.item_mint,
+      mint,
       params.network_id,
     ]
   );

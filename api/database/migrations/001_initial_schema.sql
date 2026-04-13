@@ -112,9 +112,42 @@ CREATE TABLE IF NOT EXISTS upfront_purchases (
     nonce VARCHAR(32) NOT NULL,
     status VARCHAR(32) NOT NULL DEFAULT 'tx_built',
     purchase_tx_signature VARCHAR(128),
+    customer_wallet VARCHAR(64) NOT NULL,
+    buyer_wallet VARCHAR(64) NOT NULL,
+    item_id VARCHAR(64) NOT NULL,
+    item_mint VARCHAR(64) NOT NULL,
+    item_price_u64 VARCHAR(32) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     UNIQUE (item_sale_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_upfront_purchases_status ON upfront_purchases (status);
+CREATE INDEX IF NOT EXISTS idx_upfront_purchases_customer_wallet ON upfront_purchases (customer_wallet);
+CREATE INDEX IF NOT EXISTS idx_upfront_purchases_buyer_wallet ON upfront_purchases (buyer_wallet);
+
+CREATE TABLE IF NOT EXISTS accounts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    flow VARCHAR(16) NOT NULL CHECK (flow IN ('bnpl', 'upfront')),
+    network_id INTEGER NOT NULL,
+    loan_id UUID REFERENCES loans (id) ON DELETE CASCADE,
+    upfront_purchase_id UUID REFERENCES upfront_purchases (id) ON DELETE CASCADE,
+    account_kind VARCHAR(80) NOT NULL,
+    pubkey VARCHAR(64) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
+    CONSTRAINT accounts_exactly_one_parent CHECK (
+        (loan_id IS NOT NULL AND upfront_purchase_id IS NULL)
+        OR (loan_id IS NULL AND upfront_purchase_id IS NOT NULL)
+    )
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_bnpl_loan_kind
+    ON accounts (loan_id, account_kind)
+    WHERE loan_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_upfront_kind
+    ON accounts (upfront_purchase_id, account_kind)
+    WHERE upfront_purchase_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_accounts_pubkey ON accounts (pubkey);
+CREATE INDEX IF NOT EXISTS idx_accounts_flow_network ON accounts (flow, network_id);

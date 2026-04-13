@@ -8,6 +8,7 @@ import {
 } from "../models/loan.model";
 import { HttpError } from "../middleware/errorHandler";
 import { logger } from "../utils/logger";
+import { PurchaseFlow, purchaseFlowInfo } from "../utils/purchase-flow-log";
 
 export class PurchaseReconciliationService {
   /**
@@ -31,11 +32,16 @@ export class PurchaseReconciliationService {
         if (keys.has(loan.loan_pda)) {
           await insertLoanTransactionIfNew(loan.id, loan.network_id, signature);
           await markLoanConfirmed(loan.id, signature);
-          logger.info("Préstamo confirmado vía reconciliación", {
-            event_type: "bnpl_loan_confirmed",
-            loan_id: loan.id,
-            signature: signature.slice(0, 16),
-          });
+          purchaseFlowInfo(
+            "Préstamo confirmado vía reconciliación automática",
+            PurchaseFlow.BNPL,
+            "reconcile_confirmed",
+            {
+              event_type: "bnpl_loan_confirmed",
+              loan_id: loan.id,
+              signature: signature.slice(0, 16),
+            }
+          );
           return true;
         }
       }
@@ -60,6 +66,17 @@ export class PurchaseReconciliationService {
     if (!loan) {
       throw new HttpError(404, "Préstamo no encontrado", "LOAN_NOT_FOUND");
     }
+    purchaseFlowInfo(
+      "HTTP confirm: verificando tx on-chain",
+      PurchaseFlow.BNPL,
+      "http_confirm_start",
+      {
+        loan_id: loanId,
+        company_id: companyId,
+        loan_pda: loan.loan_pda,
+        signature: signature.slice(0, 20) + "…",
+      }
+    );
     const conn = getConnection();
     const parsed = await conn.getParsedTransaction(signature, {
       maxSupportedTransactionVersion: 0,
@@ -82,5 +99,15 @@ export class PurchaseReconciliationService {
     }
     await insertLoanTransactionIfNew(loan.id, loan.network_id, signature);
     await markLoanConfirmed(loan.id, signature);
+    purchaseFlowInfo(
+      "HTTP confirm: préstamo marcado confirmed en BD",
+      PurchaseFlow.BNPL,
+      "http_confirm_ok",
+      {
+        loan_id: loan.id,
+        loan_pda: loan.loan_pda,
+        signature: signature.slice(0, 20) + "…",
+      }
+    );
   }
 }

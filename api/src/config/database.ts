@@ -34,6 +34,19 @@ export async function connectDatabase(): Promise<void> {
   try {
     await client.query("SELECT 1");
     logger.info("PostgreSQL: conexión verificada");
+
+    const acc = await client.query<{ exists: boolean }>(
+      `SELECT EXISTS (
+        SELECT 1 FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'accounts'
+      ) AS exists`
+    );
+    if (!acc.rows[0]?.exists) {
+      logger.warn(
+        "PostgreSQL: falta la tabla `accounts`. Ejecuta en api/: npm run migrate " +
+          "(archivo 006_accounts.sql). Hasta entonces las compras BNPL/upfront fallarán al persistir cuentas on-chain."
+      );
+    }
   } finally {
     client.release();
   }

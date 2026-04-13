@@ -15,6 +15,7 @@ const TABLES = [
   "loans",
   "loan_transactions",
   "upfront_purchases",
+  "accounts",
 ];
 
 async function describeTable(tableName: string): Promise<void> {

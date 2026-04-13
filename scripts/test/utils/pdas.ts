@@ -77,6 +77,7 @@ export function poolStatePda(programId: PublicKey): PublicKey {
   return pda;
 }
 
+/** En el flujo BNPL, `buyer` en seeds = PDA `bnpl_state` (no la wallet del usuario). */
 export function allowedBuyerPda(
   programId: PublicKey,
   poolState: PublicKey,

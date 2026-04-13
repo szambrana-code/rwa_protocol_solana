@@ -1,131 +1,115 @@
-# rwa_protocol_solana
+# Merso RWA — Protocolo de activos del mundo real en Solana
 
-Protocolo RWA en Solana (documentación en `docs/`).
+[![Solana](https://img.shields.io/badge/chain-Solana-9945FF?logo=solana&logoColor=white)](https://solana.com/)
+[![Anchor](https://img.shields.io/badge/framework-Anchor-0C0C0C?logo=rust&logoColor=white)](https://www.anchor-lang.com/)
+[![TypeScript](https://img.shields.io/badge/API-TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![License](https://img.shields.io/badge/license-ISC-blue.svg)](#licencia-y-enlaces)
 
-## Entorno de desarrollo (Rust, Solana, Anchor)
-
-En esta máquina puede que ya esté todo instalado. Para instalar desde cero:
-
-- **`docs/INSTALACION_ENTORNO.md`** — pasos y comprobación.
-- **`scripts/install-dev-dependencies.sh`** — script (Ubuntu/Debian + bundle oficial Solana).
+Monorepo que implementa un **protocolo RWA (Real World Assets)** sobre **Solana**: emisión y gobierno on-chain, liquidez en pool, compras **BNPL** (pago aplazado) y **upfront** (pago anticipado), con una **API** off-chain para empresas, usuarios y conciliación con la cadena.
 
 ---
 
-## Workspace Anchor (Fase 1)
+## Qué es este protocolo
 
-Estructura alineada con **`docs/GUIA_CONSTRUCCION_PROTOCOLO_RWA_SOLANA.md`** (§2.2):
+| Icono | Capa | Rol |
+| :---: | --- | --- |
+| 🏛️ | **Master** | Orquestación y estado global del ecosistema RWA. |
+| 🔐 | **Authorization** | Permisos, roles y control de quién puede operar. |
+| 📊 | **Limits** | Cuotas y límites operativos para reducir riesgo y abuso. |
+| 🏊 | **Pool** | Liquidez y movimientos de fondos asociados al protocolo. |
+| 🛒 | **BNPL** | Compra fraccionada / aplazada con préstamos y cuotas on-chain. |
+| 💳 | **Upfront** | Flujos de pago por adelantado alineados con el mismo ecosistema. |
+| 🌐 | **API (`api/`)** | Backend **Express** + **PostgreSQL**: JWT, empresas, préstamos, compras, monitoreo de pagos y eventos de cadena (p. ej. webhooks / RPC). |
+
+En conjunto, el stack une **lógica verificable en Solana** (programas **Anchor** en Rust) con **servicios tradicionales** (base de datos, correo, rate limiting) para operar un producto RWA de extremo a extremo.
+
+---
+
+## Stack tecnológico
+
+### On-chain
+
+- **Rust** + **Anchor** (`@coral-xyz/anchor`) — seis programas desacoplados y un crate común `common/` (`merso_common`).
+- **SPL Token** — mints y cuentas asociadas para representación de valor.
+- **Solana Runtime** — PDAs, CPI entre programas, metadatos de seguridad (`security.txt` vía `merso_common`).
+
+### Off-chain y herramientas
+
+- **Node.js ≥ 18**, **TypeScript** — tests (`ts-mocha`), migraciones y scripts de cliente.
+- **@solana/web3.js**, **@solana/spl-token** — construcción de transacciones y lectura de red.
+- **API**: **Express**, **pg** (PostgreSQL), **jsonwebtoken**, **helmet**, **cors**, **winston**, **swagger-ui-express**, **nodemailer**, **bcrypt**, **tweetnacl** (ver `api/package.json`).
+- **CI**: `.github/workflows/ci.yml` — formato, **clippy** y build del workspace Rust.
+- **Seguridad**: [`SECURITY.md`](SECURITY.md) — divulgación responsable para programas on-chain.
+
+---
+
+## Estructura del repositorio
 
 | Ruta | Contenido |
 |------|-----------|
-| `common/` | Crate `merso_common` (constantes, helpers, errores) |
-| `programs/merso_*` | Seis programas: master, authorization, limits, pool, bnpl, upfront |
-| `api/` | Reservado (Fase 3) |
-| `scripts/client`, `scripts/test`, `scripts/utils` | Scripts (Fases 2 y 6) |
-| `tests/` | Tests TS (Fase 2) |
-| `migrations/` | Despliegue |
+| `common/` | Crate compartido: constantes, errores, helpers, macro de seguridad. |
+| `programs/merso_*` | Seis programas Anchor: `master`, `authorization`, `limits`, `pool`, `bnpl`, `upfront`. |
+| `api/` | Servicio HTTP, esquema SQL, migraciones y scripts operativos. |
+| `tests/` | Suite TypeScript contra los programas. |
+| `migrations/` | Despliegue e inicialización en red de pruebas. |
+| `scripts/client`, `scripts/test`, `scripts/utils` | Clientes de ejemplo, stress tests, utilidades y alineación de PDAs / entorno. |
 
-**Compilar:** `yarn install && anchor build`. Los **program IDs** están en `Anchor.toml` y en cada `declare_id!`; los keypairs en `target/deploy/<programa>-keypair.json` deben coincidir (o `anchor keys sync`). En **`.env`** usa `MERSO_MASTER_RWA_PROGRAM_ID` y `MERSO_AUTHORIZATION_RWA_PROGRAM_ID` alineados con esos valores (ver comentarios en `.env` y `docs/GUIA_MERSO_AUTHORIZATION_RWA.md` §10).
-
----
-
-## Seguridad, verificación y upgrade
-
-| Recurso | Contenido |
-|---------|-----------|
-| **`SECURITY.md`** | Política de divulgación de vulnerabilidades (programas on-chain). |
-| **`docs/VERIFICACION_BUILD_Y_GOBERNANZA.md`** | **security.txt** incrustado (`solana-security-txt`), **verified builds** / `anchor verify`, **gobernanza** de upgrade authority (multisig Squads / Realms). |
-| **CI** | `.github/workflows/ci.yml` — `fmt`, `clippy`, `cargo build --workspace` (el build **sBPF** sigue con Anchor en local/CI con imagen Solana). |
-
-Los binarios incluyen metadatos vía `merso_common::merso_security_txt!(...)`; actualiza URLs y contactos en `common/src/security_macro.rs` antes de mainnet.
+Los **program IDs** de referencia (p. ej. devnet/localnet) viven en `Anchor.toml` y en cada `declare_id!`; las keypairs de despliegue deben coincidir (`anchor keys sync`). Variables como `MERSO_MASTER_RWA_PROGRAM_ID` y `MERSO_AUTHORIZATION_RWA_PROGRAM_ID` se documentan en el `.env` raíz.
 
 ---
 
-## Getting started
+## Inicio rápido
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+### Programas Anchor (Rust)
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin https://gitlab.com/samuzg-merso/rwa_protocol_solana.git
-git branch -M main
-git push -uf origin main
+```bash
+yarn install
+anchor build
 ```
 
-## Integrate with your tools
+Ejecutar tests del workspace (según `Anchor.toml`):
 
-* [Set up project integrations](https://gitlab.com/samuzg-merso/rwa_protocol_solana/-/settings/integrations)
+```bash
+anchor test
+# o, desde la raíz con los scripts npm del package.json:
+npm run test:rwa:all
+```
 
-## Collaborate with your team
+### API (TypeScript)
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+```bash
+npm run build          # compila api/
+npm run api:dev        # desarrollo con recarga
+npm run api:migrate    # aplica migraciones PostgreSQL (requiere `api/.env` configurado)
+```
 
-## Test and Deploy
+Scripts útiles del monorepo: `idl:sync-api`, `idl:build-and-sync`, `deploy:rwa:all`, `client:rwa:buy`, `verify:rwa:onchain` — ver `package.json` en la raíz.
 
-Use the built-in continuous integration in GitLab.
+### Entorno de desarrollo (Rust + Solana CLI)
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+Si instalas desde cero en Ubuntu/Debian, puedes usar el script del repo y seguir cualquier guía interna que mantengáis en documentación propia:
 
-***
+```bash
+chmod +x scripts/utils/PreConfigLocalnet/install-dev-dependencies.sh
+./scripts/utils/PreConfigLocalnet/install-dev-dependencies.sh
+```
 
-# Editing this README
+---
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+## Seguridad, verificación y gobernanza
 
-## Suggestions for a good README
+- **Política de vulnerabilidades**: [`SECURITY.md`](SECURITY.md).
+- **Metadatos on-chain**: los binarios pueden incluir **security.txt**; revisar y actualizar contactos/URLs en `common/src/security_macro.rs` antes de mainnet.
+- **Upgrades**: la autoridad de upgrade debe gestionarse con criterio de producción (p. ej. multisig **Squads** / **Realms**); el repositorio incluye scripts auxiliares bajo `scripts/squads/`.
+- **Verified builds**: compatible con el flujo habitual de **anchor verify** / builds verificables según vuestra política interna.
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+---
 
-## Name
-Choose a self-explaining name for your project.
+## Licencia y enlaces
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+- **Licencia**: ISC (ver `package.json` / archivo de licencia del proyecto).
+- **Repositorio**: [GitLab — rwa_protocol_solana](https://gitlab.com/samuzg-merso/rwa_protocol_solana)
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+---
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+*Protocolo RWA en Solana (Merso) — master, autorización, límites, pool, BNPL y upfront, con API integrada.*

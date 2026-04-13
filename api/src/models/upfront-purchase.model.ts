@@ -1,17 +1,39 @@
 import { getPool } from "../config/database";
 
-export async function insertUpfrontPurchase(row: {
+export type UpfrontPurchaseInsertRow = {
   item_sale_id: string;
   used_digest_pda: string;
   digest_hex: string;
   nonce: string;
-}): Promise<string> {
+  customer_wallet: string;
+  buyer_wallet: string;
+  item_id: string;
+  item_mint: string;
+  item_price_u64: string;
+};
+
+export async function insertUpfrontPurchase(
+  row: UpfrontPurchaseInsertRow
+): Promise<string> {
   const pool = getPool();
   const { rows } = await pool.query<{ id: string }>(
-    `INSERT INTO upfront_purchases (item_sale_id, used_digest_pda, digest_hex, nonce, status)
-     VALUES ($1, $2, $3, $4, 'tx_built')
+    `INSERT INTO upfront_purchases (
+      item_sale_id, used_digest_pda, digest_hex, nonce,
+      status,
+      customer_wallet, buyer_wallet, item_id, item_mint, item_price_u64
+    ) VALUES ($1, $2, $3, $4, 'tx_built', $5, $6, $7, $8, $9)
      RETURNING id`,
-    [row.item_sale_id, row.used_digest_pda, row.digest_hex, row.nonce]
+    [
+      row.item_sale_id,
+      row.used_digest_pda,
+      row.digest_hex,
+      row.nonce,
+      row.customer_wallet,
+      row.buyer_wallet,
+      row.item_id,
+      row.item_mint,
+      row.item_price_u64,
+    ]
   );
   return rows[0]!.id;
 }

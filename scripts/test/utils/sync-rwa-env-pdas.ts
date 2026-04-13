@@ -55,8 +55,6 @@ function buildBlock(): string {
   const poolState = poolStatePda(poolPid);
   const bnplState = bnplStatePda(bnplPid);
   const upfrontState = upfrontStatePda(upfrontPid);
-  const allowedBuyerBnpl = allowedBuyerPda(poolPid, poolState, bnplState);
-  const allowedBuyerUpfront = allowedBuyerPda(poolPid, poolState, upfrontState);
 
   const lines = [
     "# PDAs globales RWA (copiar al .env junto a los MERSO_*_PROGRAM_ID)",
@@ -66,9 +64,16 @@ function buildBlock(): string {
     `MERSO_POOL_RWA_POOL_STATE_PDA=${poolState.toBase58()}`,
     `MERSO_BNPL_RWA_BNPL_STATE_PDA=${bnplState.toBase58()}`,
     `MERSO_UPFRONT_RWA_UPFRONT_STATE_PDA=${upfrontState.toBase58()}`,
-    `MERSO_POOL_RWA_ALLOWED_BUYER_BNPL_PDA=${allowedBuyerBnpl.toBase58()}`,
-    `MERSO_POOL_RWA_ALLOWED_BUYER_UPFRONT_PDA=${allowedBuyerUpfront.toBase58()}`,
   ];
+
+  lines.push(
+    "# allowed_buyer para leg BNPL: tercer seed = PDA bnpl_state (no wallet del usuario)",
+    `MERSO_POOL_RWA_ALLOWED_BUYER_PDA=${allowedBuyerPda(
+      poolPid,
+      poolState,
+      bnplState
+    ).toBase58()}`
+  );
 
   const testCustomerPk = process.env.RWA_TEST_LIMITS_CUSTOMER_PUBKEY?.trim();
   if (testCustomerPk) {
