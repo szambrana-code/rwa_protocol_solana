@@ -7,7 +7,7 @@
 import "dotenv/config";
 import * as fs from "fs";
 import * as path from "path";
-import { connectDatabase, getPool, closeDatabase } from "../src/config/database";
+import { connectDatabase, getPool, closeDatabasePool } from "../src/config/database";
 
 async function main(): Promise<void> {
   await connectDatabase();
@@ -52,7 +52,7 @@ async function main(): Promise<void> {
       );
     }
   } finally {
-    await closeDatabase();
+    await closeDatabasePool();
   }
 }
 

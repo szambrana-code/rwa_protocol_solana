@@ -4,7 +4,12 @@
 
 import * as fs from "fs";
 import * as path from "path";
-import { Connection, Keypair } from "@solana/web3.js";
+import {
+  Connection,
+  Keypair,
+  Transaction,
+  VersionedTransaction,
+} from "@solana/web3.js";
 import * as dotenv from "dotenv";
 
 const ROOT = path.join(__dirname, "../..");
@@ -191,7 +196,100 @@ export function getTestCustomerWallet(): { keypair: Keypair; address: string } {
 }
 
 export function makeConnection(): Connection {
-  return new Connection(getRpcUrl(), "confirmed");
+  loadRootEnv();
+  const raw = process.env.RWA_CLIENT_CONFIRM_TX_TIMEOUT_MS?.trim();
+  const parsed = raw ? parseInt(raw, 10) : NaN;
+  const confirmMs =
+    Number.isFinite(parsed) && parsed >= 5000 ? parsed : 120_000;
+  return new Connection(getRpcUrl(), {
+    commitment: "confirmed",
+    confirmTransactionInitialTimeout: confirmMs,
+  });
+}
+
+/**
+ * Envía una tx devuelta por la API (BNPL suele ser VersionedTransaction v0+ALT; upfront puede ser legacy).
+ */
+export async function sendTransactionBase64(
+  connection: Connection,
+  signer: Keypair,
+  transactionBase64: string
+): Promise<string> {
+  const buf = Buffer.from(transactionBase64, "base64");
+
+  /** Solo intentar legacy si el buffer no es un mensaje versionado v0/v1. */
+  let versioned: VersionedTransaction | undefined;
+  try {
+    versioned = VersionedTransaction.deserialize(buf);
+  } catch {
+    versioned = undefined;
+  }
+
+  if (versioned !== undefined) {
+    versioned.sign([signer]);
+    try {
+      return await connection.sendTransaction(versioned, {
+        skipPreflight: false,
+        maxRetries: 3,
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/TransferFailed|6014|0x177e|Token transfer failed/i.test(msg)) {
+        throw new Error(
+          "UPFRONT: el ATA del comprador no tiene saldo suficiente del mint del ítem " +
+            "(o no es el mint que espera la tx). La API usa `companies.default_token` salvo que envíes `tokenAddress` en el body; " +
+            "fondea ese mint o exporta TOKEN_ADDRESS=<mint> en el stress. Detalle: " +
+            msg.slice(0, 900)
+        );
+      }
+      if (/too large|1232|1644/i.test(msg)) {
+        throw new Error(
+          `Tx v0 demasiado grande (${msg.slice(0, 200)}…). ` +
+            "La ALT de compra BNPL (`BNPL_PURCHASE_ALT_ADDRESS`) debe incluir las cuentas del flujo; la API devuelve 422 con la lista si falta alguna. " +
+            "Amplía con: npx ts-node scripts/test/merso_bnpl_rwa/create-extend-alt-purchase-flow.ts extend flow <ALT> (PURCHASE_ALT_* en .env)."
+        );
+      }
+      if (/customer_allowed_mint|AccountNotInitialized|0xbc4|3012/i.test(msg)) {
+        throw new Error(
+          "BNPL: falta `customer_allowed_mint` on-chain para este comercio y mint (mint no permitido para ese cliente BNPL). " +
+            "Ejecuta add-customer-allowed-mint o npm run rwa:preconfig-purchase-e2e; con la API actualizada también recibirás 422 al pedir la tx. " +
+            `Detalle: ${msg.slice(0, 500)}`
+        );
+      }
+      if (
+        /UserLoansLimitReached|MaximumDailyLoansReached|0x1778|0x1779|6008|6009/i.test(
+          msg
+        )
+      ) {
+        throw new Error(
+          "BNPL: cupo de préstamos en merso_limits_rwa (por usuario o diario del comercio). " +
+            "Paga o liquida préstamos activos, o sube límites con scripts merso_limits_rwa; la API puede devolver 422 BNPL_USER_LOANS_LIMIT_REACHED / BNPL_CUSTOMER_DAILY_LOANS_REACHED al construir la tx. " +
+            `Detalle: ${msg.slice(0, 600)}`
+        );
+      }
+      throw e;
+    }
+  }
+
+  try {
+    const tx = Transaction.from(buf);
+    tx.sign(signer);
+    return await connection.sendRawTransaction(tx.serialize(), {
+      skipPreflight: false,
+      maxRetries: 3,
+    });
+  } catch (legacyErr) {
+    const lmsg =
+      legacyErr instanceof Error ? legacyErr.message : String(legacyErr);
+    if (/TransferFailed|6014|0x177e|Token transfer failed/i.test(lmsg)) {
+      throw new Error(
+        "UPFRONT (legacy): el ATA del comprador no tiene saldo suficiente del mint del ítem " +
+          "(o no es el mint que espera la tx). Alinea `companies.default_token` en BD o exporta TOKEN_ADDRESS=<mint>. Detalle: " +
+          lmsg.slice(0, 900)
+      );
+    }
+    throw new Error(`No se pudo enviar la transacción (legacy): ${lmsg}`);
+  }
 }
 
 export async function apiJson<T>(
@@ -207,7 +305,24 @@ export async function apiJson<T>(
   if (!headers["Content-Type"] && init.method && init.method !== "GET") {
     headers["Content-Type"] = "application/json";
   }
-  const res = await fetch(url, { ...init, headers });
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, headers });
+  } catch (e: unknown) {
+    const err = e as Error & { cause?: NodeJS.ErrnoException };
+    if (err.cause?.code === "ECONNREFUSED") {
+      let origin = url;
+      try {
+        origin = new URL(url).origin;
+      } catch {
+        /* keep url */
+      }
+      throw new Error(
+        `No hay servidor en ${origin} (ECONNREFUSED). Arranca la API en otra terminal: npm run api:dev (raíz del monorepo). Comprueba API_URL y PORT.`
+      );
+    }
+    throw e;
+  }
   const text = await res.text();
   let data: T = undefined as T;
   try {

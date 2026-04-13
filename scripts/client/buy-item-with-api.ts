@@ -9,13 +9,13 @@
  * Uso: npx ts-node scripts/client/buy-item-with-api.ts [itemId] [itemPrice] [PNPL|UPFRONT]
  */
 
-import { Connection, Transaction, VersionedTransaction } from "@solana/web3.js";
 import {
   loadRootEnv,
   getApiUrl,
   getUserWallet,
   makeConnection,
   apiJson,
+  sendTransactionBase64,
 } from "./common-rwa";
 
 loadRootEnv();
@@ -28,29 +28,6 @@ interface BuyOk {
   transactionBase64?: string;
   message?: string;
   error?: string;
-}
-
-async function sendTx(
-  connection: Connection,
-  keypair: ReturnType<typeof getUserWallet>["keypair"],
-  transactionBase64: string
-): Promise<string> {
-  const buf = Buffer.from(transactionBase64, "base64");
-  try {
-    const vtx = VersionedTransaction.deserialize(buf);
-    vtx.sign([keypair]);
-    return await connection.sendTransaction(vtx, {
-      skipPreflight: false,
-      maxRetries: 3,
-    });
-  } catch {
-    const tx = Transaction.from(buf);
-    tx.sign(keypair);
-    return await connection.sendRawTransaction(tx.serialize(), {
-      skipPreflight: false,
-      maxRetries: 3,
-    });
-  }
 }
 
 async function main(): Promise<void> {
@@ -127,7 +104,7 @@ async function main(): Promise<void> {
   const mode = (data.paymentMode || paymentMode).toUpperCase();
 
   console.log("Firmando y enviando tx…");
-  const signature = await sendTx(connection, keypair, txB64);
+  const signature = await sendTransactionBase64(connection, keypair, txB64);
   console.log("Signature:", signature);
 
   await connection.confirmTransaction(signature, "confirmed");

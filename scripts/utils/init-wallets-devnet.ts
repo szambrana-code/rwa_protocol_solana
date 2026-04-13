@@ -22,11 +22,13 @@ const SQUADS_FILES = [
 
 const ROLE_FILES = ["owner", "admin", "executor"] as const;
 
-/** Comprador / usuario final (API BNPL, scripts cliente). */
+/** Comprador / usuario final (API BNPL, scripts cliente). Incluye extras para preconfig multi-usuario. */
 const TEST_USER_FILES = [
   "test-user-keypair.json",
   "test-user-1.json",
   "test-user-2.json",
+  "test-user-3.json",
+  "test-user-4.json",
 ] as const;
 
 function ensureKeypairJson(
@@ -87,6 +89,11 @@ function main(): void {
   ensureKeypairJson(
     path.join(base, "test-customer-keypair.json"),
     "test-customer-keypair.json",
+    false
+  );
+  ensureKeypairJson(
+    path.join(base, "test-customer-2-keypair.json"),
+    "test-customer-2-keypair.json",
     false
   );
 

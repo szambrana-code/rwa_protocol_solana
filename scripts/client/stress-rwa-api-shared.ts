@@ -2,12 +2,7 @@
  * Núcleo compartido para stress de compras vía API (/merso-buy-item + firma + confirm).
  */
 
-import {
-  Connection,
-  Transaction,
-  VersionedTransaction,
-  Keypair,
-} from "@solana/web3.js";
+import { Connection, Keypair } from "@solana/web3.js";
 import {
   loadRootEnv,
   getApiUrl,
@@ -15,6 +10,7 @@ import {
   getUserWallet,
   makeConnection,
   apiJson,
+  sendTransactionBase64,
 } from "./common-rwa";
 
 export interface BuyOk {
@@ -23,6 +19,9 @@ export interface BuyOk {
   loanId?: string;
   itemSaleId?: string;
   transactionBase64?: string;
+  /** Para confirmación fiable con `confirmTransaction` (BNPL/upfront v0). */
+  blockhash?: string;
+  lastValidBlockHeight?: number;
   error?: string;
 }
 
@@ -74,22 +73,7 @@ export async function sendTx(
   keypair: Keypair,
   transactionBase64: string
 ): Promise<string> {
-  const buf = Buffer.from(transactionBase64, "base64");
-  try {
-    const vtx = VersionedTransaction.deserialize(buf);
-    vtx.sign([keypair]);
-    return await connection.sendTransaction(vtx, {
-      skipPreflight: false,
-      maxRetries: 3,
-    });
-  } catch {
-    const tx = Transaction.from(buf);
-    tx.sign(keypair);
-    return await connection.sendRawTransaction(tx.serialize(), {
-      skipPreflight: false,
-      maxRetries: 3,
-    });
-  }
+  return sendTransactionBase64(connection, keypair, transactionBase64);
 }
 
 export async function mapPool<T>(
@@ -172,7 +156,19 @@ export async function onePurchase(
 
     const t1 = Date.now();
     const signature = await sendTx(connection, keypair, txB64);
-    await connection.confirmTransaction(signature, "confirmed");
+    const bh = data.blockhash?.trim();
+    const lvb =
+      data.lastValidBlockHeight != null
+        ? Number(data.lastValidBlockHeight)
+        : NaN;
+    if (bh && Number.isFinite(lvb)) {
+      await connection.confirmTransaction(
+        { signature, blockhash: bh, lastValidBlockHeight: lvb },
+        "confirmed"
+      );
+    } else {
+      await connection.confirmTransaction(signature, "confirmed");
+    }
     const msChain = Date.now() - t1;
 
     let msConfirmApi: number | undefined;

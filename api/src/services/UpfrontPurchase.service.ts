@@ -24,9 +24,15 @@ import {
   upfrontBuyAtas,
 } from "../utils/upfront-helpers";
 import { getPool } from "../config/database";
+import { replaceAccountsForUpfrontPurchase } from "../models/accounts.model";
 import { insertItemSaleUpfrontPending } from "../models/item-sale.model";
 import { insertUpfrontPurchase } from "../models/upfront-purchase.model";
-import { logger } from "../utils/logger";
+import {
+  PurchaseFlow,
+  purchaseFlowDebug,
+  purchaseFlowInfo,
+} from "../utils/purchase-flow-log";
+import { buildUpfrontPurchaseAccountRows } from "../utils/purchase-flow-accounts";
 
 export type BuildUpfrontPurchaseParams = {
   companyId: string;
@@ -60,12 +66,25 @@ export class UpfrontPurchaseService {
   static async buildUpfrontPurchaseTransaction(
     params: BuildUpfrontPurchaseParams
   ): Promise<BuildUpfrontPurchaseResult> {
+    purchaseFlowInfo(
+      "Inicio construcción tx upfront (legacy)",
+      PurchaseFlow.UPFRONT,
+      "build_start",
+      {
+        company_id: params.companyId,
+        network_id: params.networkId,
+        item_id: params.itemId.toString(),
+        item_price_u64: params.itemPrice.toString(),
+        buyer_wallet: params.buyerWallet.toBase58(),
+        customer_wallet: params.customerWallet.toBase58(),
+        item_mint: params.itemMint.toBase58(),
+        nonce: params.nonce.toString(),
+      }
+    );
+
     const relayer = loadRelayerKeypair();
     const executor = loadExecutorKeypair();
     const connection = getConnection();
-    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash(
-      getCommitment()
-    );
 
     const progs = loadUpfrontProgramsFromDeployment(params.deployment);
     const { authorization: auth, upfront } = progs;
@@ -120,6 +139,13 @@ export class UpfrontPurchaseService {
       ]);
     }
 
+    purchaseFlowDebug("Cuentas upfront + ATAs", PurchaseFlow.UPFRONT, "atas_ok", {
+      upfront_state: upfrontState.toBase58(),
+      customer_pda: customerPda.toBase58(),
+      used_digest_pda: usedDigest.toBase58(),
+      token_program: tokenProgram.toBase58(),
+    });
+
     const itemPriceBn = new anchor.BN(params.itemPrice.toString());
 
     const ixVerify = await (auth.methods as any)
@@ -168,6 +194,10 @@ export class UpfrontPurchaseService {
       })
       .instruction();
 
+    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash(
+      getCommitment()
+    );
+
     const tx = new Transaction();
     tx.feePayer = relayer.publicKey;
     tx.recentBlockhash = blockhash;
@@ -198,23 +228,59 @@ export class UpfrontPurchaseService {
 
     let upfrontPurchaseId: string;
     try {
+      const usedDigestStr = usedDigest.toBase58();
       upfrontPurchaseId = await insertUpfrontPurchase({
         item_sale_id: itemSaleId,
-        used_digest_pda: usedDigest.toBase58(),
+        used_digest_pda: usedDigestStr,
         digest_hex: digest.toString("hex"),
         nonce: params.nonce.toString(),
+        customer_wallet: params.customerWallet.toBase58(),
+        buyer_wallet: params.buyerWallet.toBase58(),
+        item_id: params.itemId.toString(),
+        item_mint: params.itemMint.toBase58(),
+        item_price_u64: params.itemPrice.toString(),
       });
+      await replaceAccountsForUpfrontPurchase(
+        upfrontPurchaseId,
+        params.networkId,
+        buildUpfrontPurchaseAccountRows({
+          ids,
+          tokenProgram: atas.tokenProgram,
+          masterState,
+          rolesState,
+          upfrontState,
+          upfrontCustomer: customerPda,
+          usedDigest,
+          itemMint: params.itemMint,
+          executor: executor.publicKey,
+          relayer: relayer.publicKey,
+          buyerWallet: params.buyerWallet,
+          customerWallet: params.customerWallet,
+          payoutWallet,
+          mersoTreasury,
+          userTokenAccount: atas.userTokenAccount,
+          customerTokenAccount: atas.customerTokenAccount,
+          mersoTreasuryTokenAccount: atas.mersoTreasuryTokenAccount,
+        })
+      );
     } catch (e) {
       const pool = getPool();
       await pool.query("DELETE FROM item_sales WHERE id = $1", [itemSaleId]);
       throw e;
     }
 
-    logger.info("Upfront tx construida", {
-      event_type: "upfront_tx_built",
-      item_sale_id: itemSaleId,
-      used_digest: usedDigest.toBase58(),
-    });
+    purchaseFlowInfo(
+      "Tx upfront lista (verify + buy_item_from)",
+      PurchaseFlow.UPFRONT,
+      "tx_built_response",
+      {
+        event_type: "upfront_tx_built",
+        item_sale_id: itemSaleId,
+        upfront_purchase_id: upfrontPurchaseId,
+        used_digest_pda: usedDigest.toBase58(),
+        blockhash: blockhash.slice(0, 16) + "…",
+      }
+    );
 
     return {
       itemSaleId,

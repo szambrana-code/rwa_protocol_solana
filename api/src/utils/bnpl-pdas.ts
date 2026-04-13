@@ -64,6 +64,7 @@ export function poolStatePda(programId: PublicKey): PublicKey {
   return pda;
 }
 
+/** Tercer seed: en `withdraw_token_to_buy_item` / leg BNPL es el comprador firmante del CPI — para BNPL, `bnpl_state` PDA. */
 export function allowedBuyerPda(
   programId: PublicKey,
   poolState: PublicKey,

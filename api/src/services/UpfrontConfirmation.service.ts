@@ -10,6 +10,7 @@ import {
   markUpfrontPurchaseConfirmed,
 } from "../models/upfront-purchase.model";
 import { HttpError } from "../middleware/errorHandler";
+import { PurchaseFlow, purchaseFlowInfo } from "../utils/purchase-flow-log";
 
 export class UpfrontConfirmationService {
   static async confirmPurchase(
@@ -29,6 +30,18 @@ export class UpfrontConfirmationService {
         "UPFRONT_ROW_NOT_FOUND"
       );
     }
+
+    purchaseFlowInfo(
+      "HTTP upfront confirm: verificando tx",
+      PurchaseFlow.UPFRONT,
+      "http_confirm_start",
+      {
+        item_sale_id: itemSaleId,
+        company_id: companyId,
+        used_digest_pda: up.used_digest_pda,
+        signature: signature.slice(0, 20) + "…",
+      }
+    );
 
     const conn = getConnection();
     const parsed = await conn.getParsedTransaction(signature, {
@@ -52,5 +65,14 @@ export class UpfrontConfirmationService {
     await insertItemSaleTransaction(sale.id, sale.network_id, signature);
     await markItemSalePaidUpfront(sale.id);
     await markUpfrontPurchaseConfirmed(itemSaleId, signature);
+    purchaseFlowInfo(
+      "HTTP upfront confirm: venta marcada pagada en BD",
+      PurchaseFlow.UPFRONT,
+      "http_confirm_ok",
+      {
+        item_sale_id: itemSaleId,
+        signature: signature.slice(0, 20) + "…",
+      }
+    );
   }
 }

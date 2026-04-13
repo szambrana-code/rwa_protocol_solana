@@ -329,6 +329,18 @@ export async function logStartupDiagnostics(
 
   const alt = process.env.BNPL_PURCHASE_ALT_ADDRESS?.trim();
   line(`ALT v0 compra BNPL (BNPL_PURCHASE_ALT_ADDRESS): ${alt || "(no definido)"}`);
+  const autoExt = process.env.BNPL_ALT_AUTO_EXTEND?.trim().toLowerCase();
+  const autoOn = autoExt === "1" || autoExt === "true" || autoExt === "yes";
+  line(
+    `BNPL ALT auto-extend: ${
+      autoOn ? "activo" : "off"
+    } (BNPL_ALT_AUTO_EXTEND) — autoridad: ${
+      process.env.BNPL_ALT_AUTHORITY_KEYPAIR_PATH?.trim() ||
+      (process.env.BNPL_ALT_AUTHORITY_KEYPAIR_BASE64?.trim()
+        ? "(base64)"
+        : "(no configurada)")
+    }`
+  );
 
   line("— Programas RWA: program id · fuente · IDL —");
   for (const row of PROGRAM_ID_ROWS) {

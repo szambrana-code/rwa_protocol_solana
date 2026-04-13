@@ -4,7 +4,7 @@
  */
 
 import "dotenv/config";
-import jwt from "jsonwebtoken";
+import jwt, { type SignOptions } from "jsonwebtoken";
 
 async function main(): Promise<void> {
   const secret = process.env.JWT_MERSO_SECRET?.trim();
@@ -13,7 +13,11 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const expiresIn = process.env.JWT_ADMIN_EXPIRES_IN || "12h";
+  const rawExpires = process.env.JWT_ADMIN_EXPIRES_IN?.trim();
+  const expiresIn: SignOptions["expiresIn"] =
+    rawExpires && rawExpires.length > 0
+      ? (rawExpires as SignOptions["expiresIn"])
+      : "12h";
   const token = jwt.sign({ type: "admin" }, secret, { expiresIn });
 
   console.log("Token (Authorization: Bearer <token>):");

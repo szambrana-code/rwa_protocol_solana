@@ -2,17 +2,24 @@
 import { PublicKey } from "@solana/web3.js";
 import type { Program } from "@coral-xyz/anchor";
 import {
+  getBnplProgramForDeploymentRow,
   getUpfrontProgramForDeploymentRow,
   loadBnplProgramsFromDeployment,
 } from "../config/bnpl-programs";
-import { listAllDeployments, type DeploymentRow } from "../models/deployment.model";
+import {
+  getDeploymentById,
+  listAllDeployments,
+  type DeploymentRow,
+} from "../models/deployment.model";
 import {
   findLoanByChainKeys,
   updateLoanOnChainSnapshot,
   type LoanOnChainSnapshot,
+  type LoanRow,
 } from "../models/loan.model";
 import { findUpfrontItemSaleByBuyerItemDeployment } from "../models/item-sale.model";
 import { logger } from "../utils/logger";
+import { PurchaseFlow, purchaseFlowInfo } from "../utils/purchase-flow-log";
 
 const LOG = "[RWA API][BlockchainEvent]";
 
@@ -103,6 +110,35 @@ export class BlockchainEventService {
     };
   }
 
+  /** Lee `BnplLoan` on-chain (cuotas, impagos, completado) — misma fuente que `PaymentMonitorService`. */
+  private static async fetchBnplLoanSnapshotFromChain(
+    loan: LoanRow
+  ): Promise<LoanOnChainSnapshot | null> {
+    const dep = await getDeploymentById(loan.deployment_id);
+    if (!dep) {
+      return null;
+    }
+    try {
+      const program = getBnplProgramForDeploymentRow(dep);
+      const pda = new PublicKey(loan.loan_pda);
+      const acc: any = await (program.account as any).bnplLoan.fetch(pda);
+      return {
+        installments_remaining: Number(
+          acc.installmentsRemaining ?? acc.installments_remaining
+        ),
+        unpayment_number: Number(acc.unpaymentNumber ?? acc.unpayment_number),
+        loan_completed_on_chain: Boolean(acc.completed),
+      };
+    } catch (e: unknown) {
+      logger.debug(`${LOG} fetchBnplLoanSnapshotFromChain falló`, {
+        loan_id: loan.id,
+        loan_pda: loan.loan_pda,
+        err: e instanceof Error ? e.message : String(e),
+      });
+      return null;
+    }
+  }
+
   /**
    * @returns true si hay listeners WebSocket activos; false si se omitió (p. ej. deployments vacía).
    */
@@ -172,8 +208,18 @@ export class BlockchainEventService {
           logger.debug(`${LOG} bnplPurchaseOpened duplicado: ${id}`);
           return;
         }
+        const loan = await findLoanByChainKeys({
+          customer_wallet: customer,
+          buyer_wallet: buyer,
+          item_id: itemId,
+          item_mint: mint,
+          network_id: networkId,
+        });
         logger.info(`${LOG} bnplPurchaseOpened`, {
           event_type: "bnpl_purchase_opened",
+          purchase_flow: PurchaseFlow.BNPL,
+          flow_step: "onchain_open_bnpl",
+          loan_db_id: loan?.id ?? null,
           customer_wallet: customer,
           buyer_wallet: buyer,
           item_id: itemId,
@@ -182,15 +228,10 @@ export class BlockchainEventService {
           split_payment: String(ev.splitPayment ?? ev.split_payment ?? ""),
           network_id: networkId,
         });
-        const loan = await findLoanByChainKeys({
-          customer_wallet: customer,
-          buyer_wallet: buyer,
-          item_id: itemId,
-          item_mint: mint,
-          network_id: networkId,
-        });
         if (!loan) {
           logger.warn(`${LOG} bnplPurchaseOpened: préstamo no encontrado en BD`, {
+            purchase_flow: PurchaseFlow.BNPL,
+            flow_step: "onchain_open_bnpl_no_db_row",
             customer_wallet: customer,
             buyer_wallet: buyer,
             item_id: itemId,
@@ -201,6 +242,8 @@ export class BlockchainEventService {
       this.register(program, "bnplPoolLegCompleted", (ev) => {
         logger.info(`${LOG} bnplPoolLegCompleted`, {
           event_type: "bnpl_pool_leg_completed",
+          purchase_flow: PurchaseFlow.BNPL,
+          flow_step: "onchain_pool_leg_completed",
           customer_wallet: pkField(ev, "customerWallet", "customer_wallet"),
           buyer_wallet: pkField(ev, "user", "user"),
           item_id: itemIdStr(ev),
@@ -218,6 +261,8 @@ export class BlockchainEventService {
       this.register(program, "paymentAuthorityDelegated", (ev) => {
         logger.info(`${LOG} paymentAuthorityDelegated`, {
           event_type: "payment_authority_delegated",
+          purchase_flow: PurchaseFlow.BNPL,
+          flow_step: "onchain_payment_authority_delegated",
           customer_wallet: pkField(ev, "customerWallet", "customer_wallet"),
           buyer_wallet: pkField(ev, "user", "user"),
           item_id: itemIdStr(ev),
@@ -239,8 +284,18 @@ export class BlockchainEventService {
         if (!this.rememberEvent(id)) {
           return;
         }
+        const loan = await findLoanByChainKeys({
+          customer_wallet: customer,
+          buyer_wallet: buyer,
+          item_id: itemId,
+          item_mint: mint,
+          network_id: networkId,
+        });
         logger.info(`${LOG} rwaPortionPaid`, {
           event_type: "rwa_portion_paid",
+          purchase_flow: PurchaseFlow.BNPL_PORTION,
+          flow_step: "onchain_portion_paid",
+          loan_db_id: loan?.id ?? null,
           customer_wallet: customer,
           buyer_wallet: buyer,
           item_id: itemId,
@@ -249,23 +304,39 @@ export class BlockchainEventService {
           pool_vault: pkField(ev, "poolVault", "pool_vault"),
           network_id: networkId,
         });
-        const loan = await findLoanByChainKeys({
-          customer_wallet: customer,
-          buyer_wallet: buyer,
-          item_id: itemId,
-          item_mint: mint,
-          network_id: networkId,
-        });
         if (!loan) {
-          logger.warn(`${LOG} rwaPortionPaid: préstamo no encontrado en BD`);
+          logger.warn(`${LOG} rwaPortionPaid: préstamo no encontrado en BD`, {
+            purchase_flow: PurchaseFlow.BNPL_PORTION,
+            flow_step: "portion_paid_no_db_row",
+            customer_wallet: customer,
+            buyer_wallet: buyer,
+            item_id: itemId,
+            network_id: networkId,
+          });
           return;
         }
-        const snap: LoanOnChainSnapshot = {
+        const fromChain = await BlockchainEventService.fetchBnplLoanSnapshotFromChain(
+          loan
+        );
+        const snap: LoanOnChainSnapshot = fromChain ?? {
           installments_remaining: inst,
           unpayment_number: loan.unpayment_number ?? 0,
-          loan_completed_on_chain: inst === 0 || loan.loan_completed_on_chain,
+          loan_completed_on_chain: inst === 0 || Boolean(loan.loan_completed_on_chain),
         };
         await updateLoanOnChainSnapshot(loan.id, snap);
+        purchaseFlowInfo(
+          "Cuota/impago/completado sincronizado en BD (evento + lectura BnplLoan)",
+          PurchaseFlow.BNPL_PORTION,
+          "db_installments_synced_from_event",
+          {
+            loan_id: loan.id,
+            loan_pda: loan.loan_pda,
+            installments_remaining: snap.installments_remaining,
+            unpayment_number: snap.unpayment_number,
+            loan_completed_on_chain: snap.loan_completed_on_chain,
+            snapshot_source: fromChain ? "chain" : "event_fallback",
+          }
+        );
       });
 
       this.register(program, "rwaUnpaymentRecorded", async (ev) => {
@@ -295,12 +366,23 @@ export class BlockchainEventService {
           network_id: networkId,
         });
         if (!loan) {
+          logger.warn(`${LOG} rwaUnpaymentRecorded: préstamo no encontrado en BD`, {
+            purchase_flow: PurchaseFlow.BNPL_PORTION,
+            flow_step: "unpayment_no_db_row",
+            customer_wallet: customer,
+            buyer_wallet: buyer,
+            item_id: itemId,
+            network_id: networkId,
+          });
           return;
         }
-        const snap: LoanOnChainSnapshot = {
-          installments_remaining: loan.installments_remaining ?? 4,
+        const fromChain = await BlockchainEventService.fetchBnplLoanSnapshotFromChain(
+          loan
+        );
+        const snap: LoanOnChainSnapshot = fromChain ?? {
+          installments_remaining: loan.installments_remaining ?? 0,
           unpayment_number: un,
-          loan_completed_on_chain: loan.loan_completed_on_chain,
+          loan_completed_on_chain: Boolean(loan.loan_completed_on_chain),
         };
         await updateLoanOnChainSnapshot(loan.id, snap);
       });
@@ -336,9 +418,23 @@ export class BlockchainEventService {
           network_id: networkId,
         });
         if (!loan) {
+          logger.warn(
+            `${LOG} rwaLoanLiquidatedByUnpayment: préstamo no encontrado en BD`,
+            {
+              purchase_flow: PurchaseFlow.BNPL_PORTION,
+              flow_step: "liquidation_no_db_row",
+              customer_wallet: customer,
+              buyer_wallet: buyer,
+              item_id: itemId,
+              network_id: networkId,
+            }
+          );
           return;
         }
-        const snap: LoanOnChainSnapshot = {
+        const fromChain = await BlockchainEventService.fetchBnplLoanSnapshotFromChain(
+          loan
+        );
+        const snap: LoanOnChainSnapshot = fromChain ?? {
           installments_remaining: loan.installments_remaining ?? 0,
           unpayment_number: un,
           loan_completed_on_chain: true,
@@ -444,6 +540,8 @@ export class BlockchainEventService {
       }
       logger.info(`${LOG} itemSold`, {
         event_type: "upfront_item_sold",
+        purchase_flow: PurchaseFlow.UPFRONT,
+        flow_step: "onchain_item_sold",
         customer_wallet: customer,
         buyer_wallet: buyer,
         item_id: itemId,
@@ -463,6 +561,8 @@ export class BlockchainEventService {
         } else {
           logger.info(`${LOG} itemSold correlacionado con item_sales`, {
             event_type: "upfront_item_sold_matched",
+            purchase_flow: PurchaseFlow.UPFRONT,
+            flow_step: "onchain_item_sold_db_matched",
             item_sale_id: sale.id,
             item_sale_status: sale.status,
             network_id: networkId,

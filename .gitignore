@@ -16,3 +16,4 @@ scripts/squads/.create-key-devnet.json
 .env-localnet
 .env.rwa.pdas.snippet
 output/
+scripts/state/preconfig-rwa-purchase.json

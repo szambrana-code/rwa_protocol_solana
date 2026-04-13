@@ -81,6 +81,54 @@ export async function ensureSignerFundedIfLocal(
   await connection.confirmTransaction(sig, "confirmed");
 }
 
+/** RPC público devnet (no validador local). */
+function rpcLooksLikePublicDevnet(url: string): boolean {
+  try {
+    const h = new URL(url).hostname.toLowerCase();
+    if (h === "localhost" || h === "127.0.0.1" || h === "::1") {
+      return false;
+    }
+    return h.includes("devnet");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * En devnet público, si la cuenta tiene pocos lamports (fees / rent), pide airdrop.
+ * Desactivar: `SCRIPT_SKIP_DEVNET_AIRDROP=1`.
+ */
+export async function ensureWalletSolMinDevnet(
+  connection: Connection,
+  publicKey: PublicKey,
+  minLamports = 50_000_000
+): Promise<void> {
+  const url = process.env.ANCHOR_PROVIDER_URL ?? "";
+  if (!rpcLooksLikePublicDevnet(url)) return;
+  if (process.env.SCRIPT_SKIP_DEVNET_AIRDROP === "1") return;
+
+  const bal = await connection.getBalance(publicKey);
+  if (bal >= minLamports) return;
+
+  const need = Math.min(
+    Math.max(minLamports - bal, LAMPORTS_PER_SOL),
+    2 * LAMPORTS_PER_SOL
+  );
+  console.warn(
+    `Devnet: ${publicKey.toBase58()} tiene ${bal} lamports; pidiendo airdrop de ${need}…`
+  );
+  try {
+    const sig = await connection.requestAirdrop(publicKey, need);
+    await connection.confirmTransaction(sig, "confirmed");
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    throw new Error(
+      `No se pudo asegurar SOL en devnet para ${publicKey.toBase58()}: ${msg}. ` +
+        `Fondea manualmente (p. ej. solana airdrop 1 ${publicKey.toBase58()} --url devnet) o define SCRIPT_SKIP_DEVNET_AIRDROP=1.`
+    );
+  }
+}
+
 export function getProviderForKeypair(
   kp: Keypair,
   connection: Connection

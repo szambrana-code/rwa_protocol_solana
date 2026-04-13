@@ -12,6 +12,12 @@ import { PurchaseReconciliationService } from "../services/PurchaseReconciliatio
 import { UpfrontConfirmationService } from "../services/UpfrontConfirmation.service";
 import { UpfrontPurchaseService } from "../services/UpfrontPurchase.service";
 import { logger } from "../utils/logger";
+import {
+  PurchaseFlow,
+  type PurchaseFlowTag,
+  purchaseFlowInfo,
+  purchaseFlowWarn,
+} from "../utils/purchase-flow-log";
 import { EmailService } from "../services/Email.service";
 import { getLoanByIdForCompany } from "../models/loan.model";
 import { getItemSaleByIdForCompany } from "../models/item-sale.model";
@@ -56,6 +62,8 @@ export class BnplController {
       res.status(400).json({ error: "Invalid userAddress" });
       return;
     }
+
+    let purchaseFlowForErrors: PurchaseFlowTag = PurchaseFlow.BNPL;
 
     try {
       const company = await getCompanyById(companyId);
@@ -109,6 +117,19 @@ export class BnplController {
           ? String(paymentMode).toUpperCase()
           : String(company.default_payment_mode).toUpperCase();
       const isUpfront = modeRaw === "UPFRONT";
+      purchaseFlowForErrors = isUpfront ? PurchaseFlow.UPFRONT : PurchaseFlow.BNPL;
+
+      purchaseFlowInfo(
+        "POST /merso-buy-item aceptado; armando transacción",
+        purchaseFlowForErrors,
+        "http_request",
+        {
+          company_id: companyId,
+          payment_mode: isUpfront ? "UPFRONT" : "PNPL",
+          item_id: String(itemIdBn),
+          user_address: buyerPk.toBase58(),
+        }
+      );
 
       if (isUpfront) {
         const result = await UpfrontPurchaseService.buildUpfrontPurchaseTransaction({
@@ -160,6 +181,16 @@ export class BnplController {
         }
         return;
       }
+
+      purchaseFlowInfo(
+        "Modo PNPL: delegando build v0+ALT",
+        PurchaseFlow.BNPL,
+        "http_build_bnpl",
+        {
+          company_id: companyId,
+          item_id: String(itemIdBn),
+        }
+      );
 
       const result = await BnplPurchaseService.buildPurchaseTransactionV0({
         companyId,
@@ -215,6 +246,17 @@ export class BnplController {
       }
     } catch (err) {
       if (err instanceof HttpError) {
+        purchaseFlowWarn(
+          "POST /merso-buy-item rechazado (HttpError)",
+          purchaseFlowForErrors,
+          "http_error",
+          {
+            status: err.statusCode,
+            code: err.code,
+            message: err.message,
+            company_id: companyId,
+          }
+        );
         res.status(err.statusCode).json({ error: err.message, code: err.code });
         return;
       }
@@ -241,6 +283,15 @@ export class BnplController {
       res.status(400).json({ error: "itemSaleId y signature son obligatorios" });
       return;
     }
+    purchaseFlowInfo(
+      "POST /merso-upfront-confirm",
+      PurchaseFlow.UPFRONT,
+      "http_confirm_route",
+      {
+        company_id: companyId,
+        item_sale_id: itemSaleId,
+      }
+    );
     try {
       await UpfrontConfirmationService.confirmPurchase(
         itemSaleId,
@@ -267,9 +318,26 @@ export class BnplController {
           );
         }
       }
+      purchaseFlowInfo(
+        "POST /merso-upfront-confirm OK",
+        PurchaseFlow.UPFRONT,
+        "http_confirm_response_ok",
+        {
+          item_sale_id: itemSaleId,
+        }
+      );
       res.json({ success: true });
     } catch (err) {
       if (err instanceof HttpError) {
+        purchaseFlowWarn(
+          "POST /merso-upfront-confirm HttpError",
+          PurchaseFlow.UPFRONT,
+          "http_confirm_error",
+          {
+            code: err.code,
+            message: err.message,
+          }
+        );
         res.status(err.statusCode).json({ error: err.message, code: err.code });
         return;
       }
@@ -293,6 +361,15 @@ export class BnplController {
       res.status(400).json({ error: "loanId y signature son obligatorios" });
       return;
     }
+    purchaseFlowInfo(
+      "POST /merso-bnpl-confirm",
+      PurchaseFlow.BNPL,
+      "http_confirm_route",
+      {
+        company_id: companyId,
+        loan_id: loanId,
+      }
+    );
     try {
       await PurchaseReconciliationService.confirmPurchase(loanId, companyId, signature);
       const loan = await getLoanByIdForCompany(loanId, companyId);
@@ -316,9 +393,27 @@ export class BnplController {
           );
         }
       }
+      purchaseFlowInfo(
+        "POST /merso-bnpl-confirm OK",
+        PurchaseFlow.BNPL,
+        "http_confirm_response_ok",
+        {
+          loan_id: loanId,
+        }
+      );
       res.json({ success: true });
     } catch (err) {
       if (err instanceof HttpError) {
+        purchaseFlowWarn(
+          "POST /merso-bnpl-confirm HttpError",
+          PurchaseFlow.BNPL,
+          "http_confirm_error",
+          {
+            code: err.code,
+            message: err.message,
+            loan_id: loanId,
+          }
+        );
         res.status(err.statusCode).json({ error: err.message, code: err.code });
         return;
       }
