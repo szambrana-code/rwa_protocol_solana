@@ -22,6 +22,7 @@ import { PaymentMonitorWorker } from "./workers/PaymentMonitor.worker";
 import { BlockchainEventService } from "./services/BlockchainEvent.service";
 import { logger } from "./utils/logger";
 import { logStartupDiagnostics } from "./utils/startup-diagnostics";
+import { primeRpcConnectionFromChain } from "./config/solana";
 
 dotenv.config();
 dotenv.config({ path: path.resolve(__dirname, "../../.env"), override: true });
@@ -142,6 +143,8 @@ async function start(): Promise<void> {
   try {
     await connectDatabase();
     logger.info("[RWA API] Base de datos lista");
+
+    await primeRpcConnectionFromChain();
 
     const enableBlockchainEvents = process.env.ENABLE_BLOCKCHAIN_EVENTS !== "false";
     let blockchainListening = false;

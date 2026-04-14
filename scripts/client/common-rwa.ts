@@ -195,16 +195,162 @@ export function getTestCustomerWallet(): { keypair: Keypair; address: string } {
   );
 }
 
+const DEFAULT_PUBLIC_DEVNET_WS = "wss://api.devnet.solana.com/";
+
+/**
+ * Misma idea que `connectionConfigForHttpRpc` en la API: WSS de Helius devnet suele dar 520;
+ * `confirmTransaction` abre WebSocket → usar WSS público Solana devnet (misma red).
+ * Desactivar: `RWA_API_WS_FALLBACK_TO_PUBLIC_DEVNET=0` o `RWA_CLIENT_WS_FALLBACK_TO_PUBLIC_DEVNET=0`.
+ */
+function clientConnectionConfig(
+  httpUrl: string,
+  confirmMs: number
+): {
+  commitment: "confirmed";
+  httpAgent: false;
+  confirmTransactionInitialTimeout: number;
+  wsEndpoint?: string;
+} {
+  const base = {
+    commitment: "confirmed" as const,
+    httpAgent: false as const,
+    confirmTransactionInitialTimeout: confirmMs,
+  };
+  if (
+    process.env.RWA_API_WS_FALLBACK_TO_PUBLIC_DEVNET === "0" ||
+    process.env.RWA_CLIENT_WS_FALLBACK_TO_PUBLIC_DEVNET === "0"
+  ) {
+    return base;
+  }
+  if (!/devnet\.helius-rpc\.com/i.test(httpUrl)) {
+    return base;
+  }
+  let ws = process.env.RWA_DEVNET_WS_URL?.trim() || DEFAULT_PUBLIC_DEVNET_WS;
+  if (!/^wss?:\/\//i.test(ws)) {
+    ws = `wss://${ws.replace(/^\/+/, "")}`;
+  }
+  if (!ws.endsWith("/")) {
+    ws = `${ws}/`;
+  }
+  return { ...base, wsEndpoint: ws };
+}
+
 export function makeConnection(): Connection {
   loadRootEnv();
   const raw = process.env.RWA_CLIENT_CONFIRM_TX_TIMEOUT_MS?.trim();
   const parsed = raw ? parseInt(raw, 10) : NaN;
   const confirmMs =
     Number.isFinite(parsed) && parsed >= 5000 ? parsed : 120_000;
-  return new Connection(getRpcUrl(), {
-    commitment: "confirmed",
-    confirmTransactionInitialTimeout: confirmMs,
-  });
+  const url = getRpcUrl();
+  return new Connection(url, clientConnectionConfig(url, confirmMs));
+}
+
+function sleepRpc(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function isClientTransientRpc(e: unknown): boolean {
+  const msg = (e instanceof Error ? e.message : String(e)).toLowerCase();
+  return (
+    msg.includes("502") ||
+    msg.includes("503") ||
+    msg.includes("504") ||
+    msg.includes("service unavailable") ||
+    msg.includes("-32603") ||
+    msg.includes("429") ||
+    msg.includes("econnreset") ||
+    msg.includes("etimedout") ||
+    msg.includes("socket hang up") ||
+    msg.includes("fetch failed") ||
+    msg.includes("timeout")
+  );
+}
+
+async function sendWithTransientRpcRetries(
+  sendOnce: () => Promise<string>
+): Promise<string> {
+  let last: unknown;
+  for (let t = 0; t < 3; t++) {
+    try {
+      return await sendOnce();
+    } catch (e) {
+      last = e;
+      if (!isClientTransientRpc(e) || t === 2) {
+        throw e;
+      }
+      await sleepRpc(500 * (t + 1));
+    }
+  }
+  throw last instanceof Error ? last : new Error(String(last));
+}
+
+/**
+ * Igual que la API: si Helius (o el RPC de `getRpcUrl()`) devuelve 503/-32603, prueba
+ * `https://api.devnet.solana.com` y reintentos breves antes de fallar.
+ */
+export async function makeResilientConnection(): Promise<Connection> {
+  loadRootEnv();
+  const raw = process.env.RWA_CLIENT_CONFIRM_TX_TIMEOUT_MS?.trim();
+  const parsed = raw ? parseInt(raw, 10) : NaN;
+  const confirmMs =
+    Number.isFinite(parsed) && parsed >= 5000 ? parsed : 120_000;
+
+  const primary = getRpcUrl().trim();
+  const chain: string[] = [];
+  const add = (u: string) => {
+    const t = u.trim();
+    if (t && !chain.includes(t)) chain.push(t);
+  };
+  add(primary);
+  const devnetLike =
+    /devnet|api\.devnet\.solana\.com/i.test(primary) ||
+    process.env.CLUSTER === "devnet" ||
+    (process.env.ANCHOR_PROVIDER_URL || "").includes("devnet");
+  if (devnetLike) {
+    add("https://api.devnet.solana.com");
+  }
+
+  const backoffMs = Math.max(
+    0,
+    parseInt(process.env.RWA_CLIENT_RPC_FALLBACK_BACKOFF_MS || "400", 10)
+  );
+  const perUrl = Math.max(
+    1,
+    parseInt(process.env.RWA_CLIENT_RPC_FALLBACK_RETRIES_PER_URL || "2", 10)
+  );
+
+  let last: unknown;
+  urlLoop: for (let i = 0; i < chain.length; i++) {
+    const conn = new Connection(
+      chain[i],
+      clientConnectionConfig(chain[i], confirmMs)
+    );
+    for (let a = 0; a < perUrl; a++) {
+      try {
+        await conn.getVersion();
+        return conn;
+      } catch (e) {
+        last = e;
+        if (!isClientTransientRpc(e)) {
+          throw e;
+        }
+        if (a + 1 < perUrl && backoffMs > 0) {
+          await sleepRpc(backoffMs);
+          continue;
+        }
+        if (i + 1 < chain.length) {
+          console.warn(
+            `[client-rwa] RPC transitorio; siguiente nodo ${i + 2}/${
+              chain.length
+            }`
+          );
+          continue urlLoop;
+        }
+        throw e;
+      }
+    }
+  }
+  throw last instanceof Error ? last : new Error(String(last));
 }
 
 /**
@@ -228,10 +374,12 @@ export async function sendTransactionBase64(
   if (versioned !== undefined) {
     versioned.sign([signer]);
     try {
-      return await connection.sendTransaction(versioned, {
-        skipPreflight: false,
-        maxRetries: 3,
-      });
+      return await sendWithTransientRpcRetries(() =>
+        connection.sendTransaction(versioned!, {
+          skipPreflight: false,
+          maxRetries: 3,
+        })
+      );
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (/TransferFailed|6014|0x177e|Token transfer failed/i.test(msg)) {
@@ -274,10 +422,12 @@ export async function sendTransactionBase64(
   try {
     const tx = Transaction.from(buf);
     tx.sign(signer);
-    return await connection.sendRawTransaction(tx.serialize(), {
-      skipPreflight: false,
-      maxRetries: 3,
-    });
+    return await sendWithTransientRpcRetries(() =>
+      connection.sendRawTransaction(tx.serialize(), {
+        skipPreflight: false,
+        maxRetries: 3,
+      })
+    );
   } catch (legacyErr) {
     const lmsg =
       legacyErr instanceof Error ? legacyErr.message : String(legacyErr);

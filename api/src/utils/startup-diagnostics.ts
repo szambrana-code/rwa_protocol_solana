@@ -8,7 +8,9 @@ import {
   getCommitment,
   getConnection,
   getMasterProgramId,
+  resolveRpcEndpointChain,
   resolveRpcEndpointWithSource,
+  withRpcFallback,
 } from "../config/solana";
 import {
   BLOCKCHAIN_LISTENER_EVENTS_BNPL,
@@ -181,12 +183,22 @@ export async function logStartupDiagnostics(
     } else {
       line(`Endpoint RPC: ${maskedRpc}`);
     }
+    const chain = resolveRpcEndpointChain();
+    if (chain.length > 1) {
+      line(
+        `RPC respaldo arranque (${chain.length} URLs): ${chain
+          .map((u) => maskRpcUrl(u))
+          .join(" → ")}`
+      );
+    }
     try {
-      const ver = await solanaConn.getVersion();
+      const ver = await withRpcFallback((c) => c.getVersion());
       line(`getVersion OK: ${JSON.stringify(ver)}`);
     } catch (e) {
-      logger.warn(
-        `${BANNER} getVersion falló: ${e instanceof Error ? e.message : String(e)}`
+      logger.info(
+        `${BANNER} getVersion no respondió en ningún nodo de la cadena (no bloquea la API): ${
+          e instanceof Error ? e.message : String(e)
+        }`
       );
     }
   } catch (e) {
@@ -296,30 +308,31 @@ export async function logStartupDiagnostics(
     line(
       "roles_state on-chain: comprobando en segundo plano (no retrasa el puerto HTTP)…"
     );
-    const conn = solanaConn;
     const pda = rolesPda;
     const ms = rolesProbeMs;
     void (async () => {
       try {
-        const acctPromise = conn.getAccountInfo(pda, { commitment: "processed" });
-        const timeoutPromise = new Promise<never>((_, rej) => {
-          setTimeout(
-            () =>
-              rej(
-                new Error(`timeout ${ms}ms (STARTUP_ROLES_STATE_RPC_MS / RPC lento)`)
-              ),
-            ms
-          );
+        const info = await withRpcFallback(async (c) => {
+          const acctPromise = c.getAccountInfo(pda, { commitment: "processed" });
+          const timeoutPromise = new Promise<never>((_, rej) => {
+            setTimeout(
+              () =>
+                rej(
+                  new Error(`timeout ${ms}ms (STARTUP_ROLES_STATE_RPC_MS / RPC lento)`)
+                ),
+              ms
+            );
+          });
+          return await Promise.race([acctPromise, timeoutPromise]);
         });
-        const info = await Promise.race([acctPromise, timeoutPromise]);
         logger.info(
           `${BANNER} roles_state on-chain: ${
             info ? "cuenta presente" : "sin cuenta (no init)"
           }`
         );
       } catch (e) {
-        logger.warn(
-          `${BANNER} roles_state getAccountInfo: ${
+        logger.info(
+          `${BANNER} roles_state getAccountInfo omitido (RPC no disponible en la cadena; no bloquea la API): ${
             e instanceof Error ? e.message : String(e)
           }`
         );

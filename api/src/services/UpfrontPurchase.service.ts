@@ -5,7 +5,7 @@ import {
   loadUpfrontProgramsFromDeployment,
   type UpfrontDeploymentAddresses,
 } from "../config/upfront-programs";
-import { getCommitment, getConnection } from "../config/solana";
+import { getCommitment, withRpcFallback } from "../config/solana";
 import {
   authorizationUsedDigestPda,
   masterStatePda,
@@ -84,9 +84,12 @@ export class UpfrontPurchaseService {
 
     const relayer = loadRelayerKeypair();
     const executor = loadExecutorKeypair();
-    const connection = getConnection();
+    const connection = await withRpcFallback(async (c) => {
+      await c.getVersion();
+      return c;
+    });
 
-    const progs = loadUpfrontProgramsFromDeployment(params.deployment);
+    const progs = loadUpfrontProgramsFromDeployment(params.deployment, connection);
     const { authorization: auth, upfront } = progs;
     const { ids } = progs;
 

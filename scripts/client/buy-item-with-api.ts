@@ -13,7 +13,7 @@ import {
   loadRootEnv,
   getApiUrl,
   getUserWallet,
-  makeConnection,
+  makeResilientConnection,
   apiJson,
   sendTransactionBase64,
 } from "./common-rwa";
@@ -67,7 +67,7 @@ async function main(): Promise<void> {
 
   const { keypair, address } = getUserWallet();
   const apiUrl = getApiUrl();
-  const connection = makeConnection();
+  const connection = await makeResilientConnection();
 
   const body: Record<string, unknown> = {
     itemId,

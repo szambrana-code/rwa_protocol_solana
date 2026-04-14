@@ -22,6 +22,40 @@ import {
 loadEnvFileOptional();
 ensureAnchorEnvDefaults();
 
+const DEFAULT_PUBLIC_DEVNET_WS = "wss://api.devnet.solana.com/";
+
+/**
+ * Helius WSS devnet suele responder 520; `confirmTransaction` usa WebSocket.
+ * Misma convención que `scripts/client/common-rwa.ts` y la API.
+ */
+function connectionConfigForHttpRpc(httpUrl: string): {
+  commitment: "confirmed";
+  httpAgent: false;
+  wsEndpoint?: string;
+} {
+  const base = {
+    commitment: "confirmed" as const,
+    httpAgent: false as const,
+  };
+  if (
+    process.env.RWA_API_WS_FALLBACK_TO_PUBLIC_DEVNET === "0" ||
+    process.env.RWA_CLIENT_WS_FALLBACK_TO_PUBLIC_DEVNET === "0"
+  ) {
+    return base;
+  }
+  if (!/devnet\.helius-rpc\.com/i.test(httpUrl)) {
+    return base;
+  }
+  let ws = process.env.RWA_DEVNET_WS_URL?.trim() || DEFAULT_PUBLIC_DEVNET_WS;
+  if (!/^wss?:\/\//i.test(ws)) {
+    ws = `wss://${ws.replace(/^\/+/, "")}`;
+  }
+  if (!ws.endsWith("/")) {
+    ws = `${ws}/`;
+  }
+  return { ...base, wsEndpoint: ws };
+}
+
 export function expandWalletPath(walletPath: string): string {
   const expanded = expandHome(walletPath);
   return path.isAbsolute(expanded)
@@ -40,7 +74,7 @@ export function loadKeypairFromFile(filePath: string): Keypair {
 
 export async function getConnection(): Promise<Connection> {
   const url = process.env.ANCHOR_PROVIDER_URL!;
-  const connection = new Connection(url, "confirmed");
+  const connection = new Connection(url, connectionConfigForHttpRpc(url));
   await connection.getVersion();
   return connection;
 }
