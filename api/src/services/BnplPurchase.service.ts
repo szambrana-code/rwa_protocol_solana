@@ -2,6 +2,7 @@
 import * as anchor from "@coral-xyz/anchor";
 import {
   AddressLookupTableProgram,
+  Connection,
   PublicKey,
   SystemProgram,
   TransactionMessage,
@@ -16,11 +17,7 @@ import {
   loadBnplProgramsFromDeployment,
   type DeploymentAddresses,
 } from "../config/bnpl-programs";
-import {
-  getConnection,
-  getCommitment,
-  resolveRpcEndpointWithSource,
-} from "../config/solana";
+import { getCommitment, withRpcFallback } from "../config/solana";
 import {
   allowedBuyerPda,
   authorizationUsedDigestPda,
@@ -69,10 +66,9 @@ function dedupePubkeys(keys: PublicKey[]): PublicKey[] {
 /** Por debajo, `AddressLookupTableAccount.deserialize` revienta con buffer OOB. */
 const ALT_ACCOUNT_MIN_DATA_LEN = 56;
 
-async function fetchLookupTable(altAddress: PublicKey) {
-  const connection = getConnection();
+async function fetchLookupTable(altAddress: PublicKey, connection: Connection) {
   const commitment = getCommitment();
-  const { url: rpcUrl } = resolveRpcEndpointWithSource();
+  const rpcUrl = connection.rpcEndpoint;
 
   const info = await connection.getAccountInfo(altAddress, commitment);
   if (!info) {
@@ -134,11 +130,12 @@ function keysMissingFromAlt(
  */
 async function fetchAltUntilKeysPresent(
   altAddress: PublicKey,
-  keysRequiredInAlt: PublicKey[]
+  keysRequiredInAlt: PublicKey[],
+  connection: Connection
 ): Promise<LoadedAltAccount> {
   let lastMissing = keysRequiredInAlt;
   for (let attempt = 0; attempt < ALT_RPC_SYNC_MAX_ATTEMPTS; attempt++) {
-    const altAcc = await fetchLookupTable(altAddress);
+    const altAcc = await fetchLookupTable(altAddress, connection);
     const addrs = altAcc.state.addresses;
     lastMissing = keysMissingFromAlt(keysRequiredInAlt, addrs);
     if (lastMissing.length === 0) {
@@ -184,7 +181,7 @@ function bnToBigIntLimits(v: { toString(): string }): bigint {
  * para devolver 422 claro en lugar de fallar en simulación con `UserLoansLimitReached` / diario.
  */
 async function precheckMersoLimitsForBnplPurchase(params: {
-  connection: ReturnType<typeof getConnection>;
+  connection: Connection;
   limits: anchor.Program;
   limitsProgramId: PublicKey;
   customerConfigPda: PublicKey;
@@ -347,9 +344,12 @@ export class BnplPurchaseService {
 
     const relayer = loadRelayerKeypair();
     const executor = loadExecutorKeypair();
-    const connection = getConnection();
+    const connection = await withRpcFallback(async (c) => {
+      await c.getVersion();
+      return c;
+    });
 
-    const progs = loadBnplProgramsFromDeployment(params.deployment);
+    const progs = loadBnplProgramsFromDeployment(params.deployment, connection);
     const { authorization: auth, bnpl, limits } = progs;
     const { ids } = progs;
 
@@ -652,7 +652,7 @@ export class BnplPurchaseService {
     /** `used_digest` es distinto en cada compra (nonce/precio); no puede estar precargado en la ALT. */
     const keysRequiredInAlt = purchaseAltKeys.filter((k) => !k.equals(usedDigest));
 
-    let altAcc = await fetchLookupTable(altAddress);
+    let altAcc = await fetchLookupTable(altAddress, connection);
     let missing = keysMissingFromAlt(keysRequiredInAlt, altAcc.state.addresses);
 
     purchaseFlowInfo("ALT BNPL comprobada", PurchaseFlow.BNPL, "alt_checked", {
@@ -675,7 +675,11 @@ export class BnplPurchaseService {
         altAddress,
         missing,
       });
-      altAcc = await fetchAltUntilKeysPresent(altAddress, keysRequiredInAlt);
+      altAcc = await fetchAltUntilKeysPresent(
+        altAddress,
+        keysRequiredInAlt,
+        connection
+      );
       missing = keysMissingFromAlt(keysRequiredInAlt, altAcc.state.addresses);
     }
 

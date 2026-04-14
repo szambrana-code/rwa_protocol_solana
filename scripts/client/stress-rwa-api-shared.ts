@@ -6,12 +6,19 @@ import { Connection, Keypair } from "@solana/web3.js";
 import {
   loadRootEnv,
   getApiUrl,
-  getRpcUrl,
   getUserWallet,
-  makeConnection,
+  makeResilientConnection,
   apiJson,
   sendTransactionBase64,
 } from "./common-rwa";
+
+function maskRpcUrl(u: string): string {
+  return u.includes("api-key=")
+    ? `${u.split("?")[0]}?api-key=***`
+    : u.length > 72
+    ? `${u.slice(0, 72)}…`
+    : u;
+}
 
 export interface BuyOk {
   success: boolean;
@@ -279,11 +286,11 @@ export async function runStressPurchases(
     process.env.STRESS_SKIP_CONFIRM === "true";
 
   const { keypair, address } = getUserWallet();
-  const connection = makeConnection();
+  const connection = await makeResilientConnection();
 
   console.log(`=== ${opts.bannerTitle} ===`);
   console.log("API:", apiUrl);
-  console.log("RPC:", getRpcUrl());
+  console.log("RPC (activo):", maskRpcUrl(connection.rpcEndpoint));
   console.log("Usuario:", address);
   console.log("Modo pago:", opts.paymentMode);
   console.log("Compras:", total, "concurrencia:", concurrency);
