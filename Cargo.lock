@@ -1018,6 +1018,7 @@ dependencies = [
  "anchor-lang",
  "anchor-spl",
  "merso_common",
+ "merso_pool_rwa",
  "solana-security-txt",
 ]
 

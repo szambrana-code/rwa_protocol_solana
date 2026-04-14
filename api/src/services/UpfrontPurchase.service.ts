@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Anchor IDL */
 import * as anchor from "@coral-xyz/anchor";
+import { ASSOCIATED_TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import {
   loadUpfrontProgramsFromDeployment,
@@ -9,6 +10,7 @@ import { getCommitment, withRpcFallback } from "../config/solana";
 import {
   authorizationUsedDigestPda,
   masterStatePda,
+  poolStatePda,
   rolesStatePda,
   upfrontCustomerPda,
   upfrontStatePda,
@@ -67,7 +69,7 @@ export class UpfrontPurchaseService {
     params: BuildUpfrontPurchaseParams
   ): Promise<BuildUpfrontPurchaseResult> {
     purchaseFlowInfo(
-      "Inicio construcción tx upfront (legacy)",
+      "Inicio construcción tx upfront (tx Web3 legacy, mint SPL o Token-2022)",
       PurchaseFlow.UPFRONT,
       "build_start",
       {
@@ -120,16 +122,23 @@ export class UpfrontPurchaseService {
     }
 
     const cust = await (upfront.account as any).upfrontCustomer.fetch(customerPda);
-    const st = await (upfront.account as any).upfrontState.fetch(upfrontState);
     const payoutWallet = cust.payoutWallet as PublicKey;
-    const mersoTreasury = st.mersoTreasury as PublicKey;
+
+    const poolProgramIdStr = process.env.MERSO_POOL_RWA_PROGRAM_ID?.trim();
+    if (!poolProgramIdStr) {
+      throw new Error(
+        "MERSO_POOL_RWA_PROGRAM_ID requerido para compra upfront (fee → pool)."
+      );
+    }
+    const poolProgramId = new PublicKey(poolProgramIdStr);
+    const poolState = poolStatePda(poolProgramId);
 
     const tokenProgram = await fetchTokenProgramForMint(connection, params.itemMint);
     const atas = upfrontBuyAtas({
       mint: params.itemMint,
       user: params.buyerWallet,
       payoutWallet,
-      mersoTreasury,
+      poolState,
       tokenProgram,
     });
 
@@ -138,7 +147,7 @@ export class UpfrontPurchaseService {
       await assertSplTokenAccountsForBuy(connection, tokenProgram, [
         { label: "ATA comprador", pubkey: atas.userTokenAccount },
         { label: "ATA payout cliente", pubkey: atas.customerTokenAccount },
-        { label: "ATA tesorería Merso", pubkey: atas.mersoTreasuryTokenAccount },
+        { label: "ATA vault pool (fee upfront)", pubkey: atas.poolTokenAccount },
       ]);
     }
 
@@ -181,7 +190,9 @@ export class UpfrontPurchaseService {
         params.itemMint,
         new anchor.BN(params.nonce.toString())
       )
-      .accounts({
+      // `accountsStrict`: sin resolver PDAs/cuentas encima de las ya fijadas; evita que el
+      // AccountsResolver de Anchor 0.32 altere `tokenProgram` (p. ej. mint Token-2022 → error 3008).
+      .accountsStrict({
         user: params.buyerWallet,
         mersoMasterProgram: ids.master,
         masterState,
@@ -192,10 +203,33 @@ export class UpfrontPurchaseService {
         usedDigest,
         userTokenAccount: atas.userTokenAccount,
         customerTokenAccount: atas.customerTokenAccount,
-        mersoTreasuryTokenAccount: atas.mersoTreasuryTokenAccount,
+        poolProgram: poolProgramId,
+        poolState,
+        poolTokenAccount: atas.poolTokenAccount,
+        systemProgram: SystemProgram.programId,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         tokenProgram: atas.tokenProgram,
       })
       .instruction();
+
+    if (
+      process.env.RWA_DEBUG_UPFRONT_IX === "1" ||
+      process.env.RWA_DEBUG_UPFRONT_IX === "true"
+    ) {
+      const def = upfront.idl.instructions.find((i) => i.name === "buyItemFrom");
+      const names = def?.accounts?.map((a: { name: string }) => a.name) ?? [];
+      purchaseFlowDebug(
+        "buyItemFrom: cuentas en orden (IDL)",
+        PurchaseFlow.UPFRONT,
+        "ix_buy_accounts",
+        Object.fromEntries(
+          ixBuy.keys.map((k: { pubkey: PublicKey }, i: number) => [
+            `${i}_${names[i] ?? "?"}`,
+            k.pubkey.toBase58(),
+          ])
+        )
+      );
+    }
 
     const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash(
       getCommitment()
@@ -247,7 +281,7 @@ export class UpfrontPurchaseService {
         upfrontPurchaseId,
         params.networkId,
         buildUpfrontPurchaseAccountRows({
-          ids,
+          ids: { ...ids, pool: poolProgramId },
           tokenProgram: atas.tokenProgram,
           masterState,
           rolesState,
@@ -260,10 +294,10 @@ export class UpfrontPurchaseService {
           buyerWallet: params.buyerWallet,
           customerWallet: params.customerWallet,
           payoutWallet,
-          mersoTreasury,
+          poolState,
           userTokenAccount: atas.userTokenAccount,
           customerTokenAccount: atas.customerTokenAccount,
-          mersoTreasuryTokenAccount: atas.mersoTreasuryTokenAccount,
+          poolTokenAccount: atas.poolTokenAccount,
         })
       );
     } catch (e) {

@@ -5,7 +5,7 @@
  * buy_item_from (con verify_authorization), SPL / digest / roles / pausas.
  *
  * Requisitos: .env con MERSO_MASTER_RWA_PROGRAM_ID, MERSO_AUTHORIZATION_RWA_PROGRAM_ID,
- * MERSO_UPFRONT_RWA_PROGRAM_ID; master + upfront inicializados (deploy scripts); localnet con SOL.
+ * MERSO_UPFRONT_RWA_PROGRAM_ID, MERSO_POOL_RWA_PROGRAM_ID; master + upfront + pool inicializados (deploy scripts); localnet con SOL.
  *
  *   npm run test:merso-upfront-rwa
  */
@@ -34,6 +34,7 @@ import {
 import {
   getMersoAuthorizationRwaProgram,
   getMersoMasterRwaProgram,
+  getMersoPoolRwaProgram,
   getMersoUpfrontRwaProgram,
 } from "../../scripts/test/utils/program";
 import { fundKeypairForTests } from "./utils/fund-keypair-for-tests";
@@ -44,6 +45,7 @@ const MASTER_SEED = Buffer.from("master");
 const ROLES_STATE_SEED = Buffer.from("roles_state");
 const UPFRONT_STATE_SEED = Buffer.from("upfront_state");
 const UPFRONT_CUSTOMER_SEED = Buffer.from("upfront_customer");
+const POOL_STATE_SEED = Buffer.from("pool_state");
 const USED_DIGEST_SEED = Buffer.from("used_digest");
 
 const ZERO_PUBKEY = new PublicKey(Buffer.alloc(32));
@@ -129,6 +131,7 @@ describe("merso_upfront_rwa", () => {
   const upfrontProgram = getMersoUpfrontRwaProgram(provider);
   const masterProgram = getMersoMasterRwaProgram(provider);
   const authProgram = getMersoAuthorizationRwaProgram(provider);
+  const poolProgram = getMersoPoolRwaProgram(provider);
 
   const {
     owner: ownerKp,
@@ -141,6 +144,7 @@ describe("merso_upfront_rwa", () => {
   const upfrontProgramId = upfrontProgram.programId as PublicKey;
   const masterProgramId = masterProgram.programId as PublicKey;
   const authProgramId = authProgram.programId as PublicKey;
+  const poolProgramId = poolProgram.programId as PublicKey;
 
   const [masterStatePda] = PublicKey.findProgramAddressSync(
     [MASTER_SEED],
@@ -153,6 +157,10 @@ describe("merso_upfront_rwa", () => {
   const [upfrontStatePda] = PublicKey.findProgramAddressSync(
     [UPFRONT_STATE_SEED],
     upfrontProgramId
+  );
+  const [poolStatePda] = PublicKey.findProgramAddressSync(
+    [POOL_STATE_SEED],
+    poolProgramId
   );
 
   /** Cliente principal de flujos felices / buy (registrado en before). */
@@ -171,7 +179,7 @@ describe("merso_upfront_rwa", () => {
 
   let mint: PublicKey;
   let userTokenAccount: PublicKey;
-  let treasuryTokenAccount: PublicKey;
+  let poolTokenAccount: PublicKey;
   let payoutTokenAccount: PublicKey;
   /** ATA del usuario en mint distinto (buy_item_from mint mismatch). */
   let wrongMint: PublicKey;
@@ -357,6 +365,19 @@ describe("merso_upfront_rwa", () => {
         .rpc();
     }
 
+    const poolAcc = await provider.connection.getAccountInfo(poolStatePda);
+    if (!poolAcc) {
+      await (poolProgram.methods as any)
+        .initialize()
+        .accounts({
+          payer: ownerKp.publicKey,
+          poolState: poolStatePda,
+          systemProgram: SystemProgram.programId,
+        })
+        .signers([ownerKp])
+        .rpc();
+    }
+
     mint = await createMint(
       provider.connection,
       ownerKp,
@@ -397,10 +418,10 @@ describe("merso_upfront_rwa", () => {
       )
     ).address;
 
-    treasuryTokenAccount = getAssociatedTokenAddressSync(
+    poolTokenAccount = getAssociatedTokenAddressSync(
       mint,
-      ownerKp.publicKey,
-      false,
+      poolStatePda,
+      true,
       TOKEN_PROGRAM_ID,
       ASSOCIATED_TOKEN_PROGRAM_ID
     );
@@ -408,7 +429,8 @@ describe("merso_upfront_rwa", () => {
       provider.connection,
       ownerKp,
       mint,
-      ownerKp.publicKey
+      poolStatePda,
+      true
     );
 
     payoutTokenAccount = getAssociatedTokenAddressSync(
@@ -936,7 +958,7 @@ describe("merso_upfront_rwa", () => {
     await (upfrontProgram.methods as any).getAuthorizationProgram().rpc();
   });
 
-  it("buy_item_from: reparto fee correcto hacia tesorería y payout", async () => {
+  it("buy_item_from: reparto fee correcto hacia vault pool y payout", async () => {
     const itemPrice = new anchor.BN(10_000_000);
     const { itemId, nonce } = nextBuyParams();
     const usedDigestPda = await verifyAuthorizationForBuy(
@@ -961,9 +983,9 @@ describe("merso_upfront_rwa", () => {
         await getAccount(provider.connection, userTokenAccount)
       ).amount.toString()
     );
-    const beforeTreasury = BigInt(
+    const beforePoolFee = BigInt(
       (
-        await getAccount(provider.connection, treasuryTokenAccount)
+        await getAccount(provider.connection, poolTokenAccount)
       ).amount.toString()
     );
     const beforePayout = BigInt(
@@ -992,7 +1014,11 @@ describe("merso_upfront_rwa", () => {
         usedDigest: usedDigestPda,
         userTokenAccount,
         customerTokenAccount: payoutTokenAccount,
-        mersoTreasuryTokenAccount: treasuryTokenAccount,
+        poolProgram: poolProgramId,
+        poolState: poolStatePda,
+        poolTokenAccount,
+        systemProgram: SystemProgram.programId,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         tokenProgram: TOKEN_PROGRAM_ID,
       })
       .signers([userKp])
@@ -1003,9 +1029,9 @@ describe("merso_upfront_rwa", () => {
         await getAccount(provider.connection, userTokenAccount)
       ).amount.toString()
     );
-    const afterTreasury = BigInt(
+    const afterPoolFee = BigInt(
       (
-        await getAccount(provider.connection, treasuryTokenAccount)
+        await getAccount(provider.connection, poolTokenAccount)
       ).amount.toString()
     );
     const afterPayout = BigInt(
@@ -1015,7 +1041,7 @@ describe("merso_upfront_rwa", () => {
     );
 
     expect(beforeUser - afterUser).to.equal(BigInt(itemPrice.toString()));
-    expect(afterTreasury - beforeTreasury).to.equal(expectedMerso);
+    expect(afterPoolFee - beforePoolFee).to.equal(expectedMerso);
     expect(afterPayout - beforePayout).to.equal(expectedCustomer);
   });
 
@@ -1059,7 +1085,11 @@ describe("merso_upfront_rwa", () => {
             )
           ).address,
           customerTokenAccount: payoutTokenAccount,
-          mersoTreasuryTokenAccount: treasuryTokenAccount,
+          poolProgram: poolProgramId,
+          poolState: poolStatePda,
+          poolTokenAccount,
+          systemProgram: SystemProgram.programId,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
           tokenProgram: TOKEN_PROGRAM_ID,
         })
         .signers([ownerKp])
@@ -1108,7 +1138,11 @@ describe("merso_upfront_rwa", () => {
           usedDigest: usedDigestPda,
           userTokenAccount,
           customerTokenAccount: payoutTokenAccount,
-          mersoTreasuryTokenAccount: treasuryTokenAccount,
+          poolProgram: poolProgramId,
+          poolState: poolStatePda,
+          poolTokenAccount,
+          systemProgram: SystemProgram.programId,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
           tokenProgram: TOKEN_PROGRAM_ID,
         })
         .signers([userKp])
@@ -1152,7 +1186,11 @@ describe("merso_upfront_rwa", () => {
           usedDigest: usedDigestPda,
           userTokenAccount,
           customerTokenAccount: payoutTokenAccount,
-          mersoTreasuryTokenAccount: treasuryTokenAccount,
+          poolProgram: poolProgramId,
+          poolState: poolStatePda,
+          poolTokenAccount,
+          systemProgram: SystemProgram.programId,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
           tokenProgram: TOKEN_PROGRAM_ID,
         })
         .signers([userKp])
@@ -1208,7 +1246,11 @@ describe("merso_upfront_rwa", () => {
           usedDigest: usedDigestPda,
           userTokenAccount,
           customerTokenAccount: payoutTokenAccount,
-          mersoTreasuryTokenAccount: treasuryTokenAccount,
+          poolProgram: poolProgramId,
+          poolState: poolStatePda,
+          poolTokenAccount,
+          systemProgram: SystemProgram.programId,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
           tokenProgram: TOKEN_PROGRAM_ID,
         })
         .signers([userKp])
@@ -1274,7 +1316,11 @@ describe("merso_upfront_rwa", () => {
           usedDigest: usedDigestPda,
           userTokenAccount,
           customerTokenAccount: payoutTokenAccount,
-          mersoTreasuryTokenAccount: treasuryTokenAccount,
+          poolProgram: poolProgramId,
+          poolState: poolStatePda,
+          poolTokenAccount,
+          systemProgram: SystemProgram.programId,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
           tokenProgram: TOKEN_PROGRAM_ID,
         })
         .signers([userKp])
@@ -1328,7 +1374,11 @@ describe("merso_upfront_rwa", () => {
           usedDigest: usedDigestPda,
           userTokenAccount,
           customerTokenAccount: payoutTokenAccount,
-          mersoTreasuryTokenAccount: treasuryTokenAccount,
+          poolProgram: poolProgramId,
+          poolState: poolStatePda,
+          poolTokenAccount,
+          systemProgram: SystemProgram.programId,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
           tokenProgram: TOKEN_PROGRAM_ID,
         })
         .signers([userKp])
@@ -1381,7 +1431,11 @@ describe("merso_upfront_rwa", () => {
           usedDigest: usedDigestPda,
           userTokenAccount: ownerAta,
           customerTokenAccount: payoutTokenAccount,
-          mersoTreasuryTokenAccount: treasuryTokenAccount,
+          poolProgram: poolProgramId,
+          poolState: poolStatePda,
+          poolTokenAccount,
+          systemProgram: SystemProgram.programId,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
           tokenProgram: TOKEN_PROGRAM_ID,
         })
         .signers([userKp])
@@ -1425,7 +1479,11 @@ describe("merso_upfront_rwa", () => {
           usedDigest: usedDigestPda,
           userTokenAccount,
           customerTokenAccount: payoutTokenAccount,
-          mersoTreasuryTokenAccount: treasuryTokenAccount,
+          poolProgram: poolProgramId,
+          poolState: poolStatePda,
+          poolTokenAccount,
+          systemProgram: SystemProgram.programId,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
           tokenProgram: TOKEN_PROGRAM_ID,
         })
         .signers([userKp])
@@ -1476,7 +1534,11 @@ describe("merso_upfront_rwa", () => {
           usedDigest: usedDigestPda,
           userTokenAccount,
           customerTokenAccount: payoutTokenAccount,
-          mersoTreasuryTokenAccount: treasuryTokenAccount,
+          poolProgram: poolProgramId,
+          poolState: poolStatePda,
+          poolTokenAccount,
+          systemProgram: SystemProgram.programId,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
           tokenProgram: TOKEN_PROGRAM_ID,
         })
         .signers([userKp])

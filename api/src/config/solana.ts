@@ -1,6 +1,6 @@
 import { Connection, type Commitment, PublicKey } from "@solana/web3.js";
-import path from "path";
 import { logger } from "../utils/logger";
+import { resolveMersoIdlPath } from "../utils/resolve-merso-idl-path";
 
 /** Mismo default que `declare_id!` en `programs/merso_master_rwa`. */
 const DEFAULT_MERSO_MASTER_RWA_PROGRAM_ID =
@@ -257,14 +257,16 @@ export async function primeRpcConnectionFromChain(): Promise<void> {
     process.env.RWA_API_WS_FALLBACK_TO_PUBLIC_DEVNET !== "0"
       ? " | WebSocket Anchor → wss://api.devnet.solana.com (evita 520 en WSS Helius)"
       : "";
-  logger.info(`[RWA API][solana] RPC global (Helius → devnet público → …): ${hint}${wsSplit}`);
+  logger.info(
+    `[RWA API][solana] RPC global (Helius → devnet público → …): ${hint}${wsSplit}`
+  );
 }
 
-/** IDL `merso_master_rwa.json` respecto a la raíz del monorepo (`target/idl/`). */
+/** IDL `merso_master_rwa.json` (`MERSO_MASTER_RWA_IDL_PATH`, `api/idls` o `target/idl`). */
 export function resolveMasterIdlPath(): string {
   const envPath = process.env.MERSO_MASTER_RWA_IDL_PATH?.trim();
   if (envPath) {
     return envPath;
   }
-  return path.join(__dirname, "../../..", "target", "idl", "merso_master_rwa.json");
+  return resolveMersoIdlPath(__dirname, "merso_master_rwa");
 }

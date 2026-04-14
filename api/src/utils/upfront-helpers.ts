@@ -14,23 +14,27 @@ export async function fetchTokenProgramForMint(
   if (!info) {
     throw new Error(`Mint no encontrado: ${mint.toBase58()}`);
   }
-  if (info.owner.equals(TOKEN_PROGRAM_ID) || info.owner.equals(TOKEN_2022_PROGRAM_ID)) {
-    return info.owner;
+  if (info.owner.equals(TOKEN_PROGRAM_ID)) {
+    return TOKEN_PROGRAM_ID;
+  }
+  if (info.owner.equals(TOKEN_2022_PROGRAM_ID)) {
+    return TOKEN_2022_PROGRAM_ID;
   }
   throw new Error(`Mint ${mint.toBase58()}: owner no es spl-token ni token-2022`);
 }
 
+/** ATAs para `buy_item_from`: fee → vault del pool (`poolState`), neto → payout (paridad BNPL). */
 export function upfrontBuyAtas(params: {
   mint: PublicKey;
   user: PublicKey;
   payoutWallet: PublicKey;
-  mersoTreasury: PublicKey;
+  poolState: PublicKey;
   tokenProgram: PublicKey;
 }): {
   tokenProgram: PublicKey;
   userTokenAccount: PublicKey;
   customerTokenAccount: PublicKey;
-  mersoTreasuryTokenAccount: PublicKey;
+  poolTokenAccount: PublicKey;
 } {
   const tp = params.tokenProgram;
   const assoc = ASSOCIATED_TOKEN_PROGRAM_ID;
@@ -51,9 +55,9 @@ export function upfrontBuyAtas(params: {
       tp,
       assoc
     ),
-    mersoTreasuryTokenAccount: getAssociatedTokenAddressSync(
+    poolTokenAccount: getAssociatedTokenAddressSync(
       params.mint,
-      params.mersoTreasury,
+      params.poolState,
       allowOffCurve,
       tp,
       assoc

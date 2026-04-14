@@ -297,11 +297,52 @@
           "writable": true
         },
         {
-          "name": "merso_treasury_token_account",
+          "name": "pool_program"
+        },
+        {
+          "name": "pool_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "pool_program"
+            }
+          }
+        },
+        {
+          "name": "pool_token_account",
           "writable": true
         },
         {
-          "name": "token_program"
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "token_program",
+          "docs": [
+            "Anchor 3008 (`InvalidProgramId`) en algunas combinaciones runtime/Anchor aunque la clave sea correcta.",
+            "La lógica permitida está en `require_allowed_token_program` + `require_mint_and_token_accounts_program`."
+          ]
         }
       ],
       "args": [
@@ -936,6 +977,19 @@
   ],
   "accounts": [
     {
+      "name": "PoolState",
+      "discriminator": [
+        247,
+        237,
+        227,
+        245,
+        215,
+        195,
+        222,
+        70
+      ]
+    },
+    {
       "name": "UpfrontCustomer",
       "discriminator": [
         64,
@@ -1107,66 +1161,76 @@
     },
     {
       "code": 6002,
+      "name": "WrongPoolProgram",
+      "msg": "Wrong pool program"
+    },
+    {
+      "code": 6003,
+      "name": "InvalidPoolVault",
+      "msg": "Invalid pool vault token account"
+    },
+    {
+      "code": 6004,
       "name": "ProtocolStopped",
       "msg": "Protocol stopped or master inactive"
     },
     {
-      "code": 6003,
+      "code": 6005,
       "name": "TemporaryStopped",
       "msg": "Contract temporarily stopped"
     },
     {
-      "code": 6004,
+      "code": 6006,
       "name": "InvalidCustomerFee",
       "msg": "Invalid customer fee (must be 10..=1000 bps)"
     },
     {
-      "code": 6005,
+      "code": 6007,
       "name": "InvalidWallet",
       "msg": "Invalid payout wallet"
     },
     {
-      "code": 6006,
+      "code": 6008,
       "name": "InvalidCustomer",
       "msg": "Invalid customer (not registered)"
     },
     {
-      "code": 6007,
+      "code": 6009,
       "name": "ZeroAddress",
       "msg": "Zero address"
     },
     {
-      "code": 6008,
+      "code": 6010,
       "name": "InvalidItemPrice",
       "msg": "Invalid item price"
     },
     {
-      "code": 6009,
+      "code": 6011,
       "name": "InvalidUsedDigest",
       "msg": "Used digest does not match authorization"
     },
     {
-      "code": 6010,
+      "code": 6012,
       "name": "UserMismatch",
       "msg": "User address does not match signer"
     },
     {
-      "code": 6011,
+      "code": 6013,
       "name": "InvalidMint",
       "msg": "Invalid mint"
     },
     {
-      "code": 6012,
+      "code": 6014,
       "name": "InvalidTokenProgram",
       "msg": "Invalid token program for mint or token accounts"
     },
     {
-      "code": 6013,
+      "code": 6015,
       "name": "InvalidAssociatedToken",
       "msg": "Token account is not the canonical ATA for owner and mint"
     },
     {
-      "code": 6014,
+      "code": 6016,
       "name": "TransferFailed",
       "msg": "Token transfer failed"
     }
@@ -1308,6 +1372,22 @@
           {
             "name": "fee_bps_1000",
             "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PoolState",
+      "docs": [
+        "Cuenta raíz del pool: autoridad de los vaults SPL (ATA del PDA `pool_state`).",
+        "En Solidity el contrato es `address(this)`; aquí el PDA cumple ese rol."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bump",
+            "type": "u8"
           }
         ]
       }
