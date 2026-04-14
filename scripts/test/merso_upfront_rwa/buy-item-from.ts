@@ -13,9 +13,10 @@
  * Executor: RWA_EXECUTOR_WALLET / EXECUTOR_KEYPAIR_PATH / wallets/.../executor.json (como verify_authorization.ts).
  *
  * Requisitos: master activo, upfront no pausado, cliente upfront dado de alta, usuario con saldo SPL en ATA del mint,
- * ATAs existentes para tesorería Merso y payout del cliente (mismo mint y mismo programa Token / Token-2022 que el mint).
+ * ATAs existentes para vault pool (fee) y payout del cliente (mismo mint y mismo programa Token / Token-2022 que el mint).
  */
 import * as anchor from "@coral-xyz/anchor";
+import { ASSOCIATED_TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
 import * as fs from "fs";
 import * as path from "path";
@@ -24,11 +25,13 @@ import {
   authorizationMessageDigestRwa,
   signAuthorizationDigestRwa,
 } from "../utils/rwa-authorization-message";
-import { getMersoAuthorizationRwaProgram } from "../utils/program";
 import {
+  getMersoAuthorizationRwaProgram,
   getMersoMasterRwaProgram,
+  getMersoPoolRwaProgram,
   getMersoUpfrontRwaProgram,
 } from "../utils/program";
+import { poolStatePda } from "../utils/pdas";
 import {
   expandWalletPath,
   getConnection,
@@ -211,9 +214,8 @@ async function main(): Promise<void> {
   const cust = await (upfront.account as any).upfrontCustomer.fetch(
     pdas.customer
   );
-  const st = await (upfront.account as any).upfrontState.fetch(
-    pdas.upfrontState
-  );
+  const poolProgram = getMersoPoolRwaProgram(provider);
+  const poolState = poolStatePda(poolProgram.programId);
   const tokenProgramForMint = await fetchTokenProgramForMint(
     connection,
     itemMint
@@ -222,7 +224,7 @@ async function main(): Promise<void> {
     mint: itemMint,
     user: userAddress,
     payoutWallet: cust.payoutWallet,
-    mersoTreasury: st.mersoTreasury,
+    poolState,
     tokenProgram: tokenProgramForMint,
   });
   console.log(
@@ -231,10 +233,7 @@ async function main(): Promise<void> {
   );
   console.log("   ATA usuario:", atas.userTokenAccount.toBase58());
   console.log("   ATA payout (cliente):", atas.customerTokenAccount.toBase58());
-  console.log(
-    "   ATA tesorería Merso:",
-    atas.mersoTreasuryTokenAccount.toBase58()
-  );
+  console.log("   ATA vault pool (fee):", atas.poolTokenAccount.toBase58());
 
   await assertSplTokenAccountsForBuy(connection, tokenProgramForMint, [
     { label: "ATA del comprador (user)", pubkey: atas.userTokenAccount },
@@ -243,8 +242,8 @@ async function main(): Promise<void> {
       pubkey: atas.customerTokenAccount,
     },
     {
-      label: "ATA de merso_treasury",
-      pubkey: atas.mersoTreasuryTokenAccount,
+      label: "ATA vault pool (fee upfront)",
+      pubkey: atas.poolTokenAccount,
     },
   ]);
 
@@ -269,7 +268,11 @@ async function main(): Promise<void> {
       usedDigest: usedDigestPda,
       userTokenAccount: atas.userTokenAccount,
       customerTokenAccount: atas.customerTokenAccount,
-      mersoTreasuryTokenAccount: atas.mersoTreasuryTokenAccount,
+      poolProgram: poolProgram.programId,
+      poolState,
+      poolTokenAccount: atas.poolTokenAccount,
+      systemProgram: SystemProgram.programId,
+      associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
       tokenProgram: atas.tokenProgram,
     })
     .signers([userKp])

@@ -18,6 +18,7 @@ import {
 } from "../services/BlockchainEvent.service";
 import { loadExecutorKeypair, loadRelayerKeypair } from "./keypair-loader";
 import { logger } from "./logger";
+import { resolveMersoIdlPath } from "./resolve-merso-idl-path";
 
 const BANNER = "[RWA API][Arranque]";
 
@@ -105,11 +106,7 @@ function formatResolvedProgramId(row: ProgramIdRow): { pk: string; source: strin
 }
 
 function resolveIdlPath(idlBaseName: string): string {
-  const dir = process.env.MERSO_IDL_DIR?.trim();
-  if (dir) {
-    return path.join(dir, `${idlBaseName}.json`);
-  }
-  return path.join(__dirname, "..", "..", "..", "target", "idl", `${idlBaseName}.json`);
+  return resolveMersoIdlPath(__dirname, idlBaseName);
 }
 
 function maskRpcUrl(url: string): string {
@@ -360,7 +357,11 @@ export async function logStartupDiagnostics(
     const { pk, source } = formatResolvedProgramId(row);
     const idlPath = resolveIdlPath(row.idlName);
     const idlOk = fs.existsSync(idlPath);
-    line(`  ${pk}  · ${source}  · ${idlOk ? "IDL OK" : `IDL FALTA → ${idlPath}`}`);
+    line(
+      `  ${pk}  · ${source}  · ${
+        idlOk ? `IDL OK → ${idlPath}` : `IDL FALTA → ${idlPath}`
+      }`
+    );
   }
 
   line("— BlockchainEventService (listeners WebSocket Anchor) —");

@@ -1,8 +1,8 @@
 import * as fs from "fs";
-import * as path from "path";
 import * as anchor from "@coral-xyz/anchor";
 import type { Idl } from "@coral-xyz/anchor";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
+import { resolveMersoIdlPath } from "../utils/resolve-merso-idl-path";
 import { getCommitment, getConnection } from "./solana";
 
 export type UpfrontDeploymentAddresses = {
@@ -12,11 +12,7 @@ export type UpfrontDeploymentAddresses = {
 };
 
 function idlPath(name: string): string {
-  const dir = process.env.MERSO_IDL_DIR?.trim();
-  if (dir) {
-    return path.join(dir, `${name}.json`);
-  }
-  return path.join(__dirname, "../../..", "target", "idl", `${name}.json`);
+  return resolveMersoIdlPath(__dirname, name);
 }
 
 function loadProgram(

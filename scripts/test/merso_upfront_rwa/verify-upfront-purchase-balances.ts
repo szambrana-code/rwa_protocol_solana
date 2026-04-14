@@ -2,15 +2,14 @@
  * Verifica una compra upfront confirmada: saldos SPL del mint implicado
  * **antes** y **después** según `meta.preTokenBalances` / `postTokenBalances` de la transacción.
  *
- * El contrato upfront no usa vault de pool BNPL: el flujo es usuario → tesorería Merso (fee) + usuario → payout comercio.
- * La fila "pool" se muestra como no aplicable.
+ * El fee upfront va al vault SPL del pool (`pool_state` como owner del ATA), igual que en BNPL; el neto sigue yendo al payout del comercio.
  *
  * Uso (raíz del repo, con .env cargado):
  *   npx ts-node scripts/test/merso_upfront_rwa/verify-upfront-purchase-balances.ts --signature <TX_SIG> \\
  *     [--mint <MINT>] [--buyer <PUBKEY>] [--customer-wallet <COMERCIO_PUBKEY>]
  *
  * RPC: ANCHOR_PROVIDER_URL | SOLANA_RPC_URL | HELIUS_RPC_URL
- * Programas: MERSO_UPFRONT_RWA_PROGRAM_ID, MERSO_MASTER_RWA_PROGRAM_ID (para leer payout y tesorería si pasas --customer-wallet)
+ * Programas: MERSO_UPFRONT_RWA_PROGRAM_ID, MERSO_MASTER_RWA_PROGRAM_ID, MERSO_POOL_RWA_PROGRAM_ID (para etiquetar payout / pool si pasas --customer-wallet)
  *
  * Ejemplo:
  *   npx ts-node scripts/test/merso_upfront_rwa/verify-upfront-purchase-balances.ts \\
@@ -25,7 +24,7 @@ import {
   VersionedTransactionResponse,
 } from "@solana/web3.js";
 import { loadEnvFileOptional, resolveAnchorProviderUrl } from "../utils/env";
-import { upfrontStatePda, upfrontCustomerPda } from "../utils/pdas";
+import { upfrontCustomerPda, poolStatePda } from "../utils/pdas";
 import { getMersoUpfrontRwaProgram } from "../utils/program";
 
 loadEnvFileOptional();
@@ -147,13 +146,13 @@ function roleLabel(
   ownerB58: string | undefined,
   buyer: PublicKey | undefined,
   payout: PublicKey | undefined,
-  treasury: PublicKey | undefined
+  poolState: PublicKey | undefined
 ): string {
   if (!ownerB58) return "(sin owner en meta)";
   if (buyer && ownerB58 === buyer.toBase58()) return "usuario (comprador)";
   if (payout && ownerB58 === payout.toBase58()) return "comercio (payout)";
-  if (treasury && ownerB58 === treasury.toBase58())
-    return "protocolo (tesorería Merso)";
+  if (poolState && ownerB58 === poolState.toBase58())
+    return "pool (vault fee upfront)";
   return `otro (${ownerB58.slice(0, 6)}…${ownerB58.slice(-4)})`;
 }
 
@@ -186,11 +185,11 @@ async function main(): Promise<void> {
   for (const k of postMap.keys()) keySet.add(k);
 
   let payoutPk: PublicKey | undefined;
-  let treasuryPk: PublicKey | undefined;
+  let poolStatePk: PublicKey | undefined;
   if (args.customerWallet) {
     if (!process.env.MERSO_UPFRONT_RWA_PROGRAM_ID?.trim()) {
       throw new Error(
-        "Para resolver payout/tesorería define MERSO_UPFRONT_RWA_PROGRAM_ID en .env."
+        "Para resolver payout define MERSO_UPFRONT_RWA_PROGRAM_ID en .env."
       );
     }
     const wallet = new anchor.Wallet(Keypair.generate());
@@ -201,12 +200,13 @@ async function main(): Promise<void> {
     const upfrontPid = new PublicKey(
       process.env.MERSO_UPFRONT_RWA_PROGRAM_ID!.trim()
     );
-    const us = upfrontStatePda(upfrontPid);
-    const st = await (upfrontProg.account as any).upfrontState.fetch(us);
-    treasuryPk = st.mersoTreasury as PublicKey;
     const cp = upfrontCustomerPda(upfrontPid, args.customerWallet);
     const cust = await (upfrontProg.account as any).upfrontCustomer.fetch(cp);
     payoutPk = cust.payoutWallet as PublicKey;
+    const poolPid = process.env.MERSO_POOL_RWA_PROGRAM_ID?.trim();
+    if (poolPid) {
+      poolStatePk = poolStatePda(new PublicKey(poolPid));
+    }
   }
 
   const buyerPk =
@@ -249,7 +249,7 @@ async function main(): Promise<void> {
     if (!ataPk) continue;
     const owner = post?.owner ?? pre?.owner;
     const decimals = post?.decimals ?? pre?.decimals ?? 0;
-    const rol = roleLabel(owner, buyerPk, payoutPk, treasuryPk);
+    const rol = roleLabel(owner, buyerPk, payoutPk, poolStatePk);
 
     rows.push({
       rol,
@@ -281,13 +281,9 @@ async function main(): Promise<void> {
     );
   }
 
-  console.log(
-    "| pool (vault BNPL)            | —                  | —              | —              | no aplica upfront |"
-  );
-
   if (!args.customerWallet) {
     console.log(
-      "\nℹ️  Pasa --customer-wallet <pubkey del comercio> para etiquetar comercio/protocolo leyendo payout y tesorería on-chain."
+      "\nℹ️  Pasa --customer-wallet <pubkey del comercio> para etiquetar comercio (payout) y pool (fee) si MERSO_POOL_RWA_PROGRAM_ID está en .env."
     );
   }
   if (!buyerPk) {

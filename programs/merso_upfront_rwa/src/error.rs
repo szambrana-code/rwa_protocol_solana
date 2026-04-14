@@ -6,6 +6,10 @@ pub enum UpfrontError {
     Unauthorized,
     #[msg("Wrong master program")]
     WrongMasterProgram,
+    #[msg("Wrong pool program")]
+    WrongPoolProgram,
+    #[msg("Invalid pool vault token account")]
+    InvalidPoolVault,
     #[msg("Protocol stopped or master inactive")]
     ProtocolStopped,
     #[msg("Contract temporarily stopped")]

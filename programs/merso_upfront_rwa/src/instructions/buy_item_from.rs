@@ -1,7 +1,8 @@
 use anchor_lang::prelude::*;
-use anchor_spl::token_interface::{self, Mint, TokenInterface, TransferChecked};
+use anchor_spl::associated_token::AssociatedToken;
+use anchor_spl::token_interface::{self, Mint, TransferChecked};
 
-use merso_common::constants::{MASTER_SEED, ROLES_STATE_SEED};
+use merso_common::constants::{MASTER_SEED, MERSO_POOL_RWA_PROGRAM_ID, ROLES_STATE_SEED};
 
 use crate::constants::{UPFRONT_CUSTOMER_SEED, UPFRONT_STATE_SEED};
 use crate::error::UpfrontError;
@@ -93,11 +94,31 @@ pub struct BuyItemFrom<'info> {
     #[account(mut)]
     pub customer_token_account: UncheckedAccount<'info>,
 
-    /// CHECK: ATA de `upfront_state.merso_treasury`; validado en handler.
-    #[account(mut)]
-    pub merso_treasury_token_account: UncheckedAccount<'info>,
+    /// CHECK: ejecutable `merso_pool_rwa` (fee vía CPI `transfer_tokens_to_pool`, paridad BNPL).
+    #[account(
+        constraint = pool_program.key() == MERSO_POOL_RWA_PROGRAM_ID @ UpfrontError::WrongPoolProgram,
+        constraint = pool_program.executable @ UpfrontError::WrongPoolProgram
+    )]
+    pub pool_program: UncheckedAccount<'info>,
 
-    pub token_program: Interface<'info, TokenInterface>,
+    #[account(
+        seeds = [merso_pool_rwa::constants::POOL_STATE_SEED],
+        bump = pool_state.bump,
+        seeds::program = pool_program.key()
+    )]
+    pub pool_state: Account<'info, merso_pool_rwa::state::PoolState>,
+
+    /// CHECK: vault SPL del pool para `item_token` (ATA canónica de `pool_state`); fee Merso.
+    #[account(mut)]
+    pub pool_token_account: UncheckedAccount<'info>,
+
+    pub system_program: Program<'info, System>,
+    pub associated_token_program: Program<'info, AssociatedToken>,
+
+    /// CHECK: SPL Token o Token-2022 ejecutable; `Interface<TokenInterface>` puede disparar
+    /// Anchor 3008 (`InvalidProgramId`) en algunas combinaciones runtime/Anchor aunque la clave sea correcta.
+    /// La lógica permitida está en `require_allowed_token_program` + `require_mint_and_token_accounts_program`.
+    pub token_program: UncheckedAccount<'info>,
 }
 
 /// Compra al contado: validaciones §14.1 / §16.1–16.2 de la guía del repo (mint SPL, token program
@@ -135,6 +156,10 @@ pub fn handler(
     );
     require_spl_mint_account(&ctx.accounts.item_mint.to_account_info())?;
     let token_program_key = ctx.accounts.token_program.key();
+    require!(
+        ctx.accounts.token_program.executable,
+        UpfrontError::InvalidTokenProgram
+    );
     require_allowed_token_program(&token_program_key)?;
     require_mint_and_token_accounts_program(
         &ctx.accounts.item_mint.to_account_info(),
@@ -142,7 +167,7 @@ pub fn handler(
         &[
             &ctx.accounts.user_token_account.to_account_info(),
             &ctx.accounts.customer_token_account.to_account_info(),
-            &ctx.accounts.merso_treasury_token_account.to_account_info(),
+            &ctx.accounts.pool_token_account.to_account_info(),
         ],
     )?;
 
@@ -157,7 +182,6 @@ pub fn handler(
     )?;
 
     let payout = ctx.accounts.customer.payout_wallet;
-    let treasury_owner = ctx.accounts.upfront_state.merso_treasury;
 
     let mint_ai = ctx.accounts.item_mint.to_account_info();
     let mut mint_data: &[u8] = &mint_ai.try_borrow_data()?;
@@ -176,11 +200,24 @@ pub fn handler(
         require!(owner == payout, UpfrontError::TransferFailed);
     }
     {
-        let d = ctx.accounts.merso_treasury_token_account.try_borrow_data()?;
+        let d = ctx.accounts.pool_token_account.try_borrow_data()?;
         let (mint, owner, _) = spl_token_mint_owner_amount(&d)?;
         require!(mint == item_token, UpfrontError::TransferFailed);
-        require!(owner == treasury_owner, UpfrontError::TransferFailed);
+        require!(
+            owner == ctx.accounts.pool_state.key(),
+            UpfrontError::TransferFailed
+        );
     }
+
+    merso_pool_rwa::helpers::require_allowed_spl_token_program(&token_program_key)
+        .map_err(|_| error!(UpfrontError::InvalidTokenProgram))?;
+    merso_pool_rwa::helpers::require_pool_token_account_is_canonical_vault(
+        &ctx.accounts.pool_state.key(),
+        &item_token,
+        &ctx.accounts.pool_token_account.key(),
+        &token_program_key,
+    )
+    .map_err(|_| error!(UpfrontError::InvalidPoolVault))?;
 
     require_canonical_associated_token_address(
         &ctx.accounts.user.key(),
@@ -193,12 +230,6 @@ pub fn handler(
         &item_token,
         &token_program_key,
         &ctx.accounts.customer_token_account.key(),
-    )?;
-    require_canonical_associated_token_address(
-        &treasury_owner,
-        &item_token,
-        &token_program_key,
-        &ctx.accounts.merso_treasury_token_account.key(),
     )?;
 
     let fee_bps = ctx.accounts.customer.fee_bps_1000;
@@ -218,18 +249,25 @@ pub fn handler(
     require!(user_bal >= item_price, UpfrontError::TransferFailed);
 
     if merso_amount > 0 {
-        token_interface::transfer_checked(
+        merso_pool_rwa::cpi::transfer_tokens_to_pool(
             CpiContext::new(
-                ctx.accounts.token_program.to_account_info(),
-                TransferChecked {
-                    from: ctx.accounts.user_token_account.to_account_info(),
-                    mint: ctx.accounts.item_mint.to_account_info(),
-                    to: ctx.accounts.merso_treasury_token_account.to_account_info(),
-                    authority: ctx.accounts.user.to_account_info(),
+                ctx.accounts.pool_program.to_account_info(),
+                merso_pool_rwa::cpi::accounts::TransferTokensToPool {
+                    sender: ctx.accounts.user.to_account_info(),
+                    pool_state: ctx.accounts.pool_state.to_account_info(),
+                    token_mint: ctx.accounts.item_mint.to_account_info(),
+                    token_program: ctx.accounts.token_program.to_account_info(),
+                    sender_token_account: ctx.accounts.user_token_account.to_account_info(),
+                    pool_token_account: ctx.accounts.pool_token_account.to_account_info(),
+                    system_program: ctx.accounts.system_program.to_account_info(),
+                    associated_token_program: ctx
+                        .accounts
+                        .associated_token_program
+                        .to_account_info(),
                 },
             ),
+            item_token,
             merso_amount,
-            mint_decimals,
         )?;
     }
 

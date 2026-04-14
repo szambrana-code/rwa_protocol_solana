@@ -5,19 +5,25 @@
  *
  * Uso (raíz del repo):
  *   npx ts-node scripts/test/merso_upfront_rwa/ensure-buy-item-atas.ts \\
- *     <customer_wallet> <item_mint> <user_pubkey> [--only-treasury]
+ *     <customer_wallet> <item_mint> <user_pubkey> [--only-pool-fee]
  *
- * `--only-treasury`: solo el ATA de `upfront_state.merso_treasury` (el que suele faltar tras initialize).
+ * `--only-pool-fee`: solo el ATA vault del pool (fee upfront, owner = PDA `pool_state`). Equivale al flag antiguo `--only-treasury`.
  */
 import * as anchor from "@coral-xyz/anchor";
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ID,
+  getAssociatedTokenAddressSync,
+  getOrCreateAssociatedTokenAccount,
+} from "@solana/spl-token";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
-import { getOrCreateAssociatedTokenAccount } from "@solana/spl-token";
 
 import { getScriptProvider } from "../utils/provider";
 import {
   getMersoMasterRwaProgram,
+  getMersoPoolRwaProgram,
   getMersoUpfrontRwaProgram,
 } from "../utils/program";
+import { poolStatePda } from "../utils/pdas";
 import { fetchTokenProgramForMint, upfrontPdas } from "./common";
 
 function usage(): void {
@@ -25,7 +31,7 @@ function usage(): void {
     "Uso: npx ts-node scripts/test/merso_upfront_rwa/ensure-buy-item-atas.ts \\"
   );
   console.error(
-    "       <customer_wallet> <item_mint> <user_pubkey> [--only-treasury]"
+    "       <customer_wallet> <item_mint> <user_pubkey> [--only-pool-fee|--only-treasury]"
   );
 }
 
@@ -53,8 +59,11 @@ async function ensureOne(params: {
 
 async function main(): Promise<void> {
   const raw = process.argv.slice(2).filter((a) => a.length > 0);
-  const onlyTreasury = raw.includes("--only-treasury");
-  const argv = raw.filter((a) => a !== "--only-treasury");
+  const onlyPoolFee =
+    raw.includes("--only-pool-fee") || raw.includes("--only-treasury");
+  const argv = raw.filter(
+    (a) => a !== "--only-pool-fee" && a !== "--only-treasury"
+  );
   if (argv.length < 3) {
     usage();
     process.exit(1);
@@ -82,24 +91,30 @@ async function main(): Promise<void> {
   const cust = await (upfront.account as any).upfrontCustomer.fetch(
     pdas.customer
   );
-  const st = await (upfront.account as any).upfrontState.fetch(
-    pdas.upfrontState
-  );
-
   const tokenProgram = await fetchTokenProgramForMint(connection, itemMint);
+  const poolProgram = getMersoPoolRwaProgram(provider);
+  const poolState = poolStatePda(poolProgram.programId);
+  const poolFeeAta = getAssociatedTokenAddressSync(
+    itemMint,
+    poolState,
+    true,
+    tokenProgram,
+    ASSOCIATED_TOKEN_PROGRAM_ID
+  );
   console.log("\nensure-buy-item-atas");
   console.log("   mint:", itemMint.toBase58());
   console.log("   token program:", tokenProgram.toBase58());
   console.log("   payout_wallet:", cust.payoutWallet.toBase58());
-  console.log("   merso_treasury:", st.mersoTreasury.toBase58());
+  console.log("   pool_state (fee vault owner):", poolState.toBase58());
+  console.log("   ATA vault pool (fee):", poolFeeAta.toBase58());
   console.log("   user:", userPubkey.toBase58());
-  if (onlyTreasury) {
-    console.log("   (modo --only-treasury)\n");
+  if (onlyPoolFee) {
+    console.log("   (modo --only-pool-fee)\n");
   } else {
     console.log("");
   }
 
-  if (!onlyTreasury) {
+  if (!onlyPoolFee) {
     await ensureOne({
       connection,
       payer,
@@ -122,9 +137,9 @@ async function main(): Promise<void> {
     connection,
     payer,
     mint: itemMint,
-    owner: st.mersoTreasury,
+    owner: poolState,
     tokenProgram,
-    label: "ATA merso_treasury",
+    label: "ATA vault pool (fee upfront)",
   });
 
   console.log(

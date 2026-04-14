@@ -88,7 +88,7 @@ export async function assertSplTokenAccountsForBuy(
     const info = infos[i];
     if (info === null) {
       throw new Error(
-        `No existe la cuenta (${label}): ${pubkey.toBase58()}. Crea el ATA (p. ej. npx ts-node scripts/test/merso_upfront_rwa/ensure-buy-item-atas.ts <customer_wallet> <item_mint> <user_pubkey> o --only-treasury).`
+        `No existe la cuenta (${label}): ${pubkey.toBase58()}. Crea el ATA (p. ej. npx ts-node scripts/test/merso_upfront_rwa/ensure-buy-item-atas.ts <customer_wallet> <item_mint> <user_pubkey> o --only-pool-fee).`
       );
     }
     if (!info.owner.equals(tokenProgram)) {
@@ -105,12 +105,12 @@ export async function assertSplTokenAccountsForBuy(
   }
 }
 
-/** ATAs para `buy_item_from` (Token o Token-2022 vía `tokenProgram`, por defecto legacy). */
+/** ATAs para `buy_item_from`: fee → vault pool (`poolState`), neto → payout. */
 export function upfrontBuyAtas(params: {
   mint: PublicKey;
   user: PublicKey;
   payoutWallet: PublicKey;
-  mersoTreasury: PublicKey;
+  poolState: PublicKey;
   tokenProgram?: PublicKey;
 }) {
   const tp = params.tokenProgram ?? TOKEN_PROGRAM_ID;
@@ -132,9 +132,9 @@ export function upfrontBuyAtas(params: {
       tp,
       assoc
     ),
-    mersoTreasuryTokenAccount: getAssociatedTokenAddressSync(
+    poolTokenAccount: getAssociatedTokenAddressSync(
       params.mint,
-      params.mersoTreasury,
+      params.poolState,
       allowOffCurve,
       tp,
       assoc

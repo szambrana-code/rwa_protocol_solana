@@ -85,6 +85,7 @@ export function buildUpfrontPurchaseAccountRows(opts: {
     master: PublicKey;
     authorization: PublicKey;
     upfront: PublicKey;
+    pool: PublicKey;
   };
   tokenProgram: PublicKey;
   masterState: PublicKey;
@@ -98,10 +99,10 @@ export function buildUpfrontPurchaseAccountRows(opts: {
   buyerWallet: PublicKey;
   customerWallet: PublicKey;
   payoutWallet: PublicKey;
-  mersoTreasury: PublicKey;
+  poolState: PublicKey;
   userTokenAccount: PublicKey;
   customerTokenAccount: PublicKey;
-  mersoTreasuryTokenAccount: PublicKey;
+  poolTokenAccount: PublicKey;
 }): PurchaseAccountRow[] {
   const o = opts;
   return [
@@ -109,6 +110,7 @@ export function buildUpfrontPurchaseAccountRows(opts: {
     row("merso_master_program", o.ids.master),
     row("merso_authorization_program", o.ids.authorization),
     row("merso_upfront_program", o.ids.upfront),
+    row("merso_pool_program", o.ids.pool),
     row("spl_token_program", o.tokenProgram),
     row("associated_token_program", ASSOCIATED_TOKEN_PROGRAM_ID),
     row("master_state", o.masterState),
@@ -122,9 +124,9 @@ export function buildUpfrontPurchaseAccountRows(opts: {
     row("buyer_wallet", o.buyerWallet),
     row("customer_wallet", o.customerWallet),
     row("payout_wallet", o.payoutWallet),
-    row("merso_treasury", o.mersoTreasury),
+    row("pool_state", o.poolState),
     row("user_token_account", o.userTokenAccount),
     row("customer_token_account", o.customerTokenAccount),
-    row("merso_treasury_token_account", o.mersoTreasuryTokenAccount),
+    row("pool_token_account", o.poolTokenAccount),
   ];
 }
