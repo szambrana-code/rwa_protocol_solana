@@ -712,34 +712,11 @@ export class BnplPurchaseService {
       alt: altAddress.toBase58(),
     });
 
-    // Blockhash tras prechecks + posible auto-extend ALT (varios segundos); si queda viejo, la tx no entra a tiempo.
-    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash(
-      getCommitment()
-    );
-
-    const msg = new TransactionMessage({
-      payerKey: relayer.publicKey,
-      recentBlockhash: blockhash,
-      instructions,
-    }).compileToV0Message([altAcc]);
-
-    const tx = new VersionedTransaction(msg);
-    tx.sign([relayer]);
-
-    const transactionBase64 = Buffer.from(
-      (
-        tx as {
-          serialize: (opts?: {
-            requireAllSignatures?: boolean;
-            verifySignatures?: boolean;
-          }) => Uint8Array;
-        }
-      ).serialize({
-        requireAllSignatures: false,
-        verifySignatures: false,
-      })
-    ).toString("base64");
-
+    /**
+     * Escribir en BD **antes** de fijar blockhash: en Heroku/RDS esas queries pueden tardar
+     * varios segundos; si compilamos la v0 antes, el cliente recibe una tx ya cercana a
+     * expirar (block height exceeded).
+     */
     const loanPdaStr = loan.toBase58();
     const totalPriceToken = Number(params.itemPrice);
     const existingLoan = await findLoanByPdaAndNetwork(loanPdaStr, params.networkId);
@@ -832,6 +809,33 @@ export class BnplPurchaseService {
         altAddress,
       })
     );
+
+    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash(
+      getCommitment()
+    );
+
+    const msg = new TransactionMessage({
+      payerKey: relayer.publicKey,
+      recentBlockhash: blockhash,
+      instructions,
+    }).compileToV0Message([altAcc]);
+
+    const tx = new VersionedTransaction(msg);
+    tx.sign([relayer]);
+
+    const transactionBase64 = Buffer.from(
+      (
+        tx as {
+          serialize: (opts?: {
+            requireAllSignatures?: boolean;
+            verifySignatures?: boolean;
+          }) => Uint8Array;
+        }
+      ).serialize({
+        requireAllSignatures: false,
+        verifySignatures: false,
+      })
+    ).toString("base64");
 
     purchaseFlowInfo(
       "Tx v0 firmada por relayer; fila loans lista para firma del comprador",

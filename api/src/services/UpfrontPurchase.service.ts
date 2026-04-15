@@ -231,28 +231,6 @@ export class UpfrontPurchaseService {
       );
     }
 
-    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash(
-      getCommitment()
-    );
-
-    const tx = new Transaction();
-    tx.feePayer = relayer.publicKey;
-    tx.recentBlockhash = blockhash;
-    tx.add(ixVerify, ixBuy);
-    tx.partialSign(relayer);
-
-    const serialized = tx.serialize({
-      requireAllSignatures: false,
-      verifySignatures: false,
-    });
-    if (serialized.length > 1232) {
-      throw new Error(
-        `Transacción upfront ${serialized.length} bytes > 1232; revisa cuentas o usa compresión.`
-      );
-    }
-
-    const transactionBase64 = Buffer.from(serialized).toString("base64");
-
     const totalPriceToken = Number(params.itemPrice);
     const itemSaleId = await insertItemSaleUpfrontPending({
       user_id: params.userId,
@@ -305,6 +283,28 @@ export class UpfrontPurchaseService {
       await pool.query("DELETE FROM item_sales WHERE id = $1", [itemSaleId]);
       throw e;
     }
+
+    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash(
+      getCommitment()
+    );
+
+    const tx = new Transaction();
+    tx.feePayer = relayer.publicKey;
+    tx.recentBlockhash = blockhash;
+    tx.add(ixVerify, ixBuy);
+    tx.partialSign(relayer);
+
+    const serialized = tx.serialize({
+      requireAllSignatures: false,
+      verifySignatures: false,
+    });
+    if (serialized.length > 1232) {
+      throw new Error(
+        `Transacción upfront ${serialized.length} bytes > 1232; revisa cuentas o usa compresión.`
+      );
+    }
+
+    const transactionBase64 = Buffer.from(serialized).toString("base64");
 
     purchaseFlowInfo(
       "Tx upfront lista (verify + buy_item_from)",
