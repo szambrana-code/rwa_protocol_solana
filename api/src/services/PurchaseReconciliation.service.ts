@@ -7,7 +7,6 @@ import {
 } from "../utils/parsed-transaction-confirm";
 import {
   getLoanByIdForCompany,
-  insertLoanTransactionIfNew,
   listLoansPendingOnChain,
   markLoanConfirmed,
 } from "../models/loan.model";
@@ -33,7 +32,6 @@ export class PurchaseReconciliationService {
       const pending = await listLoansPendingOnChain(150);
       for (const loan of pending) {
         if (keys.has(loan.loan_pda)) {
-          await insertLoanTransactionIfNew(loan.id, loan.network_id, signature);
           await markLoanConfirmed(loan.id, signature);
           await linkBnplPurchaseTxToItemSale(
             loan.item_sale_id,
@@ -105,7 +103,6 @@ export class PurchaseReconciliationService {
         "LOAN_PDA_MISMATCH"
       );
     }
-    await insertLoanTransactionIfNew(loan.id, loan.network_id, signature);
     await markLoanConfirmed(loan.id, signature);
     await linkBnplPurchaseTxToItemSale(loan.item_sale_id, loan.network_id, signature);
     purchaseFlowInfo(
