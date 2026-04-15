@@ -2,6 +2,10 @@ import type { Finality } from "@solana/web3.js";
 import { getConnection, getCommitment } from "../config/solana";
 import { linkBnplPurchaseTxToItemSale } from "../models/item-sale.model";
 import {
+  getParsedTransactionWithRetry,
+  parsedTransactionAllAccountKeysBase58,
+} from "../utils/parsed-transaction-confirm";
+import {
   getLoanByIdForCompany,
   insertLoanTransactionIfNew,
   listLoansPendingOnChain,
@@ -18,16 +22,14 @@ export class PurchaseReconciliationService {
   static async reconcileTransactionSignature(signature: string): Promise<boolean> {
     try {
       const conn = getConnection();
-      const parsed = await conn.getParsedTransaction(signature, {
-        maxSupportedTransactionVersion: 0,
-        commitment: getCommitment() as Finality,
+      const commitment = getCommitment() as Finality;
+      const parsed = await getParsedTransactionWithRetry(conn, signature, {
+        commitment,
       });
       if (!parsed || parsed.meta?.err) {
         return false;
       }
-      const keys = new Set(
-        parsed.transaction.message.accountKeys.map((a) => a.pubkey.toBase58())
-      );
+      const keys = new Set(parsedTransactionAllAccountKeysBase58(parsed));
       const pending = await listLoansPendingOnChain(150);
       for (const loan of pending) {
         if (keys.has(loan.loan_pda)) {
@@ -84,9 +86,9 @@ export class PurchaseReconciliationService {
       }
     );
     const conn = getConnection();
-    const parsed = await conn.getParsedTransaction(signature, {
-      maxSupportedTransactionVersion: 0,
-      commitment: getCommitment() as Finality,
+    const commitment = getCommitment() as Finality;
+    const parsed = await getParsedTransactionWithRetry(conn, signature, {
+      commitment,
     });
     if (!parsed || parsed.meta?.err) {
       throw new HttpError(
@@ -95,7 +97,7 @@ export class PurchaseReconciliationService {
         "TX_INVALID"
       );
     }
-    const keys = parsed.transaction.message.accountKeys.map((a) => a.pubkey.toBase58());
+    const keys = parsedTransactionAllAccountKeysBase58(parsed);
     if (!keys.includes(loan.loan_pda)) {
       throw new HttpError(
         400,
