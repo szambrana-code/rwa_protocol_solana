@@ -21,6 +21,8 @@ import {
 import { EmailService } from "../services/Email.service";
 import { getLoanByIdForCompany } from "../models/loan.model";
 import { getItemSaleByIdForCompany } from "../models/item-sale.model";
+import { getConnection } from "../config/solana";
+import { fetchTokenProgramForMint } from "../utils/upfront-helpers";
 
 export class BnplController {
   static async mersoBuyItem(req: Request, res: Response): Promise<void> {
@@ -94,12 +96,20 @@ export class BnplController {
         return;
       }
 
-      let tokenProgram = BnplPurchaseService.defaultTokenProgram();
+      let tokenProgram: PublicKey;
       if (tokenProgramBody) {
         try {
           tokenProgram = new PublicKey(String(tokenProgramBody));
         } catch {
           res.status(400).json({ error: "Invalid tokenProgram" });
+          return;
+        }
+      } else {
+        try {
+          tokenProgram = await fetchTokenProgramForMint(getConnection(), itemMint);
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          res.status(400).json({ error: msg });
           return;
         }
       }
@@ -350,7 +360,10 @@ export class BnplController {
       res.status(500).json({ error: "Confirmación upfront fallida" });
     }
   }
-
+  // TODO: BNPL_ALT_AUTO_EXTEND=true
+  // TODO: BNPL_ALT_AUTHORITY_KEYPAIR_BASE64=WzE2MSw1MCw5MywxOTEsMTMwLDk1LDI0MSw5MCw0OCwxMzUsMTQ5LDEzNiwxMDYsMTI0LDc0LDEwNiwxMDIsMTI3LDIxOCwyMTAsNzgsMTkxLDE0OSwxMjAsMTIsMjU1LDMsMTUyLDE2OSwxOTAsMjU0LDM0LDYsMTc3LDcwLDE2MSwyMTgsMjUxLDEwNCwyNDMsMTY1LDQ0LDYxLDE1MywyMDMsMjM1LDEzOSwyNDMsODIsMjI0LDE1MSwxMjMsNDcsMTMwLDI0MywyMzMsMTcwLDE5NCwzMSwxNDAsODAsMTUsNz
+  // TODO: BNPL_ALT_AUTHORITY_KEYPAIR_PATH=wallets/devnet/roles/admin.json
+  // TODO: BNPL_ALT_AUTHORITY_KEYPAIR_BASE64=WzE2MSw1MCw5MywxOTEsMTMwLDk1LDI0MSw5MCw0OCwxMzUsMTQ5LDEzNiwxMDYsMTI0LDc0LDEwNiwxMDIsMTI3LDIxOCwyMTAsNzgsMTkxLDE0OSwxMjAsMTIsMjU1LDMsMTUyLDE2OSwxOTAsMjU0LDM0LDYsMTc3LDcwLDE2MSwyMTgsMjUxLDEwNCwyNDMsMTY1LDQ0LDYxLDE1MywyMDMsMjM1LDEzOSwyNDMsODIsMjI0LDE1MSwxMjMsNDcsMTMwLDI0MywyMzMsMTcwLDE5NCwzMSwxNDAsODAsMTUsNz
   static async mersoBnplConfirm(req: Request, res: Response): Promise<void> {
     const companyId = req.companyId;
     if (!companyId) {
