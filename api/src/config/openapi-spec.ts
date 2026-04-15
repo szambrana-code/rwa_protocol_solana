@@ -518,12 +518,18 @@ export function getOpenApiSpec(): Record<string, unknown> {
             success: { type: "boolean", example: true },
             paymentMode: { type: "string", example: "PNPL" },
             loanId: { type: "string", format: "uuid" },
+            itemSaleId: { type: "string", format: "uuid" },
             loanPda: { type: "string" },
             usedDigestPda: { type: "string" },
             transactionBase64: { type: "string" },
             blockhash: { type: "string" },
             lastValidBlockHeight: { type: "number" },
             digestHex: { type: "string" },
+            recommendedSkipPreflight: {
+              type: "boolean",
+              description:
+                "Si true, la API extendió la ALT en este mismo request: el cliente debe enviar la v0 con skipPreflight (una sola tx; evita simulación con ALT desfasada entre nodos).",
+            },
             message: { type: "string" },
           },
         },

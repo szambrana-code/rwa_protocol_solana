@@ -266,6 +266,69 @@ function isClientTransientRpc(e: unknown): boolean {
   );
 }
 
+function isV0AltInvalidIndexError(msg: string): boolean {
+  return (
+    /invalid index/i.test(msg) ||
+    /address table lookup/i.test(msg) ||
+    /uses an invalid index/i.test(msg)
+  );
+}
+
+/**
+ * Envío v0+ALT: la simulación del cliente usa su RPC; si la API acaba de extender la ALT
+ * en otro nodo, Helius puede ver índices viejos → "invalid index". Reintentos + último
+ * intento sin simulación (`skipPreflight`), o forzar siempre con `RWA_CLIENT_V0_SEND_SKIP_PREFLIGHT=1`.
+ */
+async function sendVersionedTransactionResilient(
+  connection: Connection,
+  tx: VersionedTransaction,
+  opts?: { preferSkipPreflight?: boolean }
+): Promise<string> {
+  const forceSkip =
+    process.env.RWA_CLIENT_V0_SEND_SKIP_PREFLIGHT === "1" ||
+    process.env.RWA_CLIENT_V0_SEND_SKIP_PREFLIGHT === "true";
+
+  const sendOnce = (skipPreflight: boolean) =>
+    sendWithTransientRpcRetries(() =>
+      connection.sendTransaction(tx, { skipPreflight, maxRetries: 3 })
+    );
+
+  /** API extendió la ALT en el mismo build: envío automático sin simular (1 tx v0). */
+  if (forceSkip || opts?.preferSkipPreflight) {
+    return sendOnce(true);
+  }
+
+  let lastAltError: unknown;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      return await sendOnce(false);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (isV0AltInvalidIndexError(msg)) {
+        lastAltError = e;
+        await sleepRpc(Math.min(2200, 450 + attempt * 350));
+        continue;
+      }
+      throw e;
+    }
+  }
+  try {
+    return await sendOnce(true);
+  } catch (e2) {
+    const hint =
+      "Tras reintentos, la simulación sigue viendo la ALT desactualizada (típico API Heroku + cliente Helius). " +
+      "Opciones: misma URL RPC que la API, esperar unos segundos entre compras, o exportar RWA_CLIENT_V0_SEND_SKIP_PREFLIGHT=1 (omite simulación en envío).";
+    const base =
+      lastAltError instanceof Error
+        ? lastAltError.message
+        : String(lastAltError);
+    const tail = e2 instanceof Error ? e2.message : String(e2);
+    throw new Error(
+      `${base}\nÚltimo intento (skipPreflight): ${tail}\n${hint}`
+    );
+  }
+}
+
 async function sendWithTransientRpcRetries(
   sendOnce: () => Promise<string>
 ): Promise<string> {
@@ -353,13 +416,19 @@ export async function makeResilientConnection(): Promise<Connection> {
   throw last instanceof Error ? last : new Error(String(last));
 }
 
+export type SendTransactionBase64Opts = {
+  /** Respuesta API `recommendedSkipPreflight` tras auto-extend de ALT en el mismo request. */
+  preferSkipPreflight?: boolean;
+};
+
 /**
  * Envía una tx devuelta por la API (BNPL suele ser VersionedTransaction v0+ALT; upfront puede ser legacy).
  */
 export async function sendTransactionBase64(
   connection: Connection,
   signer: Keypair,
-  transactionBase64: string
+  transactionBase64: string,
+  sendOpts?: SendTransactionBase64Opts
 ): Promise<string> {
   const buf = Buffer.from(transactionBase64, "base64");
 
@@ -374,12 +443,9 @@ export async function sendTransactionBase64(
   if (versioned !== undefined) {
     versioned.sign([signer]);
     try {
-      return await sendWithTransientRpcRetries(() =>
-        connection.sendTransaction(versioned!, {
-          skipPreflight: false,
-          maxRetries: 3,
-        })
-      );
+      return await sendVersionedTransactionResilient(connection, versioned, {
+        preferSkipPreflight: sendOpts?.preferSkipPreflight,
+      });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (/TransferFailed|6014|0x177e|Token transfer failed/i.test(msg)) {
@@ -440,6 +506,92 @@ export async function sendTransactionBase64(
     }
     throw new Error(`No se pudo enviar la transacción (legacy): ${lmsg}`);
   }
+}
+
+const PUBLIC_DEVNET_HTTP = "https://api.devnet.solana.com";
+
+function clientConfirmTimeoutMs(): number {
+  const raw = process.env.RWA_CLIENT_CONFIRM_TX_TIMEOUT_MS?.trim();
+  const parsed = raw ? parseInt(raw, 10) : NaN;
+  return Number.isFinite(parsed) && parsed >= 5000 ? parsed : 120_000;
+}
+
+function usePublicDevnetConfirmFallback(): boolean {
+  if (process.env.RWA_CLIENT_CONFIRM_USE_PUBLIC_DEVNET === "0") {
+    return false;
+  }
+  if (process.env.RWA_CLIENT_CONFIRM_USE_PUBLIC_DEVNET === "1") {
+    return true;
+  }
+  const u =
+    process.env.HELIUS_RPC_URL ||
+    process.env.HELIUS_DEVNET_RPC_URL ||
+    process.env.SOLANA_RPC_URL ||
+    process.env.ANCHOR_PROVIDER_URL ||
+    "";
+  return (
+    process.env.CLUSTER === "devnet" ||
+    /devnet/i.test(u) ||
+    /devnet\.helius-rpc\.com/i.test(u)
+  );
+}
+
+/**
+ * Confirma por HTTP (`getSignatureStatuses`) en lugar de `confirmTransaction` con blockhash.
+ * Evita "block height exceeded" cuando el WSS de Helius no entrega la suscripción a tiempo
+ * pero la tx sí está en devnet (común en stress contra API remota).
+ *
+ * Si `RWA_CLIENT_CONFIRM_USE_PUBLIC_DEVNET` no es `0` y parece devnet, también pregunta a
+ * `api.devnet.solana.com` (desactivar: `RWA_CLIENT_CONFIRM_USE_PUBLIC_DEVNET=0`).
+ */
+export async function confirmSignatureRobust(
+  connection: Connection,
+  signature: string
+): Promise<void> {
+  loadRootEnv();
+  const timeoutMs = clientConfirmTimeoutMs();
+  const deadline = Date.now() + timeoutMs;
+  const fallback = usePublicDevnetConfirmFallback()
+    ? new Connection(PUBLIC_DEVNET_HTTP, {
+        commitment: "confirmed",
+        httpAgent: false,
+      })
+    : null;
+  const conns = fallback ? [connection, fallback] : [connection];
+  let iter = 0;
+  while (Date.now() < deadline) {
+    for (const conn of conns) {
+      try {
+        const st = await conn.getSignatureStatuses([signature], {
+          searchTransactionHistory: true,
+        });
+        const v = st.value[0];
+        if (v?.err) {
+          throw new Error(
+            `La transacción se ejecutó con error on-chain: ${JSON.stringify(
+              v.err
+            )}`
+          );
+        }
+        const c = v?.confirmationStatus;
+        if (c === "confirmed" || c === "finalized") {
+          return;
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg.includes("La transacción se ejecutó con error")) {
+          throw e;
+        }
+      }
+    }
+    const delay = Math.min(400 + (iter % 10) * 120, 2500);
+    iter += 1;
+    await sleepRpc(delay);
+  }
+  throw new Error(
+    `Signature ${signature} no confirmada en ${timeoutMs}ms (HTTP polling). ` +
+      `Prueba ${PUBLIC_DEVNET_HTTP} como HELIUS_RPC_URL o define RWA_CLIENT_CONFIRM_USE_PUBLIC_DEVNET=1.`
+  );
 }
 
 export async function apiJson<T>(

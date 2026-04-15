@@ -10,6 +10,7 @@
  *     (atajo: igual que create con esas pubkeys)
  *   npx ts-node scripts/test/merso_bnpl_rwa/create-extend-alt-purchase-flow.ts extend <alt_pubkey> [pubkey_extra ...]
  *   npx ts-node scripts/test/merso_bnpl_rwa/create-extend-alt-purchase-flow.ts extend flow <alt_pubkey>
+ *   npm run bnpl:rwa:alt-extend-flow -- <alt_pubkey>   (equivalente; raíz del monorepo)
  *   npx ts-node scripts/test/merso_bnpl_rwa/create-extend-alt-purchase-flow.ts alt-authority <alt_pubkey>
  *
  * - `create`: crea la ALT y extiende con claves estaticas (programas, System, SPL, PDAs master/roles/pool/bnpl)

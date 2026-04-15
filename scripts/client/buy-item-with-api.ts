@@ -26,6 +26,7 @@ interface BuyOk {
   loanId?: string;
   itemSaleId?: string;
   transactionBase64?: string;
+  recommendedSkipPreflight?: boolean;
   message?: string;
   error?: string;
 }
@@ -103,8 +104,12 @@ async function main(): Promise<void> {
   const txB64 = data.transactionBase64 as string;
   const mode = (data.paymentMode || paymentMode).toUpperCase();
 
-  console.log("Firmando y enviando tx…");
-  const signature = await sendTransactionBase64(connection, keypair, txB64);
+  console.log("Firmando y enviando tx…", {
+    recommendedSkipPreflight: Boolean(data.recommendedSkipPreflight),
+  });
+  const signature = await sendTransactionBase64(connection, keypair, txB64, {
+    preferSkipPreflight: Boolean(data.recommendedSkipPreflight),
+  });
   console.log("Signature:", signature);
 
   await connection.confirmTransaction(signature, "confirmed");

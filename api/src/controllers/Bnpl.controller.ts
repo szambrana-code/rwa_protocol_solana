@@ -234,6 +234,7 @@ export class BnplController {
         blockhash: result.blockhash,
         lastValidBlockHeight: result.lastValidBlockHeight,
         digestHex: result.digestHex,
+        recommendedSkipPreflight: result.didAutoExtendAlt,
         message:
           "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature.",
       });

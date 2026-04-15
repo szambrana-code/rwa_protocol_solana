@@ -10,6 +10,7 @@ import {
   makeResilientConnection,
   apiJson,
   sendTransactionBase64,
+  confirmSignatureRobust,
 } from "./common-rwa";
 
 function maskRpcUrl(u: string): string {
@@ -26,7 +27,9 @@ export interface BuyOk {
   loanId?: string;
   itemSaleId?: string;
   transactionBase64?: string;
-  /** Para confirmación fiable con `confirmTransaction` (BNPL/upfront v0). */
+  /** Si true, la API extendió la ALT en este build: enviar v0 con skipPreflight (automático). */
+  recommendedSkipPreflight?: boolean;
+  /** Devueltos por la API; el stress confirma por polling HTTP (no usa blockhash en cliente). */
   blockhash?: string;
   lastValidBlockHeight?: number;
   error?: string;
@@ -78,9 +81,10 @@ export async function resolveToken(apiUrl: string): Promise<string> {
 export async function sendTx(
   connection: Connection,
   keypair: Keypair,
-  transactionBase64: string
+  transactionBase64: string,
+  opts?: { preferSkipPreflight?: boolean }
 ): Promise<string> {
-  return sendTransactionBase64(connection, keypair, transactionBase64);
+  return sendTransactionBase64(connection, keypair, transactionBase64, opts);
 }
 
 export async function mapPool<T>(
@@ -162,19 +166,28 @@ export async function onePurchase(
       | "UPFRONT";
 
     const t1 = Date.now();
-    const signature = await sendTx(connection, keypair, txB64);
-    const bh = data.blockhash?.trim();
-    const lvb =
-      data.lastValidBlockHeight != null
-        ? Number(data.lastValidBlockHeight)
-        : NaN;
-    if (bh && Number.isFinite(lvb)) {
-      await connection.confirmTransaction(
-        { signature, blockhash: bh, lastValidBlockHeight: lvb },
-        "confirmed"
-      );
+    const signature = await sendTx(connection, keypair, txB64, {
+      preferSkipPreflight: Boolean(data.recommendedSkipPreflight),
+    });
+    const useBlockhashConfirm =
+      process.env.RWA_CLIENT_STRESS_CONFIRM_BLOCKHASH === "1" ||
+      process.env.RWA_CLIENT_STRESS_CONFIRM_BLOCKHASH === "true";
+    if (useBlockhashConfirm) {
+      const bh = data.blockhash?.trim();
+      const lvb =
+        data.lastValidBlockHeight != null
+          ? Number(data.lastValidBlockHeight)
+          : NaN;
+      if (bh && Number.isFinite(lvb)) {
+        await connection.confirmTransaction(
+          { signature, blockhash: bh, lastValidBlockHeight: lvb },
+          "confirmed"
+        );
+      } else {
+        await connection.confirmTransaction(signature, "confirmed");
+      }
     } else {
-      await connection.confirmTransaction(signature, "confirmed");
+      await confirmSignatureRobust(connection, signature);
     }
     const msChain = Date.now() - t1;
 

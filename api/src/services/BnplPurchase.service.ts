@@ -316,6 +316,11 @@ export type BuildBnplPurchaseResult = {
   blockhash: string;
   lastValidBlockHeight: number;
   digestHex: string;
+  /**
+   * Si true, en este mismo request la API extendió la ALT on-chain: el cliente debe
+   * enviar con `skipPreflight` (evita simulación con vista desfasada de la ALT). Compra sigue siendo 1 tx v0.
+   */
+  didAutoExtendAlt: boolean;
 };
 
 export class BnplPurchaseService {
@@ -662,6 +667,7 @@ export class BnplPurchaseService {
     /** `used_digest` es distinto en cada compra (nonce/precio); no puede estar precargado en la ALT. */
     const keysRequiredInAlt = purchaseAltKeys.filter((k) => !k.equals(usedDigest));
 
+    let didAutoExtendAlt = false;
     let altAcc = await fetchLookupTable(altAddress, connection);
     let missing = keysMissingFromAlt(keysRequiredInAlt, altAcc.state.addresses);
 
@@ -672,11 +678,17 @@ export class BnplPurchaseService {
     });
 
     if (missing.length > 0 && isBnplAltAutoExtendEnabled()) {
+      didAutoExtendAlt = true;
       purchaseFlowInfo(
-        "Faltan direcciones en ALT; auto-extend",
+        "Faltan direcciones en ALT; auto-extend (misma cuenta ALT, no se crea otra)",
         PurchaseFlow.BNPL,
         "alt_auto_extend_invoke",
         {
+          alt_address: altAddress.toBase58(),
+          note:
+            "AddressLookupTableProgram.extendLookupTable añade filas a BNPL_PURCHASE_ALT_ADDRESS; " +
+            "la API devolverá recommendedSkipPreflight=true para que el cliente envíe sin simular (1 tx v0 automática). " +
+            "Opcional: pre-ampliar la ALT para menor latencia.",
           missing_preview: missing.slice(0, 5).map((p) => p.toBase58()),
           missing_total: missing.length,
         }
@@ -847,6 +859,8 @@ export class BnplPurchaseService {
         loan_pda: loan.toBase58(),
         used_digest_pda: usedDigest.toBase58(),
         blockhash: blockhash.slice(0, 16) + "…",
+        did_auto_extend_alt: didAutoExtendAlt,
+        recommended_skip_preflight: didAutoExtendAlt,
       }
     );
 
@@ -859,6 +873,7 @@ export class BnplPurchaseService {
       blockhash,
       lastValidBlockHeight,
       digestHex: digest.toString("hex"),
+      didAutoExtendAlt,
     };
   }
 
