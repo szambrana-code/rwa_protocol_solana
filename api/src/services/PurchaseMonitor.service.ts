@@ -1,10 +1,6 @@
 import { getConnection } from "../config/solana";
 import { linkBnplPurchaseTxToItemSale } from "../models/item-sale.model";
-import {
-  insertLoanTransactionIfNew,
-  listLoansPendingOnChain,
-  markLoanConfirmed,
-} from "../models/loan.model";
+import { listLoansPendingOnChain, markLoanConfirmed } from "../models/loan.model";
 import { logger } from "../utils/logger";
 
 /**
@@ -29,11 +25,6 @@ export class PurchaseMonitorService {
         });
         const conf = st.value?.confirmationStatus;
         if (conf === "confirmed" || conf === "finalized") {
-          await insertLoanTransactionIfNew(
-            loan.id,
-            loan.network_id,
-            loan.purchase_tx_signature
-          );
           await markLoanConfirmed(loan.id, loan.purchase_tx_signature);
           await linkBnplPurchaseTxToItemSale(
             loan.item_sale_id,

@@ -252,6 +252,14 @@ export async function markLoanConfirmed(
   signature: string
 ): Promise<void> {
   const pool = getPool();
+  const { rows } = await pool.query<{ network_id: number }>(
+    `SELECT network_id FROM loans WHERE id = $1`,
+    [loanId]
+  );
+  const networkId = rows[0]?.network_id;
+  if (networkId != null && signature.trim() !== "") {
+    await insertLoanTransactionIfNew(loanId, networkId, signature);
+  }
   await pool.query(
     `UPDATE loans SET status = 'confirmed', purchase_tx_signature = $2, updated_at = (now() AT TIME ZONE 'UTC')
      WHERE id = $1 AND status <> 'confirmed'`,
