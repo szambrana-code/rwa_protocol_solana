@@ -28,6 +28,7 @@ export type LoanRow = {
   installments_remaining: number | null;
   unpayment_number: number | null;
   loan_completed_on_chain: boolean;
+  item_sale_id: string | null;
   created_at: Date;
   updated_at: Date;
 };
@@ -44,13 +45,14 @@ export async function insertLoan(row: {
   item_mint: string;
   item_price_u64: string;
   nonce: string;
+  item_sale_id: string | null;
 }): Promise<string> {
   const pool = getPool();
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO loans (
       company_id, user_id, deployment_id, network_id, loan_pda,
-      customer_wallet, buyer_wallet, item_id, item_mint, item_price_u64, nonce, status
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'tx_built')
+      customer_wallet, buyer_wallet, item_id, item_mint, item_price_u64, nonce, status, item_sale_id
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'tx_built',$12)
     RETURNING id`,
     [
       row.company_id,
@@ -64,6 +66,7 @@ export async function insertLoan(row: {
       row.item_mint,
       row.item_price_u64,
       row.nonce,
+      row.item_sale_id,
     ]
   );
   return rows[0]!.id;
@@ -71,34 +74,23 @@ export async function insertLoan(row: {
 
 export type LoanInsertRow = Parameters<typeof insertLoan>[0];
 
-/**
- * Inserta fila `loans` o, si ya existe (mismo loan_pda + network_id), actualiza el borrador
- * pendiente para devolver una nueva tx (mismo caso: stress / reintentos antes de firmar).
- * El PDA on-chain es (customer, buyer, item_id): no incluye mint ni nonce. Si la fila previa
- * tenía otro `item_mint` (p. ej. default_token desactualizado en BD) y el estado sigue siendo
- * borrador (`tx_built` / `failed` / `cancelled`), se alinea el mint y se regenera la tx.
- */
-export async function insertOrRefreshPendingLoanForBuild(
-  row: LoanInsertRow
-): Promise<string> {
-  try {
-    return await insertLoan(row);
-  } catch (e) {
-    if (!isPgUniqueViolation(e)) throw e;
-  }
-
+export async function findLoanByPdaAndNetwork(
+  loanPda: string,
+  networkId: number
+): Promise<LoanRow | null> {
   const pool = getPool();
   const { rows } = await pool.query<LoanRow>(
     `SELECT * FROM loans WHERE loan_pda = $1 AND network_id = $2`,
-    [row.loan_pda, row.network_id]
+    [loanPda, networkId]
   );
-  const existing = rows[0];
-  if (!existing) {
-    throw new Error(
-      "Violación de unicidad en loans sin fila existente; revisa loan_pda y network_id."
-    );
-  }
+  return rows[0] ?? null;
+}
 
+/** Mismas reglas que `insertOrRefreshPendingLoanForBuild` al reutilizar un préstamo borrador. */
+export function assertLoanRowCompatibleForPendingBuild(
+  existing: LoanRow,
+  row: Omit<LoanInsertRow, "item_sale_id">
+): void {
   if (existing.company_id !== row.company_id) {
     throw new HttpError(
       403,
@@ -156,6 +148,37 @@ export async function insertOrRefreshPendingLoanForBuild(
       );
     }
   }
+}
+
+/**
+ * Inserta fila `loans` o, si ya existe (mismo loan_pda + network_id), actualiza el borrador
+ * pendiente para devolver una nueva tx (mismo caso: stress / reintentos antes de firmar).
+ * El PDA on-chain es (customer, buyer, item_id): no incluye mint ni nonce. Si la fila previa
+ * tenía otro `item_mint` (p. ej. default_token desactualizado en BD) y el estado sigue siendo
+ * borrador (`tx_built` / `failed` / `cancelled`), se alinea el mint y se regenera la tx.
+ */
+export async function insertOrRefreshPendingLoanForBuild(
+  row: LoanInsertRow
+): Promise<string> {
+  try {
+    return await insertLoan(row);
+  } catch (e) {
+    if (!isPgUniqueViolation(e)) throw e;
+  }
+
+  const pool = getPool();
+  const { rows } = await pool.query<LoanRow>(
+    `SELECT * FROM loans WHERE loan_pda = $1 AND network_id = $2`,
+    [row.loan_pda, row.network_id]
+  );
+  const existing = rows[0];
+  if (!existing) {
+    throw new Error(
+      "Violación de unicidad en loans sin fila existente; revisa loan_pda y network_id."
+    );
+  }
+
+  assertLoanRowCompatibleForPendingBuild(existing, row);
 
   await pool.query(
     `UPDATE loans SET
@@ -166,6 +189,7 @@ export async function insertOrRefreshPendingLoanForBuild(
       item_mint = $6,
       status = 'tx_built',
       purchase_tx_signature = NULL,
+      item_sale_id = COALESCE(item_sale_id, $7::uuid),
       updated_at = (now() AT TIME ZONE 'UTC')
      WHERE id = $1`,
     [
@@ -175,6 +199,7 @@ export async function insertOrRefreshPendingLoanForBuild(
       row.nonce,
       row.item_price_u64,
       row.item_mint,
+      row.item_sale_id,
     ]
   );
   return existing.id;

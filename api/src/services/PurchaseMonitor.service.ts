@@ -1,4 +1,5 @@
 import { getConnection } from "../config/solana";
+import { linkBnplPurchaseTxToItemSale } from "../models/item-sale.model";
 import {
   insertLoanTransactionIfNew,
   listLoansPendingOnChain,
@@ -34,6 +35,11 @@ export class PurchaseMonitorService {
             loan.purchase_tx_signature
           );
           await markLoanConfirmed(loan.id, loan.purchase_tx_signature);
+          await linkBnplPurchaseTxToItemSale(
+            loan.item_sale_id,
+            loan.network_id,
+            loan.purchase_tx_signature
+          );
           updated += 1;
         }
       }

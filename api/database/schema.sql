@@ -90,10 +90,15 @@ CREATE TABLE IF NOT EXISTS loans (
     installments_remaining SMALLINT,
     unpayment_number SMALLINT,
     loan_completed_on_chain BOOLEAN NOT NULL DEFAULT FALSE,
+    item_sale_id UUID REFERENCES item_sales (id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     UNIQUE (loan_pda, network_id)
 );
+
+CREATE INDEX IF NOT EXISTS idx_loans_item_sale_id ON loans (item_sale_id)
+WHERE
+    item_sale_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_loans_status ON loans (status);
 CREATE INDEX IF NOT EXISTS idx_loans_company_id ON loans (company_id);
