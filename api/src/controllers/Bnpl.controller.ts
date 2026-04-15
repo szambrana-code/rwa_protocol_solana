@@ -21,6 +21,8 @@ import {
 import { EmailService } from "../services/Email.service";
 import { getLoanByIdForCompany } from "../models/loan.model";
 import { getItemSaleByIdForCompany } from "../models/item-sale.model";
+import { getConnection } from "../config/solana";
+import { fetchTokenProgramForMint } from "../utils/upfront-helpers";
 
 export class BnplController {
   static async mersoBuyItem(req: Request, res: Response): Promise<void> {
@@ -94,12 +96,20 @@ export class BnplController {
         return;
       }
 
-      let tokenProgram = BnplPurchaseService.defaultTokenProgram();
+      let tokenProgram: PublicKey;
       if (tokenProgramBody) {
         try {
           tokenProgram = new PublicKey(String(tokenProgramBody));
         } catch {
           res.status(400).json({ error: "Invalid tokenProgram" });
+          return;
+        }
+      } else {
+        try {
+          tokenProgram = await fetchTokenProgramForMint(getConnection(), itemMint);
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          res.status(400).json({ error: msg });
           return;
         }
       }
