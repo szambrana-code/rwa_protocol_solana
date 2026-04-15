@@ -1,5 +1,8 @@
 import { getPool } from "../config/database";
 
+/** Compra BNPL: apertura + 4 cuotas (alineado al flujo RWA). */
+const BNPL_ITEM_SALE_EXPECTED_PAYMENTS = 5;
+
 export async function insertItemSaleUpfrontPending(row: {
   user_id: string;
   company_id: string;
@@ -25,6 +28,60 @@ export async function insertItemSaleUpfrontPending(row: {
     ]
   );
   return rows[0]!.id;
+}
+
+export async function insertItemSalePnplPending(row: {
+  user_id: string;
+  company_id: string;
+  deployment_id: string;
+  item_id: string;
+  total_price_token: number;
+  status: string;
+}): Promise<string> {
+  const pool = getPool();
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO item_sales (
+      user_id, company_id, type, paid_amount_token, initial_payment_token,
+      total_price_token, status, item_id, deployment_id, current_payments, expected_payments
+    ) VALUES ($1, $2, 'PNPL', 0, 0, $3, $4, $5, $6, 0, $7)
+    RETURNING id`,
+    [
+      row.user_id,
+      row.company_id,
+      row.total_price_token,
+      row.status,
+      row.item_id,
+      row.deployment_id,
+      BNPL_ITEM_SALE_EXPECTED_PAYMENTS,
+    ]
+  );
+  return rows[0]!.id;
+}
+
+export async function updateBnplItemSaleDraft(
+  saleId: string,
+  row: {
+    user_id: string;
+    deployment_id: string;
+    total_price_token: number;
+    status: string;
+  }
+): Promise<void> {
+  const pool = getPool();
+  await pool.query(
+    `UPDATE item_sales SET
+      user_id = $2,
+      deployment_id = $3,
+      total_price_token = $4,
+      status = $5
+     WHERE id = $1 AND type = 'PNPL'`,
+    [saleId, row.user_id, row.deployment_id, row.total_price_token, row.status]
+  );
+}
+
+export async function deleteItemSaleById(saleId: string): Promise<void> {
+  const pool = getPool();
+  await pool.query(`DELETE FROM item_sales WHERE id = $1`, [saleId]);
 }
 
 export async function getItemSaleByIdForCompany(
@@ -69,6 +126,30 @@ export async function markItemSalePaidUpfront(saleId: string): Promise<void> {
      WHERE id = $1`,
     [saleId]
   );
+}
+
+/** Tras confirmar la tx de compra BNPL on-chain (préstamo abierto). */
+export async function markItemSaleBnplPurchaseConfirmed(saleId: string): Promise<void> {
+  const pool = getPool();
+  await pool.query(
+    `UPDATE item_sales SET
+      status = 'confirmed',
+      current_payments = 1,
+      paid_date = (now() AT TIME ZONE 'UTC')
+     WHERE id = $1 AND type = 'PNPL'`,
+    [saleId]
+  );
+}
+
+/** Si el préstamo tiene `item_sale_id` (filas nuevas / migradas), enlaza la firma de compra BNPL. */
+export async function linkBnplPurchaseTxToItemSale(
+  itemSaleId: string | null | undefined,
+  networkId: number,
+  signature: string
+): Promise<void> {
+  if (!itemSaleId) return;
+  await insertItemSaleTransaction(itemSaleId, networkId, signature);
+  await markItemSaleBnplPurchaseConfirmed(itemSaleId);
 }
 
 export async function insertItemSaleTransaction(

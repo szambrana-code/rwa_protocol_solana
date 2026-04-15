@@ -217,6 +217,7 @@ export class BnplController {
         success: true,
         paymentMode: "PNPL",
         loanId: result.loanId,
+        itemSaleId: result.itemSaleId,
         loanPda: result.loanPda,
         usedDigestPda: result.usedDigestPda,
         transactionBase64: result.transactionBase64,

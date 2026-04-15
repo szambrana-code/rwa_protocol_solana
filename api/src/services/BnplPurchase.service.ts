@@ -37,7 +37,16 @@ import {
 } from "../utils/rwa-authorization-message";
 import { loadExecutorKeypair, loadRelayerKeypair } from "../utils/keypair-loader";
 import { replaceAccountsForLoan } from "../models/accounts.model";
-import { insertOrRefreshPendingLoanForBuild } from "../models/loan.model";
+import {
+  assertLoanRowCompatibleForPendingBuild,
+  findLoanByPdaAndNetwork,
+  insertOrRefreshPendingLoanForBuild,
+} from "../models/loan.model";
+import {
+  deleteItemSaleById,
+  insertItemSalePnplPending,
+  updateBnplItemSaleDraft,
+} from "../models/item-sale.model";
 import { HttpError } from "../middleware/errorHandler";
 import {
   BnplAltAutoExtendService,
@@ -300,6 +309,7 @@ export type BuildBnplPurchaseParams = {
 
 export type BuildBnplPurchaseResult = {
   loanId: string;
+  itemSaleId: string;
   loanPda: string;
   usedDigestPda: string;
   transactionBase64: string;
@@ -730,19 +740,67 @@ export class BnplPurchaseService {
       })
     ).toString("base64");
 
-    const loanId = await insertOrRefreshPendingLoanForBuild({
-      company_id: params.companyId,
-      user_id: params.userId,
-      deployment_id: params.deploymentId,
-      network_id: params.networkId,
-      loan_pda: loan.toBase58(),
-      customer_wallet: params.customerWallet.toBase58(),
-      buyer_wallet: params.buyerWallet.toBase58(),
-      item_id: params.itemId.toString(),
-      item_mint: params.itemMint.toBase58(),
-      item_price_u64: params.itemPrice.toString(),
-      nonce: params.nonce.toString(),
-    });
+    const loanPdaStr = loan.toBase58();
+    const totalPriceToken = Number(params.itemPrice);
+    const existingLoan = await findLoanByPdaAndNetwork(loanPdaStr, params.networkId);
+    if (existingLoan) {
+      assertLoanRowCompatibleForPendingBuild(existingLoan, {
+        company_id: params.companyId,
+        user_id: params.userId,
+        deployment_id: params.deploymentId,
+        network_id: params.networkId,
+        loan_pda: loanPdaStr,
+        customer_wallet: params.customerWallet.toBase58(),
+        buyer_wallet: params.buyerWallet.toBase58(),
+        item_id: params.itemId.toString(),
+        item_mint: params.itemMint.toBase58(),
+        item_price_u64: params.itemPrice.toString(),
+        nonce: params.nonce.toString(),
+      });
+    }
+
+    let itemSaleId: string;
+    if (existingLoan?.item_sale_id) {
+      await updateBnplItemSaleDraft(existingLoan.item_sale_id, {
+        user_id: params.userId,
+        deployment_id: params.deploymentId,
+        total_price_token: totalPriceToken,
+        status: "tx_built",
+      });
+      itemSaleId = existingLoan.item_sale_id;
+    } else {
+      itemSaleId = await insertItemSalePnplPending({
+        user_id: params.userId,
+        company_id: params.companyId,
+        deployment_id: params.deploymentId,
+        item_id: params.itemId.toString(),
+        total_price_token: totalPriceToken,
+        status: "tx_built",
+      });
+    }
+
+    let loanId: string;
+    try {
+      loanId = await insertOrRefreshPendingLoanForBuild({
+        company_id: params.companyId,
+        user_id: params.userId,
+        deployment_id: params.deploymentId,
+        network_id: params.networkId,
+        loan_pda: loanPdaStr,
+        customer_wallet: params.customerWallet.toBase58(),
+        buyer_wallet: params.buyerWallet.toBase58(),
+        item_id: params.itemId.toString(),
+        item_mint: params.itemMint.toBase58(),
+        item_price_u64: params.itemPrice.toString(),
+        nonce: params.nonce.toString(),
+        item_sale_id: itemSaleId,
+      });
+    } catch (e) {
+      if (!existingLoan) {
+        await deleteItemSaleById(itemSaleId);
+      }
+      throw e;
+    }
 
     await replaceAccountsForLoan(
       loanId,
@@ -781,6 +839,7 @@ export class BnplPurchaseService {
       "tx_built_response",
       {
         loan_id: loanId,
+        item_sale_id: itemSaleId,
         loan_pda: loan.toBase58(),
         used_digest_pda: usedDigest.toBase58(),
         blockhash: blockhash.slice(0, 16) + "…",
@@ -789,6 +848,7 @@ export class BnplPurchaseService {
 
     return {
       loanId,
+      itemSaleId,
       loanPda: loan.toBase58(),
       usedDigestPda: usedDigest.toBase58(),
       transactionBase64,

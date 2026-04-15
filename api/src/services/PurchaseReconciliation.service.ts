@@ -1,5 +1,6 @@
 import type { Finality } from "@solana/web3.js";
 import { getConnection, getCommitment } from "../config/solana";
+import { linkBnplPurchaseTxToItemSale } from "../models/item-sale.model";
 import {
   getLoanByIdForCompany,
   insertLoanTransactionIfNew,
@@ -32,6 +33,11 @@ export class PurchaseReconciliationService {
         if (keys.has(loan.loan_pda)) {
           await insertLoanTransactionIfNew(loan.id, loan.network_id, signature);
           await markLoanConfirmed(loan.id, signature);
+          await linkBnplPurchaseTxToItemSale(
+            loan.item_sale_id,
+            loan.network_id,
+            signature
+          );
           purchaseFlowInfo(
             "Préstamo confirmado vía reconciliación automática",
             PurchaseFlow.BNPL,
@@ -99,6 +105,7 @@ export class PurchaseReconciliationService {
     }
     await insertLoanTransactionIfNew(loan.id, loan.network_id, signature);
     await markLoanConfirmed(loan.id, signature);
+    await linkBnplPurchaseTxToItemSale(loan.item_sale_id, loan.network_id, signature);
     purchaseFlowInfo(
       "HTTP confirm: préstamo marcado confirmed en BD",
       PurchaseFlow.BNPL,
