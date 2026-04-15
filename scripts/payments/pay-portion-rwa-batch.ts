@@ -10,6 +10,7 @@
  *
  * Requisitos: DATABASE_URL (api/.env o raíz), ANCHOR_PROVIDER_URL, ANCHOR_WALLET (o env de scripts),
  * MERSO_*_PROGRAM_ID alineados al despliegue. Opcional: PAY_PORTION_SEND_EMAILS=1 (SMTP en api/.env).
+ * Soporta mints SPL legacy y Token-2022 (ATA derivada según el owner on-chain del mint).
  *
  * Uso: npx ts-node scripts/payments/pay-portion-rwa-batch.ts
  */
@@ -17,7 +18,8 @@
 import * as dotenv from "dotenv";
 import * as path from "path";
 import { PublicKey, SystemProgram } from "@solana/web3.js";
-import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import { TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
+import { fetchTokenProgramForMint } from "../../api/src/utils/upfront-helpers";
 import {
   connectDatabase,
   closeDatabasePool,
@@ -173,19 +175,38 @@ async function payPortionForLoan(
     return;
   }
 
+  let tokenProgram: PublicKey;
+  try {
+    tokenProgram = await fetchTokenProgramForMint(
+      provider.connection,
+      itemMint
+    );
+  } catch (e) {
+    console.log(
+      `   [skip] item_id=${
+        loan.item_id
+      }: no se pudo resolver programa del mint: ${errText(e)}`
+    );
+    return;
+  }
+
   const t = deriveTokenAccounts({
     tokenMint: itemMint,
     user: borrower,
     customer,
     bnplState: c.bnplState,
     poolState: c.poolState,
-    tokenProgram: TOKEN_PROGRAM_ID,
+    tokenProgram,
   });
+
+  const tokenKind = tokenProgram.equals(TOKEN_2022_PROGRAM_ID)
+    ? "token-2022"
+    : "legacy";
 
   console.log(
     `   → pay_rwa_portion_automatic company=${companyName} item=${
       loan.item_id
-    } buyer=${borrower.toBase58().slice(0, 8)}…`
+    } buyer=${borrower.toBase58().slice(0, 8)}… mint=${tokenKind}`
   );
 
   try {
