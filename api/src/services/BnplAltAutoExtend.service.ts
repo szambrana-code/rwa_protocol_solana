@@ -96,9 +96,10 @@ async function sendExtendChunk(params: {
     skipPreflight: false,
     maxRetries: 3,
   });
+  // `finalized` reduce desfase entre nodos: el cliente que simula/envía debe ver la misma ALT.
   await connection.confirmTransaction(
     { signature: sig, blockhash, lastValidBlockHeight },
-    commitment
+    "finalized"
   );
   return sig;
 }
@@ -153,7 +154,7 @@ export class BnplAltAutoExtendService {
           signature: sig.slice(0, 20),
         });
         // Dar margen a la RPC para servir el estado actualizado de la ALT (evita índices v0 inválidos).
-        await new Promise((r) => setTimeout(r, i < chunks.length - 1 ? 400 : 280));
+        await new Promise((r) => setTimeout(r, i < chunks.length - 1 ? 500 : 450));
       }
     } catch (e) {
       if (e instanceof HttpError) throw e;

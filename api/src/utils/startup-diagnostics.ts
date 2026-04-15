@@ -351,6 +351,14 @@ export async function logStartupDiagnostics(
         : "(no configurada)")
     }`
   );
+  if (alt) {
+    line(
+      "  ALT BNPL: si auto-extend está activo y faltan cuentas, cada /merso-buy-item hace extendLookupTable sobre la **misma** pubkey (no crea una ALT nueva)."
+    );
+    line(
+      "  Compras rápidas: ejecuta una vez `npm run bnpl:rwa:alt-extend-flow -- <ALT>` (PURCHASE_ALT_* en .env) y deja BNPL_ALT_AUTO_EXTEND off en Heroku si la tabla ya está completa."
+    );
+  }
 
   line("— Programas RWA: program id · fuente · IDL —");
   for (const row of PROGRAM_ID_ROWS) {
