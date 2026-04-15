@@ -108,6 +108,9 @@
     "upfront:rwa:verify-purchase-balances": "ts-node scripts/test/merso_upfront_rwa/verify-upfront-purchase-balances.ts",
     "client:rwa:loan": "ts-node scripts/client/get-loan-info.ts",
     "client:rwa:loans": "ts-node scripts/client/get-user-loans.ts",
+    "client:rwa:api-docs": "ts-node scripts/client/get-api-docs.ts",
+    "client:rwa:api-docs-html": "ts-node scripts/client/get-api-docs.ts html",
+    "client:rwa:helius-webhook": "ts-node scripts/client/post-helius-webhook.ts",
     "payments:rwa:portion-batch": "ts-node scripts/payments/pay-portion-rwa-batch.ts",
     "payments:rwa:test-tx": "ts-node scripts/payments/send-solana-test-tx.ts"
   },
