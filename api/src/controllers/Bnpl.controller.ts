@@ -277,7 +277,12 @@ export class BnplController {
         err instanceof Error ? err : new Error(String(err)),
         { company_id: companyId }
       );
-      res.status(500).json({ error: "Failed to build purchase" });
+      const expose = process.env.RWA_EXPOSE_PURCHASE_ERRORS === "1";
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({
+        error: "Failed to build purchase",
+        ...(expose ? { detail: message } : {}),
+      });
     }
   }
 
