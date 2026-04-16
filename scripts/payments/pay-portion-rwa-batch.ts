@@ -10,6 +10,14 @@
  *
  * Requisitos: DATABASE_URL (api/.env o raíz), ANCHOR_PROVIDER_URL, ANCHOR_WALLET (o env de scripts),
  * MERSO_*_PROGRAM_ID alineados al despliegue. Opcional: PAY_PORTION_SEND_EMAILS=1 (SMTP en api/.env).
+ *
+ * **Rol Executor (obligatorio):** `pay_rwa_portion_automatic` exige que `fee_payer` (= pubkey de
+ * `ANCHOR_WALLET` / `getScriptProvider`) esté en la lista **executors** de `roles_state` del
+ * programa master (`assert_role_only` → `MersoError::Unauthorized` en common/src/helpers.rs:82).
+ * No basta con que la compra BNPL delegue el SPL al PDA `bnpl_state`: eso ya lo hace
+ * `forward_bnpl_pool_payout_to_merchant` en la tx de compra. Si ves `Unauthorized` / 6000 aquí,
+ * registra esta wallet como executor (governance master) o ejecuta el batch con
+ * `ANCHOR_WALLET=wallets/devnet/roles/executor.json` (o la keypair que sí esté en `roles_state`).
  * Soporta mints SPL legacy y Token-2022 (ATA derivada según el owner on-chain del mint).
  *
  * Uso: npx ts-node scripts/payments/pay-portion-rwa-batch.ts
@@ -277,6 +285,21 @@ async function payPortionForLoan(
       if (logs) console.warn(logs);
       return;
     }
+    if (
+      msg.includes("Unauthorized") &&
+      (msg.includes("helpers.rs") ||
+        msg.includes("6000") ||
+        msg.includes("0x1770"))
+    ) {
+      console.error(
+        `   ❌ Error item_id=${loan.item_id}: ${msg}\n` +
+          `   → Suele ser fee_payer sin rol **Executor** en roles_state del master. ` +
+          `Wallet del script: ${provider.wallet.publicKey.toBase58()}. ` +
+          `Prueba ANCHOR_WALLET apuntando a la keypair executor registrada on-chain, o añade esta pubkey a executors.`
+      );
+      if (logs) console.error(logs);
+      return;
+    }
     console.error(`   ❌ Error item_id=${loan.item_id}: ${msg}`);
     if (logs) console.error(logs);
   }
@@ -293,6 +316,10 @@ async function main(): Promise<void> {
   await connectDatabase();
 
   const provider = await getScriptProvider();
+  console.log(
+    "\nNota: pay_rwa_portion_automatic exige que esta misma pubkey sea **Executor** en roles_state:",
+    provider.wallet.publicKey.toBase58()
+  );
 
   try {
     const deployments = await listAllDeployments();
