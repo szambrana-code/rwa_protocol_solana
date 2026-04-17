@@ -1,10 +1,6 @@
 import type { Connection } from "@solana/web3.js";
 import { PublicKey } from "@solana/web3.js";
-import {
-  getMint,
-  NATIVE_MINT,
-  NATIVE_MINT_2022,
-} from "@solana/spl-token";
+import { getMint, NATIVE_MINT, NATIVE_MINT_2022 } from "@solana/spl-token";
 
 export type PurchaseTokenDisplay = {
   decimals: number;
@@ -30,7 +26,7 @@ export function formatRawTokenAmount(raw: bigint, decimals: number): string {
     return raw.toString();
   }
   const neg = raw < 0n;
-  let n = neg ? -raw : raw;
+  const n = neg ? -raw : raw;
   const scale = 10n ** BigInt(decimals);
   const intPart = n / scale;
   const frac = n % scale;

@@ -7,10 +7,12 @@ import {
   SystemProgram,
   TransactionMessage,
   VersionedTransaction,
+  type TransactionInstruction,
 } from "@solana/web3.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
+  createAssociatedTokenAccountIdempotentInstruction,
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
 import {
@@ -58,6 +60,10 @@ import {
   purchaseFlowInfo,
 } from "../utils/purchase-flow-log";
 import { buildBnplPurchaseAccountRows } from "../utils/purchase-flow-accounts";
+import {
+  buildWrapNativeSolInstructions,
+  readTokenAccountAmountOrZero,
+} from "../utils/native-sol-wrap";
 
 function dedupePubkeys(keys: PublicKey[]): PublicKey[] {
   const seen = new Set<string>();
@@ -556,6 +562,57 @@ export class BnplPurchaseService {
       })
       .instruction();
 
+    const userAtaInfo = await connection.getAccountInfo(
+      userTokenAccount,
+      getCommitment()
+    );
+    const userAtaOk =
+      userAtaInfo !== null &&
+      userAtaInfo.owner.equals(params.tokenProgram) &&
+      userAtaInfo.data.length >= 165;
+    const userAtaCreateIxs: TransactionInstruction[] = [];
+    if (!userAtaOk) {
+      userAtaCreateIxs.push(
+        createAssociatedTokenAccountIdempotentInstruction(
+          relayer.publicKey,
+          userTokenAccount,
+          params.buyerWallet,
+          params.itemMint,
+          params.tokenProgram,
+          ASSOCIATED_TOKEN_PROGRAM_ID
+        )
+      );
+    }
+    const skipBnplNativeWrap =
+      String(process.env.BNPL_SKIP_NATIVE_WRAP || "").toLowerCase() === "true";
+    const wrapRes = buildWrapNativeSolInstructions({
+      buyerWallet: params.buyerWallet,
+      userTokenAccount,
+      itemMint: params.itemMint,
+      tokenProgram: params.tokenProgram,
+      /** Tras deposit (50%) el forward hace approve del otro 50%: hace falta item_price entero en la ATA. */
+      requiredWrappedLamports: params.itemPrice,
+      currentWrappedLamports: readTokenAccountAmountOrZero(
+        userTokenAccount,
+        userAtaOk ? userAtaInfo : null,
+        params.tokenProgram
+      ),
+      skipWrap: skipBnplNativeWrap,
+    });
+    const wrapNativeSolIxs = wrapRes.instructions;
+    if (userAtaCreateIxs.length > 0 || wrapRes.wrapLamports > 0n) {
+      purchaseFlowInfo(
+        "BNPL WSOL: ATA usuario y/o wrap nativo antes de deposit_and_withdraw_pool",
+        PurchaseFlow.BNPL,
+        "bnpl_user_ata_wrap",
+        {
+          user_ata: userTokenAccount.toBase58(),
+          ata_create_ixs: userAtaCreateIxs.length,
+          wrap_lamports: wrapRes.wrapLamports.toString(),
+        }
+      );
+    }
+
     const ixDepositWithdraw = await (bnpl.methods as any)
       .depositAndWithdrawPoolForBnpl(
         params.customerWallet,
@@ -616,12 +673,14 @@ export class BnplPurchaseService {
       ixVerify,
       ixEnsureUserCustomerConfig,
       ixOpen,
+      ...userAtaCreateIxs,
+      ...wrapNativeSolIxs,
       ixDepositWithdraw,
       ixForward,
     ];
 
     purchaseFlowDebug(
-      "Instrucciones compiladas (orden: verify → ensure_user_config → open_bnpl → deposit_withdraw_pool → forward_payout)",
+      "Instrucciones compiladas (orden: verify → ensure_user_config → open_bnpl → [ata user] → [wrap WSOL] → deposit_withdraw_pool → forward_payout)",
       PurchaseFlow.BNPL,
       "instructions_ready",
       {

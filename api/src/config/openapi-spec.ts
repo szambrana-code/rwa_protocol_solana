@@ -532,15 +532,18 @@ export function getOpenApiSpec(): Record<string, unknown> {
             },
             itemMintAddress: {
               type: "string",
-              description: "Mint usado en la compra (misma lógica que tokenAddress / default_token).",
+              description:
+                "Mint usado en la compra (misma lógica que tokenAddress / default_token).",
             },
             itemPriceRaw: {
               type: "string",
-              description: "Precio en unidades mínimas del token (mismo valor que itemPrice en el body).",
+              description:
+                "Precio en unidades mínimas del token (mismo valor que itemPrice en el body).",
             },
             itemTokenDecimals: {
               type: "integer",
-              description: "Decimales del mint (p. ej. 9 para WSOL). Para mostrar importe en la UI del cliente.",
+              description:
+                "Decimales del mint (p. ej. 9 para WSOL). Para mostrar importe en la UI del cliente.",
             },
             itemTokenSymbolHint: {
               type: "string",
@@ -569,15 +572,18 @@ export function getOpenApiSpec(): Record<string, unknown> {
             digestHex: { type: "string" },
             itemMintAddress: {
               type: "string",
-              description: "Mint usado en la compra (misma lógica que tokenAddress / default_token).",
+              description:
+                "Mint usado en la compra (misma lógica que tokenAddress / default_token).",
             },
             itemPriceRaw: {
               type: "string",
-              description: "Precio en unidades mínimas del token (mismo valor que itemPrice en el body).",
+              description:
+                "Precio en unidades mínimas del token (mismo valor que itemPrice en el body).",
             },
             itemTokenDecimals: {
               type: "integer",
-              description: "Decimales del mint (p. ej. 9 para WSOL). Para mostrar importe en la UI del cliente.",
+              description:
+                "Decimales del mint (p. ej. 9 para WSOL). Para mostrar importe en la UI del cliente.",
             },
             itemTokenSymbolHint: {
               type: "string",

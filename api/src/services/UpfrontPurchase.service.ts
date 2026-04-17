@@ -43,6 +43,10 @@ import {
   purchaseFlowInfo,
 } from "../utils/purchase-flow-log";
 import { buildUpfrontPurchaseAccountRows } from "../utils/purchase-flow-accounts";
+import {
+  buildWrapNativeSolInstructions,
+  readTokenAccountAmountOrZero,
+} from "../utils/native-sol-wrap";
 
 export type BuildUpfrontPurchaseParams = {
   companyId: string;
@@ -185,6 +189,36 @@ export class UpfrontPurchaseService {
           )
         );
       }
+    }
+
+    /** WSOL: el programa exige saldo en la ATA SPL, no basta SOL nativo en la wallet. */
+    const skipNativeWrap =
+      String(process.env.UPFRONT_SKIP_NATIVE_WRAP || "").toLowerCase() === "true";
+    const wrapRes = buildWrapNativeSolInstructions({
+      buyerWallet: params.buyerWallet,
+      userTokenAccount: atas.userTokenAccount,
+      itemMint: params.itemMint,
+      tokenProgram,
+      requiredWrappedLamports: params.itemPrice,
+      currentWrappedLamports: readTokenAccountAmountOrZero(
+        atas.userTokenAccount,
+        ataInfos[0],
+        tokenProgram
+      ),
+      skipWrap: skipNativeWrap,
+    });
+    const wrapNativeSolIxs = wrapRes.instructions;
+    if (wrapRes.wrapLamports > 0n) {
+      purchaseFlowInfo(
+        "Upfront WSOL: transfer nativo → ATA + syncNative antes de verify/buy",
+        PurchaseFlow.UPFRONT,
+        "wrap_native_sol",
+        {
+          buyer_ata: atas.userTokenAccount.toBase58(),
+          need_lamports: wrapRes.wrapLamports.toString(),
+          current_wrapped: wrapRes.currentWrappedLamports.toString(),
+        }
+      );
     }
 
     const skipAtaCheck = process.env.UPFRONT_SKIP_ATA_PRECHECK === "true";
@@ -336,7 +370,7 @@ export class UpfrontPurchaseService {
     const tx = new Transaction();
     tx.feePayer = relayer.publicKey;
     tx.recentBlockhash = blockhash;
-    tx.add(...ataCreateIxs, ixVerify, ixBuy);
+    tx.add(...ataCreateIxs, ...wrapNativeSolIxs, ixVerify, ixBuy);
     tx.partialSign(relayer);
 
     const serialized = tx.serialize({
