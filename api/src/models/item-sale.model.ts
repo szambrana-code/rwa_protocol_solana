@@ -141,7 +141,11 @@ export async function markItemSaleBnplPurchaseConfirmed(saleId: string): Promise
   );
 }
 
-/** Si el préstamo tiene `item_sale_id` (filas nuevas / migradas), enlaza la firma de compra BNPL. */
+/**
+ * Tras confirmar la compra BNPL on-chain: fila en `transactions` (hash ligado al `item_sale`)
+ * y actualización de `item_sales` (PNPL confirmado). Las compras BNPL también quedan en
+ * `loan_transactions` vía `markLoanConfirmed` en el flujo de confirmación.
+ */
 export async function linkBnplPurchaseTxToItemSale(
   itemSaleId: string | null | undefined,
   networkId: number,
