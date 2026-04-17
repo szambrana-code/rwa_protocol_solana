@@ -548,7 +548,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
             itemTokenSymbolHint: {
               type: "string",
               description:
-                "Sugerencia de símbolo cuando es conocido (p. ej. SOL para WSOL). Vacío para mints arbitrarios.",
+                "Sugerencia de símbolo (p. ej. SOL para WSOL); vacío si no hay heurística. Misma respuesta en PNPL y UPFRONT: el modal del cliente debe usar estos campos también en BNPL, no solo en upfront.",
             },
             itemPriceFormatted: {
               type: "string",

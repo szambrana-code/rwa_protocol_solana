@@ -497,6 +497,29 @@ export class BnplPurchaseService {
       skipWrap: skipBnplNativeWrap,
     });
     const wrapNativeSolIxs = wrapRes.instructions;
+
+    if (wrapRes.wrapLamports > 0n) {
+      if (wrapRes.wrapLamports > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new Error("itemPrice demasiado grande para comprobar saldo nativo BNPL");
+      }
+      const needWrap = Number(wrapRes.wrapLamports);
+      const nativeLamports = await connection.getBalance(
+        params.buyerWallet,
+        getCommitment() as "confirmed"
+      );
+      const minWalletRent = await connection.getMinimumBalanceForRentExemption(0);
+      if (nativeLamports < needWrap + minWalletRent) {
+        throw new HttpError(
+          422,
+          `BNPL (mint WSOL): la wallet del comprador no tiene suficientes lamports **nativos** para el wrap (y dejar rent-exempt la cuenta del sistema): ` +
+            `balance ${nativeLamports}, necesarios al menos ${needWrap} (wrap) + ${minWalletRent} (mínimo cuenta). ` +
+            "El relayer paga la comisión de la transacción, pero el `SystemProgram.transfer` del wrap sale del comprador. " +
+            `Recarga SOL nativo en ${params.buyerWallet.toBase58()}. Si esta comprobación pasa y la tx sigue fallando con Custom 6003, suele ser **pool** TransferFailed (mismo código numérico que BNPL Stopped en otro programa), no pausa BNPL.`,
+          "BNPL_NATIVE_INSUFFICIENT_FOR_WRAP"
+        );
+      }
+    }
+
     if (userAtaCreateIxs.length > 0 || wrapRes.wrapLamports > 0n) {
       purchaseFlowInfo(
         "BNPL WSOL: ATA usuario y/o wrap nativo antes de deposit_and_withdraw_pool",
