@@ -301,6 +301,37 @@ export class BnplPurchaseService {
     /** Leg pool BNPL: `AllowedBuyer.buyer` on-chain es `bnpl_state`, no la wallet del usuario (ver deposit_and_withdraw_pool_for_bnpl). */
     const allowedBuyer = allowedBuyerPda(ids.pool, poolState, bnplState);
 
+    try {
+      const st = await (bnpl.account as any).bnplState.fetch(bnplState);
+      if (Boolean(st.isStopped)) {
+        throw new HttpError(
+          422,
+          "BNPL en pausa on-chain (`bnpl_state.is_stopped = true`). En cadena la compra suele fallar en `deposit_and_withdraw_pool` con **Custom 6003** (código `Stopped` de merso_bnpl_rwa). " +
+            "Despausa con `npx ts-node scripts/test/merso_bnpl_rwa/set-pause.ts false` (ANCHOR_WALLET o SIGNER_WALLET = owner o admin del master). " +
+            "Si `is_stopped` es false y sigues viendo 6003 en esa instrucción, suele ser **merso_pool_rwa::TransferFailed** (mismo número 6003 en otro programa): saldo/ATA WSOL, vault pool o mint.",
+          "BNPL_STOPPED_ON_CHAIN"
+        );
+      }
+    } catch (e) {
+      if (e instanceof HttpError) {
+        throw e;
+      }
+      const msg = e instanceof Error ? e.message : String(e);
+      throw new Error(
+        `No se pudo leer bnpl_state (${bnplState.toBase58()}, programa BNPL ${ids.bnpl.toBase58()}): ${msg}. ` +
+          "Comprueba que la RPC y `deployments.bnpl_address` coinciden con la red donde compras."
+      );
+    }
+    purchaseFlowInfo(
+      "BNPL activo (bnpl_state.is_stopped=false)",
+      PurchaseFlow.BNPL,
+      "bnpl_not_stopped",
+      {
+        bnpl_state: bnplState.toBase58(),
+        bnpl_program: ids.bnpl.toBase58(),
+      }
+    );
+
     const relationInfo = await connection.getAccountInfo(
       bnplCustomerRelation,
       getCommitment()
