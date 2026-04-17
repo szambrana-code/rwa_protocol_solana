@@ -422,7 +422,7 @@ export type SendTransactionBase64Opts = {
 };
 
 /**
- * Envía una tx devuelta por la API (BNPL suele ser VersionedTransaction v0+ALT; upfront puede ser legacy).
+ * Envía una tx devuelta por la API (BNPL y UPFRONT con ALT en env: VersionedTransaction v0+ALT; UPFRONT sin ALT: legacy).
  */
 export async function sendTransactionBase64(
   connection: Connection,

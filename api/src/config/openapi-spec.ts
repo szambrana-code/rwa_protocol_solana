@@ -570,6 +570,11 @@ export function getOpenApiSpec(): Record<string, unknown> {
             blockhash: { type: "string" },
             lastValidBlockHeight: { type: "number" },
             digestHex: { type: "string" },
+            recommendedSkipPreflight: {
+              type: "boolean",
+              description:
+                "Si true, la API extendió la ALT en este mismo request (UPFRONT v0+ALT, misma autoridad que BNPL_ALT_*); el cliente debe enviar la tx con skipPreflight.",
+            },
             itemMintAddress: {
               type: "string",
               description:

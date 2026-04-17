@@ -339,6 +339,12 @@ export async function logStartupDiagnostics(
 
   const alt = process.env.BNPL_PURCHASE_ALT_ADDRESS?.trim();
   line(`ALT v0 compra BNPL (BNPL_PURCHASE_ALT_ADDRESS): ${alt || "(no definido)"}`);
+  const altUpfront = process.env.UPFRONT_PURCHASE_ALT_ADDRESS?.trim();
+  line(
+    `ALT v0 compra UPFRONT (UPFRONT_PURCHASE_ALT_ADDRESS): ${
+      altUpfront || "(no definido; se reutiliza BNPL_PURCHASE_ALT_ADDRESS si existe)"
+    }`
+  );
   const autoExt = process.env.BNPL_ALT_AUTO_EXTEND?.trim().toLowerCase();
   const autoOn = autoExt === "1" || autoExt === "true" || autoExt === "yes";
   line(

@@ -8,6 +8,8 @@ import {
   PublicKey,
   SystemProgram,
   Transaction,
+  TransactionMessage,
+  VersionedTransaction,
   type TransactionInstruction,
 } from "@solana/web3.js";
 import {
@@ -47,6 +49,17 @@ import {
   buildWrapNativeSolInstructions,
   readTokenAccountAmountOrZero,
 } from "../utils/native-sol-wrap";
+import {
+  dedupePubkeys,
+  fetchAltUntilKeysPresent,
+  fetchLookupTable,
+  keysMissingFromAlt,
+} from "../utils/purchase-address-lookup-table";
+import { HttpError } from "../middleware/errorHandler";
+import {
+  BnplAltAutoExtendService,
+  isBnplAltAutoExtendEnabled,
+} from "./BnplAltAutoExtend.service";
 
 export type BuildUpfrontPurchaseParams = {
   companyId: string;
@@ -70,18 +83,24 @@ export type BuildUpfrontPurchaseResult = {
   blockhash: string;
   lastValidBlockHeight: number;
   digestHex: string;
+  /** Igual que BNPL: true si en este request se extendió la ALT (cliente debe skipPreflight al enviar). */
+  didAutoExtendAlt: boolean;
 };
 
 export class UpfrontPurchaseService {
   /**
-   * Una sola transacción legacy: `verify_authorization` + `buy_item_from`.
-   * Firma parcial del relayer (fee payer); el comprador debe firmar también.
+   * `verify_authorization` + `buy_item_from` (+ creación ATA / wrap WSOL si aplica).
+   * Si hay `UPFRONT_PURCHASE_ALT_ADDRESS` o `BNPL_PURCHASE_ALT_ADDRESS`: VersionedTransaction v0+ALT
+   * (evita "Transaction too large" con wrap nativo). Si no: transacción legacy (puede fallar con WSOL si supera 1232 bytes).
    */
   static async buildUpfrontPurchaseTransaction(
     params: BuildUpfrontPurchaseParams
   ): Promise<BuildUpfrontPurchaseResult> {
     purchaseFlowInfo(
-      "Inicio construcción tx upfront (tx Web3 legacy, mint SPL o Token-2022)",
+      process.env.UPFRONT_PURCHASE_ALT_ADDRESS?.trim() ||
+        process.env.BNPL_PURCHASE_ALT_ADDRESS?.trim()
+        ? "Inicio construcción tx upfront (v0 + ALT si hay env; si no, legacy)"
+        : "Inicio construcción tx upfront (legacy sin ALT; WSOL puede requerir BNPL_PURCHASE_ALT_ADDRESS)",
       PurchaseFlow.UPFRONT,
       "build_start",
       {
@@ -310,6 +329,96 @@ export class UpfrontPurchaseService {
       );
     }
 
+    const purchaseInstructions: TransactionInstruction[] = [
+      ...ataCreateIxs,
+      ...wrapNativeSolIxs,
+      ixVerify,
+      ixBuy,
+    ];
+
+    let altAcc: Awaited<ReturnType<typeof fetchLookupTable>> | undefined;
+    let didAutoExtendAlt = false;
+    const altEnv =
+      process.env.UPFRONT_PURCHASE_ALT_ADDRESS?.trim() ||
+      process.env.BNPL_PURCHASE_ALT_ADDRESS?.trim();
+
+    if (altEnv) {
+      const altAddress = new PublicKey(altEnv);
+      const upfrontPurchaseAltKeys = dedupePubkeys([
+        SystemProgram.programId,
+        ids.master,
+        ids.authorization,
+        ids.upfront,
+        poolProgramId,
+        atas.tokenProgram,
+        ASSOCIATED_TOKEN_PROGRAM_ID,
+        masterState,
+        rolesState,
+        upfrontState,
+        customerPda,
+        poolState,
+        params.itemMint,
+        executor.publicKey,
+        atas.userTokenAccount,
+        atas.customerTokenAccount,
+        atas.poolTokenAccount,
+        payoutWallet,
+        params.customerWallet,
+        params.buyerWallet,
+      ]);
+      const keysRequiredInAlt = upfrontPurchaseAltKeys.filter(
+        (k) => !k.equals(usedDigest)
+      );
+
+      let altAccLocal = await fetchLookupTable(altAddress, connection);
+      let missing = keysMissingFromAlt(keysRequiredInAlt, altAccLocal.state.addresses);
+
+      purchaseFlowInfo("ALT upfront comprobada", PurchaseFlow.UPFRONT, "alt_checked", {
+        alt: altAddress.toBase58(),
+        keys_required_in_alt: keysRequiredInAlt.length,
+        missing_count: missing.length,
+      });
+
+      if (missing.length > 0 && isBnplAltAutoExtendEnabled()) {
+        didAutoExtendAlt = true;
+        purchaseFlowInfo(
+          "Faltan direcciones en ALT para upfront; auto-extend (misma tabla y autoridad que BNPL)",
+          PurchaseFlow.UPFRONT,
+          "alt_auto_extend_invoke",
+          {
+            alt_address: altAddress.toBase58(),
+            missing_preview: missing.slice(0, 5).map((p) => p.toBase58()),
+            missing_total: missing.length,
+          }
+        );
+        await BnplAltAutoExtendService.ensureAddressesOnAlt({
+          altAddress,
+          missing,
+        });
+        altAccLocal = await fetchAltUntilKeysPresent(
+          altAddress,
+          keysRequiredInAlt,
+          connection
+        );
+        missing = keysMissingFromAlt(keysRequiredInAlt, altAccLocal.state.addresses);
+      }
+
+      if (missing.length > 0) {
+        const list = missing.map((m) => m.toBase58()).join("\n");
+        throw new HttpError(
+          422,
+          `La ALT no incluye cuentas necesarias para UPFRONT v0 (p. ej. wrap WSOL hace la tx >1232 bytes en legacy). ` +
+            `Faltan ${missing.length} dirección(es). ` +
+            (isBnplAltAutoExtendEnabled()
+              ? "Tras el auto-extend siguen faltando entradas. "
+              : "Amplía la ALT manualmente o activa BNPL_ALT_AUTO_EXTEND + BNPL_ALT_AUTHORITY_KEYPAIR_*. ") +
+            `Variables: UPFRONT_PURCHASE_ALT_ADDRESS o BNPL_PURCHASE_ALT_ADDRESS. Cuentas faltantes:\n${list}`,
+          "UPFRONT_PURCHASE_ALT_INCOMPLETE"
+        );
+      }
+      altAcc = altAccLocal;
+    }
+
     const totalPriceToken = Number(params.itemPrice);
     const itemSaleId = await insertItemSaleUpfrontPending({
       user_id: params.userId,
@@ -367,26 +476,51 @@ export class UpfrontPurchaseService {
       getCommitment()
     );
 
-    const tx = new Transaction();
-    tx.feePayer = relayer.publicKey;
-    tx.recentBlockhash = blockhash;
-    tx.add(...ataCreateIxs, ...wrapNativeSolIxs, ixVerify, ixBuy);
-    tx.partialSign(relayer);
-
-    const serialized = tx.serialize({
-      requireAllSignatures: false,
-      verifySignatures: false,
-    });
+    let serialized: Uint8Array;
+    if (altAcc) {
+      const msg = new TransactionMessage({
+        payerKey: relayer.publicKey,
+        recentBlockhash: blockhash,
+        instructions: purchaseInstructions,
+      }).compileToV0Message([altAcc]);
+      const vtx = new VersionedTransaction(msg);
+      vtx.sign([relayer]);
+      serialized = (
+        vtx as {
+          serialize: (opts?: {
+            requireAllSignatures?: boolean;
+            verifySignatures?: boolean;
+          }) => Uint8Array;
+        }
+      ).serialize({
+        requireAllSignatures: false,
+        verifySignatures: false,
+      });
+    } else {
+      const tx = new Transaction();
+      tx.feePayer = relayer.publicKey;
+      tx.recentBlockhash = blockhash;
+      tx.add(...purchaseInstructions);
+      tx.partialSign(relayer);
+      serialized = tx.serialize({
+        requireAllSignatures: false,
+        verifySignatures: false,
+      });
+    }
     if (serialized.length > 1232) {
-      throw new Error(
-        `Transacción upfront ${serialized.length} bytes > 1232; revisa cuentas o usa compresión.`
+      throw new HttpError(
+        422,
+        `Transacción upfront ${serialized.length} bytes > 1232. Define UPFRONT_PURCHASE_ALT_ADDRESS o BNPL_PURCHASE_ALT_ADDRESS y extiende la ALT con las cuentas del flujo (paridad BNPL v0).`,
+        "UPFRONT_TX_TOO_LARGE"
       );
     }
 
     const transactionBase64 = Buffer.from(serialized).toString("base64");
 
     purchaseFlowInfo(
-      "Tx upfront lista (verify + buy_item_from)",
+      altAcc
+        ? "Tx upfront v0+ALT lista (verify + buy_item_from)"
+        : "Tx upfront legacy lista (verify + buy_item_from)",
       PurchaseFlow.UPFRONT,
       "tx_built_response",
       {
@@ -395,6 +529,8 @@ export class UpfrontPurchaseService {
         upfront_purchase_id: upfrontPurchaseId,
         used_digest_pda: usedDigest.toBase58(),
         blockhash: blockhash.slice(0, 16) + "…",
+        versioned: Boolean(altAcc),
+        did_auto_extend_alt: didAutoExtendAlt,
       }
     );
 
@@ -406,6 +542,7 @@ export class UpfrontPurchaseService {
       blockhash,
       lastValidBlockHeight,
       digestHex: digest.toString("hex"),
+      didAutoExtendAlt,
     };
   }
 }

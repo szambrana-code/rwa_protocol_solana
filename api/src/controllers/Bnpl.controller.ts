@@ -186,6 +186,7 @@ export class BnplController {
           blockhash: result.blockhash,
           lastValidBlockHeight: result.lastValidBlockHeight,
           digestHex: result.digestHex,
+          recommendedSkipPreflight: result.didAutoExtendAlt ?? false,
           ...itemDisplayFields,
           message:
             "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-upfront-confirm con itemSaleId y signature.",

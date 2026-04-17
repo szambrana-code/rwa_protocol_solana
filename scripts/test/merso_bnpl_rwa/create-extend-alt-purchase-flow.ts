@@ -13,7 +13,7 @@
  *   npm run bnpl:rwa:alt-extend-flow -- <alt_pubkey>   (equivalente; raíz del monorepo)
  *   npx ts-node scripts/test/merso_bnpl_rwa/create-extend-alt-purchase-flow.ts alt-authority <alt_pubkey>
  *
- * - `create`: crea la ALT y extiende con claves estaticas (programas, System, SPL, PDAs master/roles/pool/bnpl)
+ * - `create`: crea la ALT y extiende con claves estaticas (programas, System, SPL, PDAs master/roles/pool/bnpl/upfront_state)
  *   mas opcionales que pases al final (mint, customer, user, etc.).
  * - `extend`: anade a una ALT existente solo las claves que falten (no duplica las ya presentes).
  *   Si no pasas extras, anade el conjunto estatico (omitendo duplicados ya en la tabla).
@@ -62,6 +62,7 @@ import {
   masterStatePda,
   poolStatePda,
   rolesStatePda,
+  upfrontStatePda,
   userCustomerConfigPda,
 } from "../utils/pdas";
 const EXTEND_CHUNK = 30;
@@ -115,6 +116,7 @@ function buildStaticAddresses(): PublicKey[] {
   const limitsPid = new PublicKey(mustEnv("MERSO_LIMITS_RWA_PROGRAM_ID"));
   const poolPid = new PublicKey(mustEnv("MERSO_POOL_RWA_PROGRAM_ID"));
   const bnplPid = new PublicKey(mustEnv("MERSO_BNPL_RWA_PROGRAM_ID"));
+  const upfrontPid = new PublicKey(mustEnv("MERSO_UPFRONT_RWA_PROGRAM_ID"));
 
   return dedupeAddresses([
     SystemProgram.programId,
@@ -126,10 +128,12 @@ function buildStaticAddresses(): PublicKey[] {
     limitsPid,
     poolPid,
     bnplPid,
+    upfrontPid,
     masterStatePda(masterPid),
     rolesStatePda(masterPid),
     poolStatePda(poolPid),
     bnplStatePda(bnplPid),
+    upfrontStatePda(upfrontPid),
   ]);
 }
 
