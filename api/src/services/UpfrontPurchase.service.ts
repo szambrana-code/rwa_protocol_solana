@@ -1,7 +1,15 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Anchor IDL */
 import * as anchor from "@coral-xyz/anchor";
-import { ASSOCIATED_TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import { PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ID,
+  createAssociatedTokenAccountIdempotentInstruction,
+} from "@solana/spl-token";
+import {
+  PublicKey,
+  SystemProgram,
+  Transaction,
+  type TransactionInstruction,
+} from "@solana/web3.js";
 import {
   loadUpfrontProgramsFromDeployment,
   type UpfrontDeploymentAddresses,
@@ -142,12 +150,49 @@ export class UpfrontPurchaseService {
       tokenProgram,
     });
 
+    const ataTargets: { owner: PublicKey; ata: PublicKey; label: string }[] = [
+      { owner: params.buyerWallet, ata: atas.userTokenAccount, label: "ATA comprador" },
+      {
+        owner: payoutWallet,
+        ata: atas.customerTokenAccount,
+        label: "ATA payout cliente",
+      },
+      {
+        owner: poolState,
+        ata: atas.poolTokenAccount,
+        label: "ATA vault pool (fee upfront)",
+      },
+    ];
+    const ataInfos = await connection.getMultipleAccountsInfo(
+      ataTargets.map((t) => t.ata),
+      getCommitment() as "confirmed"
+    );
+    const ataCreateIxs: TransactionInstruction[] = [];
+    for (let i = 0; i < ataTargets.length; i++) {
+      const info = ataInfos[i];
+      const ok =
+        info !== null && info.owner.equals(tokenProgram) && info.data.length >= 165;
+      const missing = !ok;
+      if (missing) {
+        ataCreateIxs.push(
+          createAssociatedTokenAccountIdempotentInstruction(
+            relayer.publicKey,
+            ataTargets[i].ata,
+            ataTargets[i].owner,
+            params.itemMint,
+            tokenProgram,
+            ASSOCIATED_TOKEN_PROGRAM_ID
+          )
+        );
+      }
+    }
+
     const skipAtaCheck = process.env.UPFRONT_SKIP_ATA_PRECHECK === "true";
-    if (!skipAtaCheck) {
+    if (!skipAtaCheck && ataCreateIxs.length === 0) {
       await assertSplTokenAccountsForBuy(connection, tokenProgram, [
-        { label: "ATA comprador", pubkey: atas.userTokenAccount },
-        { label: "ATA payout cliente", pubkey: atas.customerTokenAccount },
-        { label: "ATA vault pool (fee upfront)", pubkey: atas.poolTokenAccount },
+        { label: ataTargets[0].label, pubkey: atas.userTokenAccount },
+        { label: ataTargets[1].label, pubkey: atas.customerTokenAccount },
+        { label: ataTargets[2].label, pubkey: atas.poolTokenAccount },
       ]);
     }
 
@@ -291,7 +336,7 @@ export class UpfrontPurchaseService {
     const tx = new Transaction();
     tx.feePayer = relayer.publicKey;
     tx.recentBlockhash = blockhash;
-    tx.add(ixVerify, ixBuy);
+    tx.add(...ataCreateIxs, ixVerify, ixBuy);
     tx.partialSign(relayer);
 
     const serialized = tx.serialize({
