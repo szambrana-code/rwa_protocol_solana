@@ -170,6 +170,33 @@ export async function insertItemSaleTransaction(
   );
 }
 
+/**
+ * Tras `pay_rwa_portion_automatic`: inserta en `transactions` y, solo si el hash es nuevo,
+ * incrementa `current_payments` en PNPL (evita doble conteo en reintentos).
+ */
+export async function recordBnplPortionTxOnItemSale(
+  itemSaleId: string | null | undefined,
+  networkId: number,
+  signature: string
+): Promise<void> {
+  if (!itemSaleId) return;
+  const pool = getPool();
+  await pool.query(
+    `WITH ins AS (
+       INSERT INTO transactions (sale_id, network_id, hash)
+       VALUES ($1::uuid, $2::integer, $3)
+       ON CONFLICT (hash) DO NOTHING
+       RETURNING id
+     )
+     UPDATE item_sales s SET
+       current_payments = LEAST(s.expected_payments, s.current_payments + 1),
+       paid_date = (now() AT TIME ZONE 'UTC')
+     FROM ins
+     WHERE s.id = $1::uuid AND s.type = 'PNPL'`,
+    [itemSaleId, networkId, signature]
+  );
+}
+
 /** Correlación evento on-chain `ItemSold` ↔ `item_sales` (mismo deployment, comprador, ítem). */
 export async function findUpfrontItemSaleByBuyerItemDeployment(opts: {
   item_id: string;

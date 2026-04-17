@@ -19,8 +19,8 @@
  * registra esta wallet como executor (governance master) o ejecuta el batch con
  * `ANCHOR_WALLET=wallets/devnet/roles/executor.json` (o la keypair que sí esté en `roles_state`).
  * Soporta mints SPL legacy y Token-2022 (ATA derivada según el owner on-chain del mint).
- * Tras cada cuota OK: inserta `loan_transactions` (tx_kind `bnpl_portion_pay`). La tabla
- * `transactions` queda reservada a pagos **upfront** (no se escribe aquí).
+ * Tras cada cuota OK: `loan_transactions` (tx_kind `bnpl_portion_pay`), fila en `transactions`
+ * y avance de `current_payments` en `item_sales` si hay `item_sale_id`.
  *
  * Uso: npx ts-node scripts/payments/pay-portion-rwa-batch.ts
  */
@@ -44,6 +44,7 @@ import {
   listConfirmedLoansByCompany,
   type LoanRow,
 } from "../../api/src/models/loan.model";
+import { recordBnplPortionTxOnItemSale } from "../../api/src/models/item-sale.model";
 import { getUserEmailForNotification } from "../../api/src/models/user.model";
 import type * as anchor from "@coral-xyz/anchor";
 import { getScriptProvider } from "../test/utils/provider";
@@ -263,6 +264,7 @@ async function payPortionForLoan(
       tx,
       "bnpl_portion_pay"
     );
+    await recordBnplPortionTxOnItemSale(loan.item_sale_id, loan.network_id, tx);
 
     await maybeSendInstallmentEmail({
       companyId: loan.company_id,
