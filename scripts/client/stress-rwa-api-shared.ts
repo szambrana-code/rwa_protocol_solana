@@ -29,6 +29,11 @@ export interface BuyOk {
   transactionBase64?: string;
   /** Si true, la API extendió la ALT en este build: enviar v0 con skipPreflight (automático). */
   recommendedSkipPreflight?: boolean;
+  itemMintAddress?: string;
+  itemPriceRaw?: string;
+  itemTokenDecimals?: number;
+  itemTokenSymbolHint?: string;
+  itemPriceFormatted?: string;
   /** Devueltos por la API; el stress confirma por polling HTTP (no usa blockhash en cliente). */
   blockhash?: string;
   lastValidBlockHeight?: number;

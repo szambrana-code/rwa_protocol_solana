@@ -27,6 +27,11 @@ interface BuyOk {
   itemSaleId?: string;
   transactionBase64?: string;
   recommendedSkipPreflight?: boolean;
+  itemMintAddress?: string;
+  itemPriceRaw?: string;
+  itemTokenDecimals?: number;
+  itemTokenSymbolHint?: string;
+  itemPriceFormatted?: string;
   message?: string;
   error?: string;
 }
@@ -103,6 +108,19 @@ async function main(): Promise<void> {
   const data = buy.data;
   const txB64 = data.transactionBase64 as string;
   const mode = (data.paymentMode || paymentMode).toUpperCase();
+
+  if (
+    data.itemPriceFormatted !== undefined ||
+    data.itemTokenSymbolHint !== undefined
+  ) {
+    console.log("Resumen token (API, para UI / wallet)", {
+      mint: data.itemMintAddress,
+      priceRaw: data.itemPriceRaw,
+      decimals: data.itemTokenDecimals,
+      symbolHint: data.itemTokenSymbolHint,
+      priceFormatted: data.itemPriceFormatted,
+    });
+  }
 
   console.log("Firmando y enviando tx…", {
     recommendedSkipPreflight: Boolean(data.recommendedSkipPreflight),

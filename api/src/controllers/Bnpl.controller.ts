@@ -23,6 +23,10 @@ import { getLoanByIdForCompany } from "../models/loan.model";
 import { getItemSaleByIdForCompany } from "../models/item-sale.model";
 import { getConnection } from "../config/solana";
 import { fetchTokenProgramForMint } from "../utils/upfront-helpers";
+import {
+  formatRawTokenAmount,
+  getPurchaseTokenDisplay,
+} from "../utils/purchase-token-display";
 
 export class BnplController {
   static async mersoBuyItem(req: Request, res: Response): Promise<void> {
@@ -129,6 +133,19 @@ export class BnplController {
       const isUpfront = modeRaw === "UPFRONT";
       purchaseFlowForErrors = isUpfront ? PurchaseFlow.UPFRONT : PurchaseFlow.BNPL;
 
+      const tokenDisplay = await getPurchaseTokenDisplay(
+        getConnection(),
+        itemMint,
+        tokenProgram
+      );
+      const itemDisplayFields = {
+        itemMintAddress: itemMint.toBase58(),
+        itemPriceRaw: itemPriceBn.toString(),
+        itemTokenDecimals: tokenDisplay.decimals,
+        itemTokenSymbolHint: tokenDisplay.symbolHint,
+        itemPriceFormatted: formatRawTokenAmount(itemPriceBn, tokenDisplay.decimals),
+      };
+
       purchaseFlowInfo(
         "POST /merso-buy-item aceptado; armando transacción",
         purchaseFlowForErrors,
@@ -169,6 +186,7 @@ export class BnplController {
           blockhash: result.blockhash,
           lastValidBlockHeight: result.lastValidBlockHeight,
           digestHex: result.digestHex,
+          ...itemDisplayFields,
           message:
             "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-upfront-confirm con itemSaleId y signature.",
         });
@@ -235,6 +253,7 @@ export class BnplController {
         lastValidBlockHeight: result.lastValidBlockHeight,
         digestHex: result.digestHex,
         recommendedSkipPreflight: result.didAutoExtendAlt,
+        ...itemDisplayFields,
         message:
           "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature.",
       });

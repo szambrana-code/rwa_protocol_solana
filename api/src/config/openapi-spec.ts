@@ -530,6 +530,28 @@ export function getOpenApiSpec(): Record<string, unknown> {
               description:
                 "Si true, la API extendió la ALT en este mismo request: el cliente debe enviar la v0 con skipPreflight (una sola tx; evita simulación con ALT desfasada entre nodos).",
             },
+            itemMintAddress: {
+              type: "string",
+              description: "Mint usado en la compra (misma lógica que tokenAddress / default_token).",
+            },
+            itemPriceRaw: {
+              type: "string",
+              description: "Precio en unidades mínimas del token (mismo valor que itemPrice en el body).",
+            },
+            itemTokenDecimals: {
+              type: "integer",
+              description: "Decimales del mint (p. ej. 9 para WSOL). Para mostrar importe en la UI del cliente.",
+            },
+            itemTokenSymbolHint: {
+              type: "string",
+              description:
+                "Sugerencia de símbolo cuando es conocido (p. ej. SOL para WSOL). Vacío para mints arbitrarios.",
+            },
+            itemPriceFormatted: {
+              type: "string",
+              description:
+                "Precio en unidades humanas (p. ej. 1 para 1 SOL con 9 decimales). La wallet puede seguir mostrando programa desconocido; el cliente puede mostrar este resumen antes de firmar.",
+            },
             message: { type: "string" },
           },
         },
@@ -545,6 +567,28 @@ export function getOpenApiSpec(): Record<string, unknown> {
             blockhash: { type: "string" },
             lastValidBlockHeight: { type: "number" },
             digestHex: { type: "string" },
+            itemMintAddress: {
+              type: "string",
+              description: "Mint usado en la compra (misma lógica que tokenAddress / default_token).",
+            },
+            itemPriceRaw: {
+              type: "string",
+              description: "Precio en unidades mínimas del token (mismo valor que itemPrice en el body).",
+            },
+            itemTokenDecimals: {
+              type: "integer",
+              description: "Decimales del mint (p. ej. 9 para WSOL). Para mostrar importe en la UI del cliente.",
+            },
+            itemTokenSymbolHint: {
+              type: "string",
+              description:
+                "Sugerencia de símbolo cuando es conocido (p. ej. SOL para WSOL). Vacío para mints arbitrarios.",
+            },
+            itemPriceFormatted: {
+              type: "string",
+              description:
+                "Precio en unidades humanas. La wallet puede seguir mostrando token desconocido en CPI; el cliente puede mostrar este resumen antes de firmar.",
+            },
             message: { type: "string" },
           },
         },
