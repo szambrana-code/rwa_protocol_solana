@@ -34,7 +34,9 @@ export type WrapNativeSolBuildResult = {
 };
 
 /**
- * Anteponer a la ix que debita SPL: el comprador firma transfer nativo → su ATA WSOL + syncNative.
+ * Anteponer a la ix que debita SPL: el comprador firma `SystemProgram.transfer` (lamports nativos)
+ * hacia su ATA WSOL + `sync_native`. Así el importe sale del **saldo SOL nativo** de la wallet hasta
+ * el tope `need`; la parte SPL posterior opera sobre WSOL ya acreditado en la ATA.
  * `requiredWrappedLamports`: mínimo en la ATA antes de esa ix (upfront = item_price; BNPL = item_price
  * porque tras el 50% al pool el approve exige el otro 50% aún en la ATA).
  */
