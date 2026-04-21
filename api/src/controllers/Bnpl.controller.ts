@@ -176,6 +176,16 @@ export class BnplController {
           itemPrice: itemPriceBn,
           nonce: nonceBn,
         });
+        const wsolFields =
+          result.wsolPaymentExplanation !== undefined
+            ? {
+                wsolNativeWrapLamports: result.wsolNativeWrapLamports,
+                wsolExistingWrappedLamportsBeforeTx:
+                  result.wsolExistingWrappedLamportsBeforeTx,
+                wsolItemPriceLamports: result.wsolItemPriceLamports,
+                wsolPaymentExplanation: result.wsolPaymentExplanation,
+              }
+            : {};
         res.json({
           success: true,
           paymentMode: "UPFRONT",
@@ -188,8 +198,12 @@ export class BnplController {
           digestHex: result.digestHex,
           recommendedSkipPreflight: result.didAutoExtendAlt ?? false,
           ...itemDisplayFields,
+          ...wsolFields,
           message:
-            "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-upfront-confirm con itemSaleId y signature.",
+            "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-upfront-confirm con itemSaleId y signature." +
+            (result.wsolPaymentExplanation
+              ? " Con mint WSOL revisa wsolPaymentExplanation y lamports en la respuesta (pago único en SOL = itemPriceRaw)."
+              : ""),
         });
         {
           const to = await getUserEmailForNotification(companyId, userRow.id);
@@ -242,6 +256,16 @@ export class BnplController {
         tokenProgram,
       });
 
+      const wsolFieldsPnpl =
+        result.wsolPaymentExplanation !== undefined
+          ? {
+              wsolNativeWrapLamports: result.wsolNativeWrapLamports,
+              wsolExistingWrappedLamportsBeforeTx:
+                result.wsolExistingWrappedLamportsBeforeTx,
+              wsolItemPriceLamports: result.wsolItemPriceLamports,
+              wsolPaymentExplanation: result.wsolPaymentExplanation,
+            }
+          : {};
       res.json({
         success: true,
         paymentMode: "PNPL",
@@ -255,8 +279,12 @@ export class BnplController {
         digestHex: result.digestHex,
         recommendedSkipPreflight: result.didAutoExtendAlt,
         ...itemDisplayFields,
+        ...wsolFieldsPnpl,
         message:
-          "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature.",
+          "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature." +
+          (result.wsolPaymentExplanation
+            ? " Con mint WSOL revisa wsolPaymentExplanation y lamports en la respuesta (importe ítem = itemPriceRaw)."
+            : ""),
       });
       {
         const to = await getUserEmailForNotification(companyId, userRow.id);

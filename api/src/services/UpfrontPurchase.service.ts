@@ -33,6 +33,8 @@ import { loadExecutorKeypair, loadRelayerKeypair } from "../utils/keypair-loader
 import {
   buildWrapNativeSolInstructions,
   readTokenAccountAmountOrZero,
+  wsolPaymentMetaForResponse,
+  type WsolPaymentMeta,
 } from "../utils/native-sol-wrap";
 import {
   assertSplTokenAccountsForBuy,
@@ -85,7 +87,7 @@ export type BuildUpfrontPurchaseResult = {
   digestHex: string;
   /** Igual que BNPL: true si en este request se extendió la ALT (cliente debe skipPreflight al enviar). */
   didAutoExtendAlt: boolean;
-};
+} & Partial<WsolPaymentMeta>;
 
 function upfrontSkipNativeSolWrap(): boolean {
   const v = process.env.UPFRONT_SKIP_NATIVE_WRAP;
@@ -545,6 +547,15 @@ export class UpfrontPurchaseService {
       }
     );
 
+    const wsolMeta = wsolPaymentMetaForResponse({
+      itemMint: params.itemMint,
+      itemPriceLamports: params.itemPrice,
+      wrapLamports: wrapRes.wrapLamports,
+      existingWrappedLamports: wrapRes.currentWrappedLamports,
+      nativeWrapSkipped: skipUpfrontNativeWrap,
+      flow: "UPFRONT",
+    });
+
     return {
       itemSaleId,
       upfrontPurchaseId,
@@ -554,6 +565,7 @@ export class UpfrontPurchaseService {
       lastValidBlockHeight,
       digestHex: digest.toString("hex"),
       didAutoExtendAlt,
+      ...(wsolMeta ?? {}),
     };
   }
 }
