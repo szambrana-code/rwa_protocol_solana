@@ -35,12 +35,19 @@ export function wsolPaymentMetaForResponse(params: {
   const ip = params.itemPriceLamports.toString();
   const ex = params.existingWrappedLamports.toString();
   if (params.nativeWrapSkipped) {
+    const upfrontNote =
+      params.flow === "UPFRONT"
+        ? " Por defecto UPFRONT+WSOL no incluye wrap en esta firma (evita que la wallet muestre SOL nativo + WSOL por separado). Para volver a wrap en la misma tx: UPFRONT_INLINE_WSOL_WRAP=true."
+        : "";
     return {
       wsolNativeWrapLamports: "0",
       wsolExistingWrappedLamportsBeforeTx: ex,
       wsolItemPriceLamports: ip,
       wsolPaymentExplanation:
-        "Wrap nativo desactivado (env): el pago SPL sigue siendo el ítem en WSOL; debes tener ya ≥ itemPrice en tu ATA. itemPriceRaw es el total en lamports.",
+        `Sin transfer nativo→WSOL en esta transacción: el cobro es solo SPL desde tu ATA (≥ ${ip} lamports ya en WSOL). itemPriceRaw es el total del ítem.${upfrontNote}` +
+        (params.flow === "PNPL"
+          ? " (BNPL: wrap omitido por BNPL_SKIP_NATIVE_WRAP o equivalente.)"
+          : ""),
     };
   }
   const wl = params.wrapLamports.toString();

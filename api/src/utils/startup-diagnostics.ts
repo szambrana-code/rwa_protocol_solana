@@ -345,6 +345,15 @@ export async function logStartupDiagnostics(
       altUpfront || "(no definido; se reutiliza BNPL_PURCHASE_ALT_ADDRESS si existe)"
     }`
   );
+  const upInline = process.env.UPFRONT_INLINE_WSOL_WRAP?.trim().toLowerCase();
+  const upInlineOn = upInline === "1" || upInline === "true" || upInline === "yes";
+  line(
+    `UPFRONT+WSOL: ${
+      upInlineOn
+        ? "wrap en la misma tx (UPFRONT_INLINE_WSOL_WRAP)"
+        : "prefund (sin wrap en tx compra; ≥ itemPrice en ATA o 422 UPFRONT_WSOL_PREFUND_REQUIRED)"
+    }`
+  );
   const autoExt = process.env.BNPL_ALT_AUTO_EXTEND?.trim().toLowerCase();
   const autoOn = autoExt === "1" || autoExt === "true" || autoExt === "yes";
   line(

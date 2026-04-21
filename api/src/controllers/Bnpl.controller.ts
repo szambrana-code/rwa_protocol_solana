@@ -202,7 +202,7 @@ export class BnplController {
           message:
             "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-upfront-confirm con itemSaleId y signature." +
             (result.wsolPaymentExplanation
-              ? " Con mint WSOL revisa wsolPaymentExplanation y lamports en la respuesta (pago único en SOL = itemPriceRaw)."
+              ? " Con mint WSOL: sin wrap en esta tx por defecto; wsol* resume el saldo. Para wrap en la misma firma: UPFRONT_INLINE_WSOL_WRAP en servidor."
               : ""),
         });
         {
