@@ -138,12 +138,20 @@ export class BnplController {
         itemMint,
         tokenProgram
       );
+      const itemPriceFormatted = formatRawTokenAmount(
+        itemPriceBn,
+        tokenDisplay.decimals
+      );
       const itemDisplayFields = {
         itemMintAddress: itemMint.toBase58(),
         itemPriceRaw: itemPriceBn.toString(),
         itemTokenDecimals: tokenDisplay.decimals,
         itemTokenSymbolHint: tokenDisplay.symbolHint,
-        itemPriceFormatted: formatRawTokenAmount(itemPriceBn, tokenDisplay.decimals),
+        itemPriceFormatted,
+        /** Texto listo para pantallas de confirmación (p. ej. `1.5 SOL` si el mint es WSOL). */
+        itemPriceUiLabel: tokenDisplay.symbolHint
+          ? `${itemPriceFormatted} ${tokenDisplay.symbolHint}`.trim()
+          : itemPriceFormatted,
       };
 
       purchaseFlowInfo(
@@ -176,6 +184,16 @@ export class BnplController {
           itemPrice: itemPriceBn,
           nonce: nonceBn,
         });
+        const wsolJson =
+          result.wsolItemPriceLamports !== undefined
+            ? {
+                wsolNativeWrapLamports: result.wsolNativeWrapLamports,
+                wsolExistingWrappedLamportsBeforeTx:
+                  result.wsolExistingWrappedLamportsBeforeTx,
+                wsolItemPriceLamports: result.wsolItemPriceLamports,
+                wsolPaymentExplanation: result.wsolPaymentExplanation,
+              }
+            : {};
         res.json({
           success: true,
           paymentMode: "UPFRONT",
@@ -188,6 +206,7 @@ export class BnplController {
           digestHex: result.digestHex,
           recommendedSkipPreflight: result.didAutoExtendAlt ?? false,
           ...itemDisplayFields,
+          ...wsolJson,
           message:
             "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-upfront-confirm con itemSaleId y signature.",
         });
@@ -242,6 +261,16 @@ export class BnplController {
         tokenProgram,
       });
 
+      const wsolJsonBnpl =
+        result.wsolItemPriceLamports !== undefined
+          ? {
+              wsolNativeWrapLamports: result.wsolNativeWrapLamports,
+              wsolExistingWrappedLamportsBeforeTx:
+                result.wsolExistingWrappedLamportsBeforeTx,
+              wsolItemPriceLamports: result.wsolItemPriceLamports,
+              wsolPaymentExplanation: result.wsolPaymentExplanation,
+            }
+          : {};
       res.json({
         success: true,
         paymentMode: "PNPL",
@@ -255,6 +284,7 @@ export class BnplController {
         digestHex: result.digestHex,
         recommendedSkipPreflight: Boolean(result.didAutoExtendAlt),
         ...itemDisplayFields,
+        ...wsolJsonBnpl,
         message:
           "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature.",
       });

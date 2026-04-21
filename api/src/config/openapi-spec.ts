@@ -556,6 +556,11 @@ export function getOpenApiSpec(): Record<string, unknown> {
               description:
                 "Precio en unidades humanas (p. ej. 1 para 1 SOL con 9 decimales). La wallet puede seguir mostrando programa desconocido; el cliente puede mostrar este resumen antes de firmar.",
             },
+            itemPriceUiLabel: {
+              type: "string",
+              description:
+                "Precio listo para UI de confirmación, p. ej. `1.5 SOL` cuando `itemTokenSymbolHint` es SOL; si no hay hint, coincide con `itemPriceFormatted`.",
+            },
             wsolNativeWrapLamports: {
               type: "string",
               description:
@@ -620,6 +625,11 @@ export function getOpenApiSpec(): Record<string, unknown> {
               type: "string",
               description:
                 "Precio en unidades humanas. La wallet puede seguir mostrando token desconocido en CPI; el cliente puede mostrar este resumen antes de firmar.",
+            },
+            itemPriceUiLabel: {
+              type: "string",
+              description:
+                "Precio listo para UI de confirmación (p. ej. `1 SOL` con sufijo cuando el mint es WSOL).",
             },
             wsolNativeWrapLamports: {
               type: "string",

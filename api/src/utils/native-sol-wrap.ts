@@ -37,7 +37,7 @@ export function wsolPaymentMetaForResponse(params: {
   if (params.nativeWrapSkipped) {
     const upfrontNote =
       params.flow === "UPFRONT"
-        ? " Por defecto UPFRONT+WSOL no incluye wrap en esta firma (evita que la wallet muestre SOL nativo + WSOL por separado). Para volver a wrap en la misma tx: UPFRONT_INLINE_WSOL_WRAP=true."
+        ? " Modo prefund (`UPFRONT_INLINE_WSOL_WRAP=false`): sin wrap en esta firma. Con wrap en la misma tx, deja `UPFRONT_INLINE_WSOL_WRAP` sin definir o en true."
         : "";
     return {
       wsolNativeWrapLamports: "0",

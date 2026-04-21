@@ -95,19 +95,23 @@ function upfrontSkipNativeSolWrap(): boolean {
   return String(v || "").toLowerCase() === "true" || String(v || "").trim() === "1";
 }
 
-/** Incluir wrap nativo→WSOL en la misma tx UPFRONT (legado; la wallet suele mostrar SOL + WSOL). */
+/**
+ * Incluir wrap nativo→WSOL en la misma tx UPFRONT (recomendado; el usuario no necesita prefundir el ATA).
+ * Desactivar con `UPFRONT_INLINE_WSOL_WRAP=false` para modo prefund (solo débito SPL en la firma).
+ */
 function upfrontInlineWsolWrapInPurchaseTx(itemMint: PublicKey): boolean {
   if (!isWrappedNativeSolMint(itemMint)) return false;
   const v = process.env.UPFRONT_INLINE_WSOL_WRAP?.trim().toLowerCase();
-  return v === "true" || v === "1" || v === "yes";
+  if (v === "false" || v === "0" || v === "no") return false;
+  return true;
 }
 
 export class UpfrontPurchaseService {
   /**
    * `verify_authorization` + `buy_item_from` (+ creación ATA si falta).
-   * Mint WSOL: por **defecto no** se incluye wrap nativo en esta tx (el comprador debe tener ya ≥ itemPrice
-   * en su ATA WSOL) para que la wallet muestre sobre todo el débito SPL del ítem. Modo legado (wrap aquí):
-   * `UPFRONT_INLINE_WSOL_WRAP=true`. Tests sin wrap: `UPFRONT_SKIP_NATIVE_WRAP=true`.
+   * Mint WSOL: por **defecto** se incluye wrap nativo→WSOL en esta tx (`UPFRONT_INLINE_WSOL_WRAP` unset o true).
+   * Modo solo SPL sin wrap: `UPFRONT_INLINE_WSOL_WRAP=false` (exige prefund en ATA o 422 `UPFRONT_WSOL_PREFUND_REQUIRED`).
+   * Tests sin wrap: `UPFRONT_SKIP_NATIVE_WRAP=true`.
    * Si hay `UPFRONT_PURCHASE_ALT_ADDRESS` o `BNPL_PURCHASE_ALT_ADDRESS`: VersionedTransaction v0+ALT.
    */
   static async buildUpfrontPurchaseTransaction(
@@ -256,7 +260,7 @@ export class UpfrontPurchaseService {
         `UPFRONT con WSOL (sin wrap en esta transacción): el ATA del comprador debe tener al menos itemPrice ` +
           `(${params.itemPrice.toString()} lamports) en WSOL antes de llamar a /merso-buy-item. ` +
           `Así la firma refleja principalmente el pago SPL del ítem (100 % del precio en WSOL), sin línea extra de SOL nativo por wrap. ` +
-          `Prepara saldo: otra tx con transfer a tu ATA + syncNative, o activa UPFRONT_INLINE_WSOL_WRAP=true en el servidor para incluir el wrap aquí (modo anterior).`,
+          `Prepara saldo: otra tx con transfer a tu ATA + syncNative, o deja sin definir / true la variable UPFRONT_INLINE_WSOL_WRAP en el servidor para incluir el wrap en esta misma firma.`,
         "UPFRONT_WSOL_PREFUND_REQUIRED"
       );
     }

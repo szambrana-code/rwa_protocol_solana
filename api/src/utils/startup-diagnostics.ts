@@ -346,12 +346,12 @@ export async function logStartupDiagnostics(
     }`
   );
   const upInline = process.env.UPFRONT_INLINE_WSOL_WRAP?.trim().toLowerCase();
-  const upInlineOn = upInline === "1" || upInline === "true" || upInline === "yes";
+  const upInlineOff = upInline === "0" || upInline === "false" || upInline === "no";
   line(
     `UPFRONT+WSOL: ${
-      upInlineOn
-        ? "wrap en la misma tx (UPFRONT_INLINE_WSOL_WRAP)"
-        : "prefund (sin wrap en tx compra; ≥ itemPrice en ATA o 422 UPFRONT_WSOL_PREFUND_REQUIRED)"
+      upInlineOff
+        ? "prefund (UPFRONT_INLINE_WSOL_WRAP=false; ≥ itemPrice en ATA o 422 UPFRONT_WSOL_PREFUND_REQUIRED)"
+        : "wrap en la misma tx (variable sin definir / true)"
     }`
   );
   const autoExt = process.env.BNPL_ALT_AUTO_EXTEND?.trim().toLowerCase();
