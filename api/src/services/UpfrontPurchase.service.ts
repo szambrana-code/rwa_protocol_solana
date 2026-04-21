@@ -31,6 +31,10 @@ import {
 } from "../utils/rwa-authorization-message";
 import { loadExecutorKeypair, loadRelayerKeypair } from "../utils/keypair-loader";
 import {
+  buildWrapNativeSolInstructions,
+  readTokenAccountAmountOrZero,
+} from "../utils/native-sol-wrap";
+import {
   assertSplTokenAccountsForBuy,
   fetchTokenProgramForMint,
   upfrontBuyAtas,
@@ -83,11 +87,17 @@ export type BuildUpfrontPurchaseResult = {
   didAutoExtendAlt: boolean;
 };
 
+function upfrontSkipNativeSolWrap(): boolean {
+  const v = process.env.UPFRONT_SKIP_NATIVE_WRAP;
+  return String(v || "").toLowerCase() === "true" || String(v || "").trim() === "1";
+}
+
 export class UpfrontPurchaseService {
   /**
    * `verify_authorization` + `buy_item_from` (+ creación ATA si falta).
-   * No incluye wrap nativo→WSOL en esta transacción: el comprador debe tener ya saldo SPL en su ATA
-   * (p. ej. wrap en otra firma previa), para que la wallet muestre el importe coherente con el pago SPL.
+   * Si `item_mint` es WSOL (SPL nativo / Token-2022 nativo), anteponemos wrap en la misma tx:
+   * transfer de lamports del comprador a su ATA + `sync_native` (paridad BNPL), para que el coste
+   * salga del saldo **nativo** hasta el importe del ítem. Desactivar: `UPFRONT_SKIP_NATIVE_WRAP=true`.
    * Si hay `UPFRONT_PURCHASE_ALT_ADDRESS` o `BNPL_PURCHASE_ALT_ADDRESS`: VersionedTransaction v0+ALT.
    * Si no: transacción legacy (puede superar 1232 bytes con muchas cuentas).
    */
@@ -217,6 +227,39 @@ export class UpfrontPurchaseService {
       ]);
     }
 
+    const userAtaInfo = ataInfos[0];
+    const userAtaOk =
+      userAtaInfo !== null &&
+      userAtaInfo.owner.equals(tokenProgram) &&
+      userAtaInfo.data.length >= 165;
+    const skipUpfrontNativeWrap = upfrontSkipNativeSolWrap();
+    const wrapRes = buildWrapNativeSolInstructions({
+      buyerWallet: params.buyerWallet,
+      userTokenAccount: atas.userTokenAccount,
+      itemMint: params.itemMint,
+      tokenProgram,
+      requiredWrappedLamports: params.itemPrice,
+      currentWrappedLamports: readTokenAccountAmountOrZero(
+        atas.userTokenAccount,
+        userAtaOk ? userAtaInfo : null,
+        tokenProgram
+      ),
+      skipWrap: skipUpfrontNativeWrap,
+    });
+    if (ataCreateIxs.length > 0 || wrapRes.wrapLamports > 0n) {
+      purchaseFlowInfo(
+        "Upfront WSOL: ATA(s) creadas y/o wrap nativo antes de buy_item_from",
+        PurchaseFlow.UPFRONT,
+        "upfront_user_ata_wrap",
+        {
+          user_ata: atas.userTokenAccount.toBase58(),
+          ata_create_ixs: ataCreateIxs.length,
+          wrap_lamports: wrapRes.wrapLamports.toString(),
+          skip_native_wrap: skipUpfrontNativeWrap,
+        }
+      );
+    }
+
     purchaseFlowDebug("Cuentas upfront + ATAs", PurchaseFlow.UPFRONT, "atas_ok", {
       upfront_state: upfrontState.toBase58(),
       customer_pda: customerPda.toBase58(),
@@ -300,6 +343,7 @@ export class UpfrontPurchaseService {
     const purchaseInstructions: TransactionInstruction[] = [
       ...ataCreateIxs,
       ixVerify,
+      ...wrapRes.instructions,
       ixBuy,
     ];
 
@@ -374,7 +418,7 @@ export class UpfrontPurchaseService {
         const list = missing.map((m) => m.toBase58()).join("\n");
         throw new HttpError(
           422,
-            `La ALT no incluye cuentas necesarias para UPFRONT v0 (p. ej. tx >1232 bytes en legacy). ` +
+          `La ALT no incluye cuentas necesarias para UPFRONT v0 (p. ej. tx >1232 bytes en legacy). ` +
             `Faltan ${missing.length} dirección(es). ` +
             (isBnplAltAutoExtendEnabled()
               ? "Tras el auto-extend siguen faltando entradas. "
@@ -486,8 +530,8 @@ export class UpfrontPurchaseService {
 
     purchaseFlowInfo(
       altAcc
-        ? "Tx upfront v0+ALT lista (verify + buy_item_from)"
-        : "Tx upfront legacy lista (verify + buy_item_from)",
+        ? "Tx upfront v0+ALT lista (verify + [wrap WSOL] + buy_item_from)"
+        : "Tx upfront legacy lista (verify + [wrap WSOL] + buy_item_from)",
       PurchaseFlow.UPFRONT,
       "tx_built_response",
       {
