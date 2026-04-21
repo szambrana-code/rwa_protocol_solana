@@ -163,7 +163,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
             },
             "422": {
               description:
-                "Sin despliegue en BD, ALT incompleta, o BNPL con WSOL y `BNPL_REQUIRE_PREFUNDED_WSOL` sin saldo wrapped previo (`code` BNPL_WSOL_PREFUND_REQUIRED)",
+                "Sin despliegue en BD, ALT incompleta, o BNPL con WSOL sin saldo wrapped previo cuando aplica prefund por defecto (`code` BNPL_WSOL_PREFUND_REQUIRED; ver `BNPL_WSOL_INLINE_WRAP`)",
               content: errorContent(),
             },
             "500": {
@@ -178,7 +178,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
           tags: ["BNPL"],
           summary: "Prefund: wrap WSOL hasta itemPrice (antes de PNPL con prefundido)",
           description:
-            "Misma autenticación que `/merso-buy-item`. Devuelve una tx v0 solo con ATA WSOL + wrap nativo; el comprador firma. Usar cuando el servidor tiene `BNPL_REQUIRE_PREFUNDED_WSOL` para que la tx de compra PNPL no incluya el wrap (la wallet solo mueve ~50% al pool en la segunda firma).",
+            "Misma autenticación que `/merso-buy-item`. Devuelve una tx v0 solo con ATA WSOL + wrap nativo; el comprador firma. Con PNPL+WSOL el servidor omite el wrap en la tx de compra por defecto; esta ruta prepara el saldo wrapped (la firma de compra mueve principalmente el ~50% al pool).",
           operationId: "postMersoBnplPrefundWsolWrap",
           security: [{ BearerAuth: [] }],
           requestBody: {

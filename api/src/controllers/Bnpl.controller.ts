@@ -27,6 +27,7 @@ import {
   formatRawTokenAmount,
   getPurchaseTokenDisplay,
 } from "../utils/purchase-token-display";
+import { bnplWsolPrefundPurchaseRequired } from "../utils/native-sol-wrap";
 
 export class BnplController {
   static async mersoBuyItem(req: Request, res: Response): Promise<void> {
@@ -242,10 +243,7 @@ export class BnplController {
         tokenProgram,
       });
 
-      const prefundEnv =
-        process.env.BNPL_REQUIRE_PREFUNDED_WSOL?.trim().toLowerCase() ?? "";
-      const prefundedWsolMode =
-        prefundEnv === "1" || prefundEnv === "true" || prefundEnv === "yes";
+      const prefundedWsolMode = bnplWsolPrefundPurchaseRequired(itemMint);
 
       res.json({
         success: true,
@@ -261,7 +259,7 @@ export class BnplController {
         recommendedSkipPreflight: Boolean(result.didAutoExtendAlt),
         ...itemDisplayFields,
         message: prefundedWsolMode
-          ? "Con BNPL_REQUIRE_PREFUNDED_WSOL: esta tx de compra no incluye wrap nativo (debes haber hecho antes POST /merso-bnpl-prefund-wsol-wrap y confirmado). Firma y envía; luego POST /merso-bnpl-confirm con loanId y signature."
+          ? "PNPL con WSOL: esta tx de compra no incluye wrap nativo (debes haber hecho antes POST /merso-bnpl-prefund-wsol-wrap y confirmado). Firma y envía; luego POST /merso-bnpl-confirm con loanId y signature."
           : "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature.",
       });
       {
@@ -313,7 +311,7 @@ export class BnplController {
   }
 
   /**
-   * Paso opcional antes de PNPL con `BNPL_REQUIRE_PREFUNDED_WSOL`: wrap hasta `itemPrice` en el ATA WSOL del comprador.
+   * Prefund: wrap hasta `itemPrice` en el ATA WSOL del comprador (por defecto requerido antes de PNPL+WSOL).
    * La tx no abre préstamo; solo firma el comprador (relayer paga fee / rent ATA).
    */
   static async mersoBnplPrefundWsolWrap(req: Request, res: Response): Promise<void> {
@@ -412,7 +410,7 @@ export class BnplController {
         recommendedSkipPreflight: false,
         ...itemDisplayFields,
         message:
-          "Firma con la wallet del comprador (userAddress) y envía la tx on-chain. Luego llama a POST /merso-buy-item (PNPL) con BNPL_REQUIRE_PREFUNDED_WSOL activo en el servidor.",
+          "Firma con la wallet del comprador (userAddress) y envía la tx on-chain. Luego llama a POST /merso-buy-item (PNPL); con WSOL el servidor usa por defecto compra sin wrap en esa tx (salvo BNPL_WSOL_INLINE_WRAP).",
       });
     } catch (err) {
       if (err instanceof HttpError) {

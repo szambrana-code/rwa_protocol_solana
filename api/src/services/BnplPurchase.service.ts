@@ -60,6 +60,7 @@ import {
 } from "../utils/purchase-flow-log";
 import { buildBnplPurchaseAccountRows } from "../utils/purchase-flow-accounts";
 import {
+  bnplWsolPrefundPurchaseRequired,
   buildWrapNativeSolInstructions,
   isWrappedNativeSolMint,
   readTokenAccountAmountOrZero,
@@ -80,12 +81,6 @@ function validateItemPriceBnpl(itemPrice: bigint): void {
       "itemPrice debe ser múltiplo de 8, 2 y 100 (requisito on-chain BNPL)"
     );
   }
-}
-
-/** Si true: en compra BNPL con WSOL no se incluye wrap en la tx de compra; el comprador debe tener ya ≥ itemPrice wrapped (p. ej. vía `POST /merso-bnpl-prefund-wsol-wrap`). Así la wallet solo mueve ~50% al pool en la firma de compra. */
-function bnplRequirePrefundedWsolEnabled(): boolean {
-  const v = process.env.BNPL_REQUIRE_PREFUNDED_WSOL?.trim().toLowerCase();
-  return v === "1" || v === "true" || v === "yes";
 }
 
 /** Igual que `SECONDS_PER_DAY` en `merso_limits_rwa` (ventana diaria de préstamos por comercio). */
@@ -525,16 +520,16 @@ export class BnplPurchaseService {
       userAtaOk ? userAtaInfo : null,
       params.tokenProgram
     );
-    const requirePrefundedWsol =
-      bnplRequirePrefundedWsolEnabled() && isWrappedNativeSolMint(params.itemMint);
+    const requirePrefundedWsol = bnplWsolPrefundPurchaseRequired(params.itemMint);
     if (requirePrefundedWsol && wrappedBeforePurchase < params.itemPrice) {
       throw new HttpError(
         422,
-        `BNPL con WSOL (modo BNPL_REQUIRE_PREFUNDED_WSOL): el comprador debe tener al menos itemPrice ` +
+        `BNPL con WSOL (modo prefund por defecto): el comprador debe tener al menos itemPrice ` +
           `(${params.itemPrice.toString()} lamports) en su ATA WSOL antes de pedir la transacción de compra. ` +
           `Así la firma de compra solo mueve el ~50% al pool (el wrap completo va en otra tx). ` +
           `Paso previo: POST /merso-bnpl-prefund-wsol-wrap con el mismo itemPrice y userAddress, firma y confirma; ` +
-          `luego vuelve a llamar a POST /merso-buy-item en modo PNPL.`,
+          `luego vuelve a llamar a POST /merso-buy-item en modo PNPL. ` +
+          `Para volver al wrap en la misma tx PNPL: BNPL_WSOL_INLINE_WRAP=true (o BNPL_REQUIRE_PREFUNDED_WSOL=false).`,
         "BNPL_WSOL_PREFUND_REQUIRED"
       );
     }
@@ -910,8 +905,8 @@ export class BnplPurchaseService {
 
   /**
    * Tx v0 (fee payer = relayer) solo: ATA WSOL idempotente + wrap nativo hasta `itemPrice`.
-   * Firma el comprador. Usar antes de `buildPurchaseTransactionV0` cuando `BNPL_REQUIRE_PREFUNDED_WSOL`
-   * está activo para que la tx de compra no incluya el wrap (la wallet solo muestra ~50% al pool).
+   * Firma el comprador. Usar antes de `buildPurchaseTransactionV0` cuando `bnplWsolPrefundPurchaseRequired`
+   * aplica (por defecto en PNPL+WSOL) para que la tx de compra no incluya el wrap.
    */
   static async buildBnplWsolPrefundWrapTransactionV0(params: {
     buyerWallet: PublicKey;

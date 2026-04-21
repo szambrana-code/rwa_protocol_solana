@@ -11,6 +11,26 @@ export function isWrappedNativeSolMint(mint: PublicKey): boolean {
   return mint.equals(NATIVE_MINT) || mint.equals(NATIVE_MINT_2022);
 }
 
+/**
+ * PNPL con mint WSOL: por defecto la tx de compra **no** incluye wrap nativo (hay que prefundir
+ * vía `POST /merso-bnpl-prefund-wsol-wrap`); la firma de compra mueve principalmente el ~50% al pool.
+ *
+ * - `BNPL_WSOL_INLINE_WRAP=true` — legado: wrap en la misma tx PNPL (la wallet puede mostrar −SOL + WSOL).
+ * - `BNPL_REQUIRE_PREFUNDED_WSOL=false` — mismo efecto que inline (compat con desactivar explícitamente).
+ */
+export function bnplWsolPrefundPurchaseRequired(itemMint: PublicKey): boolean {
+  if (!isWrappedNativeSolMint(itemMint)) return false;
+  const legacyOff = process.env.BNPL_REQUIRE_PREFUNDED_WSOL?.trim().toLowerCase();
+  if (legacyOff === "0" || legacyOff === "false" || legacyOff === "no") {
+    return false;
+  }
+  const inline = process.env.BNPL_WSOL_INLINE_WRAP?.trim().toLowerCase();
+  if (inline === "1" || inline === "true" || inline === "yes") {
+    return false;
+  }
+  return true;
+}
+
 export function readTokenAccountAmountOrZero(
   ata: PublicKey,
   info: AccountInfo<Buffer> | null,
