@@ -64,7 +64,6 @@ import {
   isWrappedNativeSolMint,
   readTokenAccountAmountOrZero,
   wsolPaymentMetaForResponse,
-  type WsolPaymentMeta,
 } from "../utils/native-sol-wrap";
 import {
   dedupePubkeys,
@@ -238,7 +237,7 @@ export type BuildBnplPurchaseResult = {
    * enviar con `skipPreflight` (evita simulación con vista desfasada de la ALT). Compra sigue siendo 1 tx v0.
    */
   didAutoExtendAlt: boolean;
-} & Partial<WsolPaymentMeta>;
+};
 
 export class BnplPurchaseService {
   /**
@@ -530,7 +529,7 @@ export class BnplPurchaseService {
     const wrapNativeSolIxs = wrapRes.instructions;
     if (userAtaCreateIxs.length > 0 || wrapRes.wrapLamports > 0n) {
       purchaseFlowInfo(
-        "BNPL WSOL: ATA usuario y/o wrap nativo antes de deposit_and_withdraw_pool",
+        "BNPL: ATA usuario y/o ajuste SOL en ATA antes de deposit_and_withdraw_pool",
         PurchaseFlow.BNPL,
         "bnpl_user_ata_wrap",
         {
@@ -608,7 +607,7 @@ export class BnplPurchaseService {
     ];
 
     purchaseFlowDebug(
-      "Instrucciones compiladas (orden: verify → ensure_user_config → open_bnpl → [ata user] → [wrap WSOL] → deposit_withdraw_pool → forward_payout)",
+      "Instrucciones compiladas (orden: verify → ensure_user_config → open_bnpl → [ata user] → [ajuste SOL→ATA si aplica] → deposit_withdraw_pool → forward_payout)",
       PurchaseFlow.BNPL,
       "instructions_ready",
       {
@@ -864,6 +863,14 @@ export class BnplPurchaseService {
           : "prefund"
         : undefined,
     });
+    if (wsolMeta) {
+      purchaseFlowDebug(
+        "WSOL meta (solo logs servidor; no se expone en JSON /merso-buy-item)",
+        PurchaseFlow.BNPL,
+        "wsol_meta_internal",
+        wsolMeta as unknown as Record<string, string>
+      );
+    }
 
     return {
       loanId,
@@ -875,7 +882,6 @@ export class BnplPurchaseService {
       lastValidBlockHeight,
       digestHex: digest.toString("hex"),
       didAutoExtendAlt,
-      ...(wsolMeta ?? {}),
     };
   }
 

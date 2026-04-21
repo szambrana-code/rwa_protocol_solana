@@ -155,6 +155,29 @@ export class BnplController {
           : itemPriceFormatted,
       };
 
+      const halfPrice = itemPriceBn / 2n;
+      const splitEach = itemPriceBn / 8n;
+      const downFmt = formatRawTokenAmount(halfPrice, tokenDisplay.decimals);
+      const eachFmt = formatRawTokenAmount(splitEach, tokenDisplay.decimals);
+      const sym = tokenDisplay.symbolHint;
+      const bnplPlanDisplayFields = {
+        bnplDownPaymentBps: 5000,
+        bnplDownPaymentRaw: halfPrice.toString(),
+        bnplDownPaymentFormatted: downFmt,
+        bnplDeferredInstallmentCount: 4,
+        bnplDeferredEachRaw: splitEach.toString(),
+        bnplDeferredEachFormatted: eachFmt,
+        bnplDeferredTotalRaw: halfPrice.toString(),
+        bnplDeferredTotalFormatted: downFmt,
+        bnplPaymentPlanUiLabel: sym
+          ? `En esta firma pagas ${downFmt} ${sym} (50% del total). El otro 50% (${downFmt} ${sym}) se paga en 4 cuotas de ${eachFmt} ${sym}. Precio total del ítem: ${itemPriceFormatted} ${sym}.`
+          : `En esta firma pagas el 50% del total (${downFmt}). El resto en 4 cuotas de ${eachFmt} (${downFmt} en conjunto). Total del ítem: ${itemPriceFormatted}.`,
+      };
+
+      const upfrontPaymentSummaryUiLabel = sym
+        ? `Pago único (100% del precio): ${itemPriceFormatted} ${sym}`
+        : `Pago único (100% del precio): ${itemPriceFormatted}`;
+
       purchaseFlowInfo(
         "POST /merso-buy-item aceptado; armando transacción",
         purchaseFlowForErrors,
@@ -185,16 +208,6 @@ export class BnplController {
           itemPrice: itemPriceBn,
           nonce: nonceBn,
         });
-        const wsolJson =
-          result.wsolItemPriceLamports !== undefined
-            ? {
-                wsolNativeWrapLamports: result.wsolNativeWrapLamports,
-                wsolExistingWrappedLamportsBeforeTx:
-                  result.wsolExistingWrappedLamportsBeforeTx,
-                wsolItemPriceLamports: result.wsolItemPriceLamports,
-                wsolPaymentExplanation: result.wsolPaymentExplanation,
-              }
-            : {};
         res.json({
           success: true,
           paymentMode: "UPFRONT",
@@ -207,7 +220,7 @@ export class BnplController {
           digestHex: result.digestHex,
           recommendedSkipPreflight: result.didAutoExtendAlt ?? false,
           ...itemDisplayFields,
-          ...wsolJson,
+          upfrontPaymentSummaryUiLabel,
           message:
             "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-upfront-confirm con itemSaleId y signature.",
         });
@@ -262,16 +275,6 @@ export class BnplController {
         tokenProgram,
       });
 
-      const wsolJsonBnpl =
-        result.wsolItemPriceLamports !== undefined
-          ? {
-              wsolNativeWrapLamports: result.wsolNativeWrapLamports,
-              wsolExistingWrappedLamportsBeforeTx:
-                result.wsolExistingWrappedLamportsBeforeTx,
-              wsolItemPriceLamports: result.wsolItemPriceLamports,
-              wsolPaymentExplanation: result.wsolPaymentExplanation,
-            }
-          : {};
       res.json({
         success: true,
         paymentMode: "PNPL",
@@ -285,7 +288,7 @@ export class BnplController {
         digestHex: result.digestHex,
         recommendedSkipPreflight: Boolean(result.didAutoExtendAlt),
         ...itemDisplayFields,
-        ...wsolJsonBnpl,
+        ...bnplPlanDisplayFields,
         message:
           "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature.",
       });

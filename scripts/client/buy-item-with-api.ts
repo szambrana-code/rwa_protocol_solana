@@ -38,9 +38,10 @@ interface BuyOk {
   itemTokenSymbolHint?: string;
   itemPriceFormatted?: string;
   itemPriceUiLabel?: string;
-  wsolNativeWrapLamports?: string;
-  wsolItemPriceLamports?: string;
-  wsolPaymentExplanation?: string;
+  upfrontPaymentSummaryUiLabel?: string;
+  bnplPaymentPlanUiLabel?: string;
+  bnplDownPaymentFormatted?: string;
+  bnplDeferredEachFormatted?: string;
   message?: string;
   error?: string;
   code?: string;
@@ -162,11 +163,14 @@ async function main(): Promise<void> {
       priceUiLabel: data.itemPriceUiLabel,
     });
   }
-  if (data.wsolPaymentExplanation) {
-    console.log("WSOL (API):", {
-      wsolNativeWrapLamports: data.wsolNativeWrapLamports,
-      wsolItemPriceLamports: data.wsolItemPriceLamports,
-      explanation: data.wsolPaymentExplanation,
+  if (data.upfrontPaymentSummaryUiLabel) {
+    console.log("Resumen upfront (API):", data.upfrontPaymentSummaryUiLabel);
+  }
+  if (data.bnplPaymentPlanUiLabel) {
+    console.log("Plan BNPL (API):", {
+      texto: data.bnplPaymentPlanUiLabel,
+      inicial50: data.bnplDownPaymentFormatted,
+      cuota: data.bnplDeferredEachFormatted,
     });
   }
 

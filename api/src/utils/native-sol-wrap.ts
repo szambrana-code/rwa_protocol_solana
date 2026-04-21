@@ -11,7 +11,7 @@ export function isWrappedNativeSolMint(mint: PublicKey): boolean {
   return mint.equals(NATIVE_MINT) || mint.equals(NATIVE_MINT_2022);
 }
 
-/** Metadatos opcionales en JSON de `/merso-buy-item` cuando el mint es WSOL (pago en SOL vía SPL). */
+/** Metadatos técnicos solo para logs de servidor (no se exponen en la respuesta HTTP de `/merso-buy-item`). */
 export type WsolPaymentMeta = {
   wsolNativeWrapLamports: string;
   wsolExistingWrappedLamportsBeforeTx: string;
@@ -20,8 +20,7 @@ export type WsolPaymentMeta = {
 };
 
 /**
- * Texto + cifras para que el cliente no confunda el «balance WSOL» de la simulación con un segundo pago:
- * el importe del ítem es siempre `itemPriceLamports`; el wrap solo aporta la diferencia desde SOL nativo.
+ * Texto + cifras para logs internos (simulación wallet vs importe ítem). No se envía en el JSON público de compra.
  */
 export type BnplNativeWrapSkipReason = "prefund" | "skip_env";
 

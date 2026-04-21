@@ -35,7 +35,6 @@ import {
   isWrappedNativeSolMint,
   readTokenAccountAmountOrZero,
   wsolPaymentMetaForResponse,
-  type WsolPaymentMeta,
 } from "../utils/native-sol-wrap";
 import {
   assertSplTokenAccountsForBuy,
@@ -88,7 +87,7 @@ export type BuildUpfrontPurchaseResult = {
   digestHex: string;
   /** Igual que BNPL: true si en este request se extendió la ALT (cliente debe skipPreflight al enviar). */
   didAutoExtendAlt: boolean;
-} & Partial<WsolPaymentMeta>;
+};
 
 function upfrontSkipNativeSolWrap(): boolean {
   const v = process.env.UPFRONT_SKIP_NATIVE_WRAP;
@@ -97,7 +96,7 @@ function upfrontSkipNativeSolWrap(): boolean {
 
 /**
  * Incluir wrap nativo→WSOL en la misma tx UPFRONT (opt-in: `UPFRONT_INLINE_WSOL_WRAP=true`).
- * Por defecto (variable sin definir / false): solo débito SPL en la firma (`wsolNativeWrapLamports` 0); el ATA debe tener ya el precio en WSOL o 422 prefund.
+ * Por defecto (variable sin definir / false): solo débito SPL en la firma; el ATA debe tener ya el precio en WSOL o 422 prefund.
  */
 function upfrontInlineWsolWrapInPurchaseTx(itemMint: PublicKey): boolean {
   if (!isWrappedNativeSolMint(itemMint)) return false;
@@ -108,7 +107,7 @@ function upfrontInlineWsolWrapInPurchaseTx(itemMint: PublicKey): boolean {
 export class UpfrontPurchaseService {
   /**
    * `verify_authorization` + `buy_item_from` (+ creación ATA si falta).
-   * Mint WSOL: por **defecto** no hay wrap nativo en esta tx (solo SPL; `wsolNativeWrapLamports` 0 en JSON). Exige prefund en ATA o 422 `UPFRONT_WSOL_PREFUND_REQUIRED`.
+   * Mint WSOL: por **defecto** no hay wrap nativo en esta tx (solo SPL). Exige prefund en ATA o 422 `UPFRONT_WSOL_PREFUND_REQUIRED`.
    * Wrap en la misma firma: `UPFRONT_INLINE_WSOL_WRAP=true` (la wallet puede mostrar SOL nativo + WSOL).
    * Tests sin wrap: `UPFRONT_SKIP_NATIVE_WRAP=true`.
    * Si hay `UPFRONT_PURCHASE_ALT_ADDRESS` o `BNPL_PURCHASE_ALT_ADDRESS`: VersionedTransaction v0+ALT.
@@ -274,7 +273,7 @@ export class UpfrontPurchaseService {
     });
     if (ataCreateIxs.length > 0 || wrapRes.wrapLamports > 0n) {
       purchaseFlowInfo(
-        "Upfront WSOL: ATA(s) creadas y/o wrap nativo antes de buy_item_from",
+        "Upfront: ATA(s) creadas y/o ajuste SOL en ATA antes de buy_item_from",
         PurchaseFlow.UPFRONT,
         "upfront_user_ata_wrap",
         {
@@ -558,10 +557,10 @@ export class UpfrontPurchaseService {
     purchaseFlowInfo(
       altAcc
         ? `Tx upfront v0+ALT lista (verify + ${
-            wrapRes.wrapLamports > 0n ? "wrap WSOL + " : ""
+            wrapRes.wrapLamports > 0n ? "ajuste SOL→ATA + " : ""
           }buy_item_from)`
         : `Tx upfront legacy lista (verify + ${
-            wrapRes.wrapLamports > 0n ? "wrap WSOL + " : ""
+            wrapRes.wrapLamports > 0n ? "ajuste SOL→ATA + " : ""
           }buy_item_from)`,
       PurchaseFlow.UPFRONT,
       "tx_built_response",
@@ -584,6 +583,14 @@ export class UpfrontPurchaseService {
       nativeWrapSkipped: skipUpfrontNativeWrap,
       flow: "UPFRONT",
     });
+    if (wsolMeta) {
+      purchaseFlowDebug(
+        "WSOL meta (solo logs servidor; no se expone en JSON /merso-buy-item)",
+        PurchaseFlow.UPFRONT,
+        "wsol_meta_internal",
+        wsolMeta as unknown as Record<string, string>
+      );
+    }
 
     return {
       itemSaleId,
@@ -594,7 +601,6 @@ export class UpfrontPurchaseService {
       lastValidBlockHeight,
       digestHex: digest.toString("hex"),
       didAutoExtendAlt,
-      ...(wsolMeta ?? {}),
     };
   }
 }
