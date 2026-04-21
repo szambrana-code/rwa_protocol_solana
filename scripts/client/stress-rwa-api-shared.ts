@@ -11,6 +11,7 @@ import {
   apiJson,
   sendTransactionBase64,
   confirmSignatureRobust,
+  maybePrefundWsolAfterBuy422,
 } from "./common-rwa";
 
 function maskRpcUrl(u: string): string {
@@ -34,10 +35,12 @@ export interface BuyOk {
   itemTokenDecimals?: number;
   itemTokenSymbolHint?: string;
   itemPriceFormatted?: string;
+  itemPriceUiLabel?: string;
   /** Devueltos por la API; el stress confirma por polling HTTP (no usa blockhash en cliente). */
   blockhash?: string;
   lastValidBlockHeight?: number;
   error?: string;
+  code?: string;
 }
 
 interface AuthBody {
@@ -135,23 +138,52 @@ export async function onePurchase(
     const tokenAddr = process.env.TOKEN_ADDRESS?.trim();
     if (tokenAddr) body.tokenAddress = tokenAddr;
 
-    const buy = await apiJson<BuyOk>(`${apiUrl}/merso-buy-item`, {
+    let buy = await apiJson<BuyOk>(`${apiUrl}/merso-buy-item`, {
       method: "POST",
       token,
       body: JSON.stringify(body),
     });
-    const msApi = Date.now() - t0;
+
+    if (!buy.ok || !buy.data?.success || !buy.data.transactionBase64) {
+      try {
+        const prefunded = await maybePrefundWsolAfterBuy422(buy, {
+          apiUrl,
+          token,
+          userAddress,
+          itemPrice,
+          tokenAddress: tokenAddr,
+          connection,
+          signer: keypair,
+        });
+        if (prefunded) {
+          buy = await apiJson<BuyOk>(`${apiUrl}/merso-buy-item`, {
+            method: "POST",
+            token,
+            body: JSON.stringify(body),
+          });
+        }
+      } catch (e) {
+        return {
+          index: runIndex,
+          itemId,
+          ok: false,
+          msApi: Date.now() - t0,
+          error: e instanceof Error ? e.message : String(e),
+        };
+      }
+    }
 
     if (!buy.ok || !buy.data?.success || !buy.data.transactionBase64) {
       return {
         index: runIndex,
         itemId,
         ok: false,
-        msApi,
+        msApi: Date.now() - t0,
         error: buy.data?.error || buy.text || `HTTP ${buy.status}`,
       };
     }
 
+    const msApi = Date.now() - t0;
     const data = buy.data;
     if (paymentMode === "UPFRONT" && opts?.requireUpfrontIds) {
       if (!data.itemSaleId?.trim()) {

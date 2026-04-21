@@ -634,3 +634,87 @@ export async function apiJson<T>(
   }
   return { ok: res.ok, status: res.status, data, text };
 }
+
+/** Respuesta JSON de `POST /merso-prepare-wsol-wrap`. */
+export type MersoPrepareWsolWrapBody = {
+  success?: boolean;
+  wrapNeeded?: boolean;
+  transactionBase64?: string;
+  error?: string;
+  code?: string;
+};
+
+const PREFUND_WSOL_BUY_CODES = new Set([
+  "UPFRONT_WSOL_PREFUND_REQUIRED",
+  "BNPL_WSOL_PREFUND_REQUIRED",
+]);
+
+/**
+ * Si `buyRes` es 422 por falta de WSOL en modo prefund, llama a `/merso-prepare-wsol-wrap`,
+ * firma y confirma la tx de wrap, y devuelve `true` para que el cliente reintente `merso-buy-item`.
+ */
+export async function maybePrefundWsolAfterBuy422(
+  buyRes: { ok: boolean; status: number; data: unknown },
+  opts: {
+    apiUrl: string;
+    token: string;
+    userAddress: string;
+    itemPrice: string;
+    tokenAddress?: string;
+    connection: Connection;
+    signer: Keypair;
+  }
+): Promise<boolean> {
+  if (buyRes.ok || buyRes.status !== 422) {
+    return false;
+  }
+  const errBody = buyRes.data as { code?: string };
+  const code = errBody?.code;
+  if (!code || !PREFUND_WSOL_BUY_CODES.has(code)) {
+    return false;
+  }
+
+  const body: Record<string, unknown> = {
+    userAddress: opts.userAddress,
+    needAtLeastWsolLamports: opts.itemPrice,
+  };
+  if (opts.tokenAddress) {
+    body.tokenAddress = opts.tokenAddress;
+  }
+
+  const wrap = await apiJson<MersoPrepareWsolWrapBody>(
+    `${opts.apiUrl}/merso-prepare-wsol-wrap`,
+    {
+      method: "POST",
+      token: opts.token,
+      body: JSON.stringify(body),
+    }
+  );
+
+  if (!wrap.ok || !wrap.data?.success) {
+    throw new Error(
+      `merso-prepare-wsol-wrap falló tras ${code}: HTTP ${
+        wrap.status
+      } ${JSON.stringify(wrap.data)}`
+    );
+  }
+
+  const w = wrap.data;
+  if (!w.wrapNeeded) {
+    throw new Error(
+      `Prefund WSOL: la API devolvió wrapNeeded=false tras ${code}; revisa mint/saldo.`
+    );
+  }
+  if (!w.transactionBase64) {
+    throw new Error("Prefund WSOL: respuesta sin transactionBase64");
+  }
+
+  const sig = await sendTransactionBase64(
+    opts.connection,
+    opts.signer,
+    w.transactionBase64,
+    { preferSkipPreflight: false }
+  );
+  await confirmSignatureRobust(opts.connection, sig);
+  return true;
+}
