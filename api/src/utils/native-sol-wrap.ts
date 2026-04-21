@@ -11,6 +11,61 @@ export function isWrappedNativeSolMint(mint: PublicKey): boolean {
   return mint.equals(NATIVE_MINT) || mint.equals(NATIVE_MINT_2022);
 }
 
+/** Metadatos opcionales en JSON de `/merso-buy-item` cuando el mint es WSOL (pago en SOL vía SPL). */
+export type WsolPaymentMeta = {
+  wsolNativeWrapLamports: string;
+  wsolExistingWrappedLamportsBeforeTx: string;
+  wsolItemPriceLamports: string;
+  wsolPaymentExplanation: string;
+};
+
+/**
+ * Texto + cifras para que el cliente no confunda el «balance WSOL» de la simulación con un segundo pago:
+ * el importe del ítem es siempre `itemPriceLamports`; el wrap solo aporta la diferencia desde SOL nativo.
+ */
+export function wsolPaymentMetaForResponse(params: {
+  itemMint: PublicKey;
+  itemPriceLamports: bigint;
+  wrapLamports: bigint;
+  existingWrappedLamports: bigint;
+  nativeWrapSkipped: boolean;
+  flow: "UPFRONT" | "PNPL";
+}): WsolPaymentMeta | undefined {
+  if (!isWrappedNativeSolMint(params.itemMint)) return undefined;
+  const ip = params.itemPriceLamports.toString();
+  const ex = params.existingWrappedLamports.toString();
+  if (params.nativeWrapSkipped) {
+    return {
+      wsolNativeWrapLamports: "0",
+      wsolExistingWrappedLamportsBeforeTx: ex,
+      wsolItemPriceLamports: ip,
+      wsolPaymentExplanation:
+        "Wrap nativo desactivado (env): el pago SPL sigue siendo el ítem en WSOL; debes tener ya ≥ itemPrice en tu ATA. itemPriceRaw es el total en lamports.",
+    };
+  }
+  const wl = params.wrapLamports.toString();
+  if (params.flow === "UPFRONT") {
+    return {
+      wsolNativeWrapLamports: wl,
+      wsolExistingWrappedLamportsBeforeTx: ex,
+      wsolItemPriceLamports: ip,
+      wsolPaymentExplanation:
+        `Pago del ítem en SOL (mint WSOL SPL): el precio total es ${ip} lamports (mismo valor que itemPriceRaw). ` +
+        `Tu ATA WSOL ya tenía ${ex} lamports antes de esta tx; se convierten ${wl} lamports más desde tu saldo nativo (wrap) y el programa transfiere el total en la compra. ` +
+        `La wallet puede mostrar SOL nativo y WSOL por separado: es un solo pago del ítem, no dos importes independientes.`,
+    };
+  }
+  return {
+    wsolNativeWrapLamports: wl,
+    wsolExistingWrappedLamportsBeforeTx: ex,
+    wsolItemPriceLamports: ip,
+    wsolPaymentExplanation:
+      `BNPL en SOL (WSOL): precio total del ítem ${ip} lamports; la tx necesita esa cantidad en tu ATA (≈50% al pool, resto delegado BNPL). ` +
+      `Antes tenías ${ex} lamports WSOL en el ATA; se añaden ${wl} desde SOL nativo (wrap). ` +
+      `Las líneas de «Wrapped SOL» / aprobaciones en la wallet no sustituyen itemPriceRaw: el coste del ítem es ${ip} lamports.`,
+  };
+}
+
 export function readTokenAccountAmountOrZero(
   ata: PublicKey,
   info: AccountInfo<Buffer> | null,

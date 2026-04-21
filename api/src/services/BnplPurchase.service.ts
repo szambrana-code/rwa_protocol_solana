@@ -62,6 +62,8 @@ import { buildBnplPurchaseAccountRows } from "../utils/purchase-flow-accounts";
 import {
   buildWrapNativeSolInstructions,
   readTokenAccountAmountOrZero,
+  wsolPaymentMetaForResponse,
+  type WsolPaymentMeta,
 } from "../utils/native-sol-wrap";
 import {
   dedupePubkeys,
@@ -224,7 +226,7 @@ export type BuildBnplPurchaseResult = {
    * enviar con `skipPreflight` (evita simulación con vista desfasada de la ALT). Compra sigue siendo 1 tx v0.
    */
   didAutoExtendAlt: boolean;
-};
+} & Partial<WsolPaymentMeta>;
 
 export class BnplPurchaseService {
   /**
@@ -820,6 +822,15 @@ export class BnplPurchaseService {
       }
     );
 
+    const wsolMeta = wsolPaymentMetaForResponse({
+      itemMint: params.itemMint,
+      itemPriceLamports: params.itemPrice,
+      wrapLamports: wrapRes.wrapLamports,
+      existingWrappedLamports: wrapRes.currentWrappedLamports,
+      nativeWrapSkipped: skipBnplNativeWrap,
+      flow: "PNPL",
+    });
+
     return {
       loanId,
       itemSaleId,
@@ -830,6 +841,7 @@ export class BnplPurchaseService {
       lastValidBlockHeight,
       digestHex: digest.toString("hex"),
       didAutoExtendAlt,
+      ...(wsolMeta ?? {}),
     };
   }
 

@@ -555,6 +555,26 @@ export function getOpenApiSpec(): Record<string, unknown> {
               description:
                 "Precio en unidades humanas (p. ej. 1 para 1 SOL con 9 decimales). La wallet puede seguir mostrando programa desconocido; el cliente puede mostrar este resumen antes de firmar.",
             },
+            wsolNativeWrapLamports: {
+              type: "string",
+              description:
+                "Solo mint WSOL: lamports que salen del saldo nativo en esta tx (transfer+syncNative). Puede ser < itemPrice si ya había WSOL en el ATA.",
+            },
+            wsolExistingWrappedLamportsBeforeTx: {
+              type: "string",
+              description:
+                "Solo mint WSOL: saldo WSOL en el ATA del comprador antes de ejecutar esta transacción.",
+            },
+            wsolItemPriceLamports: {
+              type: "string",
+              description:
+                "Solo mint WSOL: igual a itemPriceRaw; precio total del ítem en lamports.",
+            },
+            wsolPaymentExplanation: {
+              type: "string",
+              description:
+                "Solo mint WSOL: texto para UI; aclara que el pago en SOL es un único importe (itemPriceRaw) y que la wallet puede desglosar nativo vs WSOL.",
+            },
             message: { type: "string" },
           },
         },
@@ -599,6 +619,25 @@ export function getOpenApiSpec(): Record<string, unknown> {
               type: "string",
               description:
                 "Precio en unidades humanas. La wallet puede seguir mostrando token desconocido en CPI; el cliente puede mostrar este resumen antes de firmar.",
+            },
+            wsolNativeWrapLamports: {
+              type: "string",
+              description:
+                "Solo mint WSOL: lamports desde SOL nativo hacia el ATA en esta tx (wrap).",
+            },
+            wsolExistingWrappedLamportsBeforeTx: {
+              type: "string",
+              description:
+                "Solo mint WSOL: WSOL ya en el ATA del comprador antes de esta tx.",
+            },
+            wsolItemPriceLamports: {
+              type: "string",
+              description: "Solo mint WSOL: precio total del ítem (= itemPriceRaw).",
+            },
+            wsolPaymentExplanation: {
+              type: "string",
+              description:
+                "Solo mint WSOL: aclaración pago único en SOL vs líneas de simulación de la wallet.",
             },
             message: { type: "string" },
           },
