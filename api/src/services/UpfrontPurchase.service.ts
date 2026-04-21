@@ -228,27 +228,6 @@ export class UpfrontPurchaseService {
     });
     const wrapNativeSolIxs = wrapRes.instructions;
     if (wrapRes.wrapLamports > 0n) {
-      if (wrapRes.wrapLamports > BigInt(Number.MAX_SAFE_INTEGER)) {
-        throw new Error(
-          "itemPrice demasiado grande para comprobar saldo nativo upfront"
-        );
-      }
-      const needWrap = Number(wrapRes.wrapLamports);
-      const nativeLamports = await connection.getBalance(
-        params.buyerWallet,
-        getCommitment() as "confirmed"
-      );
-      const minWalletRent = await connection.getMinimumBalanceForRentExemption(0);
-      if (nativeLamports < needWrap + minWalletRent) {
-        throw new HttpError(
-          422,
-          `UPFRONT (mint WSOL): la wallet del comprador no tiene suficientes lamports **nativos** para el wrap antes de verify/buy ` +
-            `(balance ${nativeLamports}, necesarios al menos ${needWrap} + ${minWalletRent} rent mínima cuenta). ` +
-            "`buy_item_from` exige saldo wrapped ≥ item_price en la ATA; sin este wrap la simulación suele fallar con UpfrontError::TransferFailed (6016). " +
-            `Recarga SOL nativo en ${params.buyerWallet.toBase58()}.`,
-          "UPFRONT_NATIVE_INSUFFICIENT_FOR_WRAP"
-        );
-      }
       purchaseFlowInfo(
         "Upfront WSOL: transfer nativo → ATA + syncNative antes de verify/buy",
         PurchaseFlow.UPFRONT,

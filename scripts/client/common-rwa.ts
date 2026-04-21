@@ -448,17 +448,11 @@ export async function sendTransactionBase64(
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (/6003|"Custom":\s*6003|Custom:\s*6003/i.test(msg)) {
-        throw new Error(
-          "Código Anchor 6003 en tx versionada: en **merso_bnpl_rwa** es `Stopped` (BNPL pausado); en **merso_pool_rwa** el mismo número es `TransferFailed` (típ. saldo/vault/mint en el leg de pool). " +
-            "Si `bnpl_state.isStopped` es false en la red que miras, revisa el **mismo** `MERSO_BNPL_RWA_PROGRAM_ID` que la API (tabla `deployments`), saldo nativo para wrap WSOL y logs de simulación. Detalle: " +
-            msg.slice(0, 1200)
-        );
-      }
       if (/TransferFailed|6014|0x177e|Token transfer failed/i.test(msg)) {
         throw new Error(
-          "Compra (BNPL v0 o UPFRONT): fallo de transfer SPL / pool (saldo insuficiente en el ATA del comprador, mint distinto al esperado, o CPI pool). " +
-            "En BNPL con WSOL, confirma SOL nativo para el wrap y saldo en la ATA tras syncNative. La API usa el mint de la compañía salvo `tokenAddress` en el body. Detalle: " +
+          "UPFRONT: el ATA del comprador no tiene saldo suficiente del mint del ítem " +
+            "(o no es el mint que espera la tx). La API usa `companies.default_token` salvo que envíes `tokenAddress` en el body; " +
+            "fondea ese mint o exporta TOKEN_ADDRESS=<mint> en el stress. Detalle: " +
             msg.slice(0, 900)
         );
       }

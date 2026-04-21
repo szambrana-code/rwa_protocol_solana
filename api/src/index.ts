@@ -111,7 +111,6 @@ app.get("/", (_req, res) => {
       ping: "/ping",
       auth: "/auth",
       mersoBuyItem: "/merso-buy-item",
-      mersoBnplPrefundWsolWrap: "/merso-bnpl-prefund-wsol-wrap",
       mersoBnplConfirm: "/merso-bnpl-confirm",
       mersoUpfrontConfirm: "/merso-upfront-confirm",
       getMasterStatus: "/get-master-status",

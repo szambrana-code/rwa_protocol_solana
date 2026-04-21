@@ -162,86 +162,13 @@ export function getOpenApiSpec(): Record<string, unknown> {
               content: errorContent(),
             },
             "422": {
-              description:
-                "Sin despliegue en BD, ALT incompleta, o BNPL con WSOL sin saldo wrapped previo cuando aplica prefund por defecto (`code` BNPL_WSOL_PREFUND_REQUIRED; ver `BNPL_WSOL_INLINE_WRAP`)",
+              description: "Sin despliegue en BD para la red por defecto",
               content: errorContent(),
             },
             "500": {
               description: "Error al construir la compra",
               content: errorContent(),
             },
-          },
-        },
-      },
-      "/merso-bnpl-prefund-wsol-wrap": {
-        post: {
-          tags: ["BNPL"],
-          summary: "Prefund: wrap WSOL hasta itemPrice (antes de PNPL con prefundido)",
-          description:
-            "Misma autenticación que `/merso-buy-item`. Devuelve una tx v0 solo con ATA WSOL + wrap nativo; el comprador firma. Con PNPL+WSOL el servidor omite el wrap en la tx de compra por defecto; esta ruta prepara el saldo wrapped (la firma de compra mueve principalmente el ~50% al pool).",
-          operationId: "postMersoBnplPrefundWsolWrap",
-          security: [{ BearerAuth: [] }],
-          requestBody: {
-            required: true,
-            content: {
-              "application/json": {
-                schema: {
-                  type: "object",
-                  required: ["itemPrice", "userAddress"],
-                  properties: {
-                    itemPrice: {
-                      type: "string",
-                      description:
-                        "Precio ítem en unidades mínimas (mismo que merso-buy-item)",
-                    },
-                    userAddress: {
-                      type: "string",
-                      description: "Wallet comprador (Base58)",
-                    },
-                    tokenAddress: {
-                      type: "string",
-                      description: "Mint SPL (default: default_token de la compañía)",
-                    },
-                    tokenProgram: {
-                      type: "string",
-                      description: "Opcional; se infiere del mint",
-                    },
-                  },
-                },
-              },
-            },
-          },
-          responses: {
-            "200": {
-              description: "Transacción prefund lista",
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    properties: {
-                      success: { type: "boolean" },
-                      step: { type: "string" },
-                      transactionBase64: { type: "string" },
-                      blockhash: { type: "string" },
-                      lastValidBlockHeight: { type: "integer" },
-                      recommendedSkipPreflight: { type: "boolean" },
-                      message: { type: "string" },
-                    },
-                  },
-                },
-              },
-            },
-            "400": { description: "Parámetros inválidos", content: errorContent() },
-            "403": {
-              description: "Token de compañía requerido",
-              content: errorContent(),
-            },
-            "404": { description: "Compañía no encontrada", content: errorContent() },
-            "422": {
-              description: "Saldo insuficiente o wrap innecesario",
-              content: errorContent(),
-            },
-            "500": { description: "Error interno", content: errorContent() },
           },
         },
       },
@@ -621,7 +548,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
             itemTokenSymbolHint: {
               type: "string",
               description:
-                "Sugerencia de símbolo (p. ej. SOL para WSOL); vacío si no hay heurística. Misma respuesta en PNPL y UPFRONT: el modal del cliente debe usar estos campos también en BNPL, no solo en upfront.",
+                "Sugerencia de símbolo cuando es conocido (p. ej. SOL para WSOL). Vacío para mints arbitrarios.",
             },
             itemPriceFormatted: {
               type: "string",

@@ -16,16 +16,6 @@ router.post(
 );
 
 router.post(
-  "/merso-bnpl-prefund-wsol-wrap",
-  verifyJWT,
-  requireCompany,
-  requireBodyParams("itemPrice", "userAddress"),
-  (req, res, next) => {
-    void BnplController.mersoBnplPrefundWsolWrap(req, res).catch(next);
-  }
-);
-
-router.post(
   "/merso-bnpl-confirm",
   verifyJWT,
   requireCompany,
