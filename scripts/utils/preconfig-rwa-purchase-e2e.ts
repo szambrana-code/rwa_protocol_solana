@@ -22,6 +22,9 @@
  * Variables:
  *   PRECONFIG_STATE_PATH   (default: scripts/state/preconfig-rwa-purchase.json)
  *   PRECONFIG_SKIP_MIGRATE, PRECONFIG_SKIP_MINTS, PRECONFIG_SKIP_COMPANIES, PRECONFIG_SKIP_ALT
+ *   PRECONFIG_EXTRA_ALLOWED_MINTS — mints SPL extra (base58, separados por coma o espacio) a registrar en BNPL
+ *     vía `add_customer_allowed_mint` para **cada** comercio del preconfig (además del legacy y Token-2022).
+ *     El programa `merso_pool_rwa` no mantiene lista de mints; el allowlist por comercio es del BNPL.
  *   PRECONFIG_SKIP_SYNC_DEFAULT_TOKEN=1 — no actualiza `companies.default_token` en PostgreSQL (por defecto sí,
  *     para que la API use el mismo mint que customer_allowed_mint tras recrear mints).
  *   Firmante on-chain BNPL (allowed-mint, etc.): SIGNER_WALLET o ANCHOR_WALLET con rol owner/admin en master.
@@ -129,6 +132,19 @@ const FEE_BPS = "50";
 const DAILY_LIMIT = "100";
 const MAX_USER = "10";
 const DEFAULT_NETWORK_ID = process.env.DEFAULT_NETWORK_ID?.trim() || "1";
+
+function parseExtraAllowedMintsFromEnv(): string[] {
+  const raw = process.env.PRECONFIG_EXTRA_ALLOWED_MINTS?.trim();
+  if (!raw) return [];
+  return [
+    ...new Set(
+      raw
+        .split(/[\s,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    ),
+  ];
+}
 
 function loadRootEnv(): void {
   dotenv.config({ path: path.join(ROOT, ".env") });
@@ -706,6 +722,15 @@ function main(): void {
     );
   }
 
+  const extraAllowedMints = parseExtraAllowedMintsFromEnv();
+  if (extraAllowedMints.length > 0) {
+    console.log(
+      `\n→ PRECONFIG_EXTRA_ALLOWED_MINTS (${
+        extraAllowedMints.length
+      }): ${extraAllowedMints.join(", ")}`
+    );
+  }
+
   for (const m of state.merchants) {
     const leg = m.legacyMint!;
     const t22 = m.token2022Mint!;
@@ -744,6 +769,22 @@ function main(): void {
       );
     }
 
+    for (const extraMint of extraAllowedMints) {
+      console.log(
+        `   → add-customer-allowed-mint (extra) ${m.pubkey.slice(
+          0,
+          8
+        )}… + ${extraMint.slice(0, 8)}…`
+      );
+      runTsNodeIdempotent(
+        "scripts/test/merso_bnpl_rwa/add-customer-allowed-mint.ts",
+        [m.pubkey, extraMint],
+        ROOT,
+        undefined,
+        addAllowedMintOkPatterns
+      );
+    }
+
     console.log(
       `   → set-customer-and-user-loans-limit (red de seguridad; sin tx si ya hay límites)`
     );
@@ -760,7 +801,7 @@ function main(): void {
       [/already in use/i]
     );
 
-    for (const mint of [leg, t22]) {
+    for (const mint of [leg, t22, ...extraAllowedMints]) {
       for (const bPk of buyersAll) {
         runTsNode("scripts/test/merso_upfront_rwa/ensure-buy-item-atas.ts", [
           m.pubkey,
@@ -794,6 +835,9 @@ function main(): void {
 
   if (!skipAlt) {
     const extras: string[] = [];
+    for (const em of extraAllowedMints) {
+      extras.push(em);
+    }
     for (const m of state.merchants) {
       extras.push(m.pubkey, m.legacyMint!, m.token2022Mint!);
     }
@@ -880,6 +924,21 @@ function main(): void {
         runTsNode("scripts/test/merso_bnpl_rwa/ensure-bnpl-purchase-atas.ts", [
           m.pubkey,
           mintPk,
+          bPk,
+        ]);
+      }
+    }
+    for (const extraMint of extraAllowedMints) {
+      console.log(
+        `\n→ ensure-bnpl-purchase-atas (extra) comercio ${m.pubkey.slice(
+          0,
+          8
+        )}… + ${extraMint.slice(0, 8)}…`
+      );
+      for (const bPk of buyersAll) {
+        runTsNode("scripts/test/merso_bnpl_rwa/ensure-bnpl-purchase-atas.ts", [
+          m.pubkey,
+          extraMint,
           bPk,
         ]);
       }

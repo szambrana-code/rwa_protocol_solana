@@ -242,6 +242,11 @@ export class BnplController {
         tokenProgram,
       });
 
+      const prefundEnv =
+        process.env.BNPL_REQUIRE_PREFUNDED_WSOL?.trim().toLowerCase() ?? "";
+      const prefundedWsolMode =
+        prefundEnv === "1" || prefundEnv === "true" || prefundEnv === "yes";
+
       res.json({
         success: true,
         paymentMode: "PNPL",
@@ -255,8 +260,9 @@ export class BnplController {
         digestHex: result.digestHex,
         recommendedSkipPreflight: Boolean(result.didAutoExtendAlt),
         ...itemDisplayFields,
-        message:
-          "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature.",
+        message: prefundedWsolMode
+          ? "Con BNPL_REQUIRE_PREFUNDED_WSOL: esta tx de compra no incluye wrap nativo (debes haber hecho antes POST /merso-bnpl-prefund-wsol-wrap y confirmado). Firma y envía; luego POST /merso-bnpl-confirm con loanId y signature."
+          : "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature.",
       });
       {
         const to = await getUserEmailForNotification(companyId, userRow.id);
@@ -301,6 +307,127 @@ export class BnplController {
       const message = err instanceof Error ? err.message : String(err);
       res.status(500).json({
         error: "Failed to build purchase",
+        ...(expose ? { detail: message } : {}),
+      });
+    }
+  }
+
+  /**
+   * Paso opcional antes de PNPL con `BNPL_REQUIRE_PREFUNDED_WSOL`: wrap hasta `itemPrice` en el ATA WSOL del comprador.
+   * La tx no abre préstamo; solo firma el comprador (relayer paga fee / rent ATA).
+   */
+  static async mersoBnplPrefundWsolWrap(req: Request, res: Response): Promise<void> {
+    const companyId = req.companyId;
+    if (!companyId) {
+      res.status(403).json({ error: "Se requiere token de compañía" });
+      return;
+    }
+
+    const {
+      itemPrice,
+      userAddress,
+      tokenAddress,
+      tokenProgram: tokenProgramBody,
+    } = req.body as Record<string, unknown>;
+
+    let itemPriceBn: bigint;
+    try {
+      itemPriceBn = BigInt(String(itemPrice));
+    } catch {
+      res.status(400).json({ error: "Invalid item price" });
+      return;
+    }
+
+    let buyerPk: PublicKey;
+    try {
+      buyerPk = new PublicKey(String(userAddress));
+    } catch {
+      res.status(400).json({ error: "Invalid userAddress" });
+      return;
+    }
+
+    try {
+      const company = await getCompanyById(companyId);
+      if (!company) {
+        res.status(404).json({ error: "Company not found" });
+        return;
+      }
+
+      const mintStr =
+        tokenAddress === undefined || tokenAddress === null || tokenAddress === ""
+          ? company.default_token
+          : String(tokenAddress);
+      let itemMint: PublicKey;
+      try {
+        itemMint = new PublicKey(mintStr);
+      } catch {
+        res.status(400).json({ error: "Invalid tokenAddress / mint" });
+        return;
+      }
+
+      let tokenProgram: PublicKey;
+      if (tokenProgramBody) {
+        try {
+          tokenProgram = new PublicKey(String(tokenProgramBody));
+        } catch {
+          res.status(400).json({ error: "Invalid tokenProgram" });
+          return;
+        }
+      } else {
+        try {
+          tokenProgram = await fetchTokenProgramForMint(getConnection(), itemMint);
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          res.status(400).json({ error: msg });
+          return;
+        }
+      }
+
+      const tokenDisplay = await getPurchaseTokenDisplay(
+        getConnection(),
+        itemMint,
+        tokenProgram
+      );
+      const itemDisplayFields = {
+        itemMintAddress: itemMint.toBase58(),
+        itemPriceRaw: itemPriceBn.toString(),
+        itemTokenDecimals: tokenDisplay.decimals,
+        itemTokenSymbolHint: tokenDisplay.symbolHint,
+        itemPriceFormatted: formatRawTokenAmount(itemPriceBn, tokenDisplay.decimals),
+      };
+
+      const result = await BnplPurchaseService.buildBnplWsolPrefundWrapTransactionV0({
+        buyerWallet: buyerPk,
+        itemMint,
+        itemPrice: itemPriceBn,
+        tokenProgram,
+      });
+
+      res.json({
+        success: true,
+        step: "wsol_prefund_wrap",
+        transactionBase64: result.transactionBase64,
+        blockhash: result.blockhash,
+        lastValidBlockHeight: result.lastValidBlockHeight,
+        recommendedSkipPreflight: false,
+        ...itemDisplayFields,
+        message:
+          "Firma con la wallet del comprador (userAddress) y envía la tx on-chain. Luego llama a POST /merso-buy-item (PNPL) con BNPL_REQUIRE_PREFUNDED_WSOL activo en el servidor.",
+      });
+    } catch (err) {
+      if (err instanceof HttpError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
+      logger.error(
+        "mersoBnplPrefundWsolWrap",
+        err instanceof Error ? err : new Error(String(err)),
+        { company_id: companyId }
+      );
+      const expose = process.env.RWA_EXPOSE_PURCHASE_ERRORS === "1";
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({
+        error: "Failed to build prefund wrap",
         ...(expose ? { detail: message } : {}),
       });
     }

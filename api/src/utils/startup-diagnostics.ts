@@ -339,6 +339,14 @@ export async function logStartupDiagnostics(
 
   const alt = process.env.BNPL_PURCHASE_ALT_ADDRESS?.trim();
   line(`ALT v0 compra BNPL (BNPL_PURCHASE_ALT_ADDRESS): ${alt || "(no definido)"}`);
+  const prefundWsol = process.env.BNPL_REQUIRE_PREFUNDED_WSOL?.trim().toLowerCase();
+  line(
+    `BNPL WSOL prefundido (BNPL_REQUIRE_PREFUNDED_WSOL): ${
+      prefundWsol === "1" || prefundWsol === "true" || prefundWsol === "yes"
+        ? "ON — usar POST /merso-bnpl-prefund-wsol-wrap antes de PNPL"
+        : "off"
+    }`
+  );
   const altUpfront = process.env.UPFRONT_PURCHASE_ALT_ADDRESS?.trim();
   line(
     `ALT v0 compra UPFRONT (UPFRONT_PURCHASE_ALT_ADDRESS): ${

@@ -61,6 +61,7 @@ import {
 import { buildBnplPurchaseAccountRows } from "../utils/purchase-flow-accounts";
 import {
   buildWrapNativeSolInstructions,
+  isWrappedNativeSolMint,
   readTokenAccountAmountOrZero,
 } from "../utils/native-sol-wrap";
 import {
@@ -79,6 +80,12 @@ function validateItemPriceBnpl(itemPrice: bigint): void {
       "itemPrice debe ser múltiplo de 8, 2 y 100 (requisito on-chain BNPL)"
     );
   }
+}
+
+/** Si true: en compra BNPL con WSOL no se incluye wrap en la tx de compra; el comprador debe tener ya ≥ itemPrice wrapped (p. ej. vía `POST /merso-bnpl-prefund-wsol-wrap`). Así la wallet solo mueve ~50% al pool en la firma de compra. */
+function bnplRequirePrefundedWsolEnabled(): boolean {
+  const v = process.env.BNPL_REQUIRE_PREFUNDED_WSOL?.trim().toLowerCase();
+  return v === "1" || v === "true" || v === "yes";
 }
 
 /** Igual que `SECONDS_PER_DAY` en `merso_limits_rwa` (ventana diaria de préstamos por comercio). */
@@ -513,6 +520,24 @@ export class BnplPurchaseService {
     }
     const skipBnplNativeWrap =
       String(process.env.BNPL_SKIP_NATIVE_WRAP || "").toLowerCase() === "true";
+    const wrappedBeforePurchase = readTokenAccountAmountOrZero(
+      userTokenAccount,
+      userAtaOk ? userAtaInfo : null,
+      params.tokenProgram
+    );
+    const requirePrefundedWsol =
+      bnplRequirePrefundedWsolEnabled() && isWrappedNativeSolMint(params.itemMint);
+    if (requirePrefundedWsol && wrappedBeforePurchase < params.itemPrice) {
+      throw new HttpError(
+        422,
+        `BNPL con WSOL (modo BNPL_REQUIRE_PREFUNDED_WSOL): el comprador debe tener al menos itemPrice ` +
+          `(${params.itemPrice.toString()} lamports) en su ATA WSOL antes de pedir la transacción de compra. ` +
+          `Así la firma de compra solo mueve el ~50% al pool (el wrap completo va en otra tx). ` +
+          `Paso previo: POST /merso-bnpl-prefund-wsol-wrap con el mismo itemPrice y userAddress, firma y confirma; ` +
+          `luego vuelve a llamar a POST /merso-buy-item en modo PNPL.`,
+        "BNPL_WSOL_PREFUND_REQUIRED"
+      );
+    }
     const wrapRes = buildWrapNativeSolInstructions({
       buyerWallet: params.buyerWallet,
       userTokenAccount,
@@ -520,12 +545,8 @@ export class BnplPurchaseService {
       tokenProgram: params.tokenProgram,
       /** Tras deposit (50%) el forward hace approve del otro 50%: hace falta item_price entero en la ATA. */
       requiredWrappedLamports: params.itemPrice,
-      currentWrappedLamports: readTokenAccountAmountOrZero(
-        userTokenAccount,
-        userAtaOk ? userAtaInfo : null,
-        params.tokenProgram
-      ),
-      skipWrap: skipBnplNativeWrap,
+      currentWrappedLamports: wrappedBeforePurchase,
+      skipWrap: skipBnplNativeWrap || requirePrefundedWsol,
     });
     const wrapNativeSolIxs = wrapRes.instructions;
 
@@ -885,6 +906,135 @@ export class BnplPurchaseService {
       digestHex: digest.toString("hex"),
       didAutoExtendAlt,
     };
+  }
+
+  /**
+   * Tx v0 (fee payer = relayer) solo: ATA WSOL idempotente + wrap nativo hasta `itemPrice`.
+   * Firma el comprador. Usar antes de `buildPurchaseTransactionV0` cuando `BNPL_REQUIRE_PREFUNDED_WSOL`
+   * está activo para que la tx de compra no incluya el wrap (la wallet solo muestra ~50% al pool).
+   */
+  static async buildBnplWsolPrefundWrapTransactionV0(params: {
+    buyerWallet: PublicKey;
+    itemMint: PublicKey;
+    itemPrice: bigint;
+    tokenProgram: PublicKey;
+  }): Promise<{
+    transactionBase64: string;
+    blockhash: string;
+    lastValidBlockHeight: number;
+  }> {
+    if (!isWrappedNativeSolMint(params.itemMint)) {
+      throw new HttpError(
+        400,
+        "prefund-wsol-wrap solo aplica a mint SOL envuelto (NATIVE_MINT / NATIVE_MINT_2022).",
+        "BNPL_PREFUND_NOT_WSOL"
+      );
+    }
+    validateItemPriceBnpl(params.itemPrice);
+    const connection = await withRpcFallback(async (c) => {
+      await c.getVersion();
+      return c;
+    });
+    const relayer = loadRelayerKeypair();
+    const userTokenAccount = getAssociatedTokenAddressSync(
+      params.itemMint,
+      params.buyerWallet,
+      false,
+      params.tokenProgram,
+      ASSOCIATED_TOKEN_PROGRAM_ID
+    );
+    const userAtaInfo = await connection.getAccountInfo(
+      userTokenAccount,
+      getCommitment()
+    );
+    const userAtaOk =
+      userAtaInfo !== null &&
+      userAtaInfo.owner.equals(params.tokenProgram) &&
+      userAtaInfo.data.length >= 165;
+    const userAtaCreateIxs: TransactionInstruction[] = [];
+    if (!userAtaOk) {
+      userAtaCreateIxs.push(
+        createAssociatedTokenAccountIdempotentInstruction(
+          relayer.publicKey,
+          userTokenAccount,
+          params.buyerWallet,
+          params.itemMint,
+          params.tokenProgram,
+          ASSOCIATED_TOKEN_PROGRAM_ID
+        )
+      );
+    }
+    const wrapped = readTokenAccountAmountOrZero(
+      userTokenAccount,
+      userAtaOk ? userAtaInfo : null,
+      params.tokenProgram
+    );
+    const wrapRes = buildWrapNativeSolInstructions({
+      buyerWallet: params.buyerWallet,
+      userTokenAccount,
+      itemMint: params.itemMint,
+      tokenProgram: params.tokenProgram,
+      requiredWrappedLamports: params.itemPrice,
+      currentWrappedLamports: wrapped,
+      skipWrap: false,
+    });
+    if (wrapRes.wrapLamports <= 0n) {
+      throw new HttpError(
+        422,
+        "El ATA ya tiene al menos itemPrice en WSOL; no hace falta prefund.",
+        "BNPL_WSOL_PREFUND_UNNECESSARY"
+      );
+    }
+    if (wrapRes.wrapLamports > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new Error("itemPrice demasiado grande para wrap en prefund");
+    }
+    const needWrap = Number(wrapRes.wrapLamports);
+    const nativeLamports = await connection.getBalance(
+      params.buyerWallet,
+      getCommitment() as "confirmed"
+    );
+    const minWalletRent = await connection.getMinimumBalanceForRentExemption(0);
+    if (nativeLamports < needWrap + minWalletRent) {
+      throw new HttpError(
+        422,
+        `WSOL prefund: saldo nativo insuficiente para wrap (${nativeLamports} lamports). Necesarios al menos ${needWrap} + ${minWalletRent} (rent mínima).`,
+        "BNPL_NATIVE_INSUFFICIENT_FOR_WRAP"
+      );
+    }
+    const instructions = [...userAtaCreateIxs, ...wrapRes.instructions];
+    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash(
+      getCommitment()
+    );
+    const msg = new TransactionMessage({
+      payerKey: relayer.publicKey,
+      recentBlockhash: blockhash,
+      instructions,
+    }).compileToV0Message([]);
+    const tx = new VersionedTransaction(msg);
+    tx.sign([relayer]);
+    const transactionBase64 = Buffer.from(
+      (
+        tx as {
+          serialize: (opts?: {
+            requireAllSignatures?: boolean;
+            verifySignatures?: boolean;
+          }) => Uint8Array;
+        }
+      ).serialize({
+        requireAllSignatures: false,
+        verifySignatures: false,
+      })
+    ).toString("base64");
+    purchaseFlowInfo(
+      "Prefund WSOL: tx v0 (ATA + wrap), firma comprador",
+      PurchaseFlow.BNPL,
+      "wsol_prefund_built",
+      {
+        buyer: params.buyerWallet.toBase58(),
+        wrap_lamports: wrapRes.wrapLamports.toString(),
+      }
+    );
+    return { transactionBase64, blockhash, lastValidBlockHeight };
   }
 
   static defaultTokenProgram(): PublicKey {
