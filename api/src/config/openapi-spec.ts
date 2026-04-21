@@ -38,6 +38,8 @@ export function getOpenApiSpec(): Record<string, unknown> {
         "",
         "**Upfront:** mismo flujo que BNPL usando `POST /merso-buy-item` con `paymentMode: UPFRONT` o el `default_payment_mode` de la compañía.",
         "",
+        "**Prefund WSOL:** `POST /merso-prepare-wsol-wrap` devuelve una transacción para que el comprador firme (SOL nativo → ATA WSOL); la API no mueve fondos sin firma. Sirve antes de `POST /merso-buy-item` en **UPFRONT** o **PNPL** cuando el mint es WSOL y el servidor está en modo prefund (`UPFRONT_INLINE_WSOL_WRAP` / `BNPL_INLINE_WSOL_WRAP` en false).",
+        "",
         "**Préstamos BNPL (campos extra):** si aplicas la migración `002_loan_onchain_snapshot`, las filas `loans` incluyen espejo on-chain de cuotas (`installments_remaining`, `unpayment_number`, `loan_completed_on_chain`), rellenado por listeners Anchor (`merso_bnpl_rwa`) y/o el worker `PaymentMonitor`. No forman parte del contrato HTTP hasta que la BD esté migrada.",
       ].join("\n"),
       contact: {
@@ -163,13 +165,54 @@ export function getOpenApiSpec(): Record<string, unknown> {
             },
             "422": {
               description:
-                "Sin despliegue en BD, ALT incompleta, UPFRONT+WSOL sin saldo wrapped previo cuando aplica modo prefund (`code` UPFRONT_WSOL_PREFUND_REQUIRED; ver `UPFRONT_INLINE_WSOL_WRAP`), u otros 422 de compra",
+                "Sin despliegue en BD, ALT incompleta, UPFRONT+WSOL sin saldo wrapped previo (`UPFRONT_WSOL_PREFUND_REQUIRED` / `UPFRONT_INLINE_WSOL_WRAP`), BNPL+WSOL prefund (`BNPL_WSOL_PREFUND_REQUIRED` / `BNPL_INLINE_WSOL_WRAP`), u otros 422 de compra",
               content: errorContent(),
             },
             "500": {
               description: "Error al construir la compra",
               content: errorContent(),
             },
+          },
+        },
+      },
+      "/merso-prepare-wsol-wrap": {
+        post: {
+          tags: ["BNPL"],
+          summary: "Preparar transacción SOL nativo → WSOL (ATA del comprador)",
+          description:
+            "Requiere JWT de compañía. Misma utilidad para **UPFRONT** o **BNPL (PNPL)** con pago en WSOL cuando la compra va en modo prefund (sin wrap en `/merso-buy-item`). Devuelve `transactionBase64` para que `userAddress` firme (transfer a ATA + syncNative). Fee payer: relayer (`BNPL_RELAYER_*`). Sin firma del usuario no hay movimiento de fondos.",
+          operationId: "postMersoPrepareWsolWrap",
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/MersoPrepareWsolWrapRequest" },
+              },
+            },
+          },
+          responses: {
+            "200": {
+              description:
+                "`wrapNeeded: false` si el ATA ya cumple `needAtLeastWsolLamports`; si no, incluye transacción.",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/MersoPrepareWsolWrapResponse" },
+                },
+              },
+            },
+            "400": { description: "Parámetros inválidos", content: errorContent() },
+            "403": {
+              description: "Token de compañía requerido",
+              content: errorContent(),
+            },
+            "404": { description: "Compañía no encontrada", content: errorContent() },
+            "422": {
+              description:
+                "Mint no WSOL, saldo nativo insuficiente o déficit no cubrible",
+              content: errorContent(),
+            },
+            "500": { description: "Error interno", content: errorContent() },
           },
         },
       },
@@ -482,6 +525,52 @@ export function getOpenApiSpec(): Record<string, unknown> {
                 expires_at: { type: "string", format: "date-time" },
               },
             },
+          },
+        },
+        MersoPrepareWsolWrapRequest: {
+          type: "object",
+          required: ["userAddress"],
+          properties: {
+            userAddress: {
+              type: "string",
+              description:
+                "Wallet del usuario (Base58); debe firmar la transacción devuelta.",
+            },
+            tokenAddress: {
+              type: "string",
+              description: "Mint WSOL; por defecto `default_token` de la compañía.",
+            },
+            lamports: {
+              type: "string",
+              description:
+                "Opcional. Lamports exactos a envolver. No combinar con `needAtLeastWsolLamports`.",
+            },
+            needAtLeastWsolLamports: {
+              type: "string",
+              description:
+                "Opcional. Si el saldo WSOL en el ATA es menor, se prepara wrap del déficit (si el SOL nativo alcanza). Si ya hay suficiente, `wrapNeeded: false`. No combinar con `lamports`.",
+            },
+          },
+        },
+        MersoPrepareWsolWrapResponse: {
+          type: "object",
+          properties: {
+            success: { type: "boolean", example: true },
+            wrapNeeded: {
+              type: "boolean",
+              description:
+                "Si false, no hay `transactionBase64` (saldo WSOL ya suficiente).",
+            },
+            transactionBase64: { type: "string" },
+            blockhash: { type: "string" },
+            lastValidBlockHeight: { type: "number" },
+            wrapLamports: { type: "string" },
+            nativeBalanceLamports: { type: "string" },
+            nativeReserveLamports: { type: "string" },
+            wsolAta: { type: "string" },
+            wsolBalanceBeforeLamports: { type: "string" },
+            itemMintAddress: { type: "string" },
+            message: { type: "string" },
           },
         },
         MersoBuyItemRequest: {

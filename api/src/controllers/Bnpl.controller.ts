@@ -11,6 +11,7 @@ import { BnplPurchaseService } from "../services/BnplPurchase.service";
 import { PurchaseReconciliationService } from "../services/PurchaseReconciliation.service";
 import { UpfrontConfirmationService } from "../services/UpfrontConfirmation.service";
 import { UpfrontPurchaseService } from "../services/UpfrontPurchase.service";
+import { WsolWrapPrepareService } from "../services/WsolWrapPrepare.service";
 import { logger } from "../utils/logger";
 import {
   PurchaseFlow,
@@ -333,6 +334,116 @@ export class BnplController {
         error: "Failed to build purchase",
         ...(expose ? { detail: message } : {}),
       });
+    }
+  }
+
+  /**
+   * Transacción para pasar SOL nativo → WSOL en el ATA del usuario (firma obligatoria del usuario).
+   * Válido antes de compra **UPFRONT** o **PNPL** en modo prefund WSOL. No mueve fondos sin firma.
+   */
+  static async mersoPrepareWsolWrap(req: Request, res: Response): Promise<void> {
+    const companyId = req.companyId;
+    if (!companyId) {
+      res.status(403).json({ error: "Se requiere token de compañía" });
+      return;
+    }
+
+    const { userAddress, tokenAddress, lamports, needAtLeastWsolLamports } =
+      req.body as Record<string, unknown>;
+
+    let buyerPk: PublicKey;
+    try {
+      buyerPk = new PublicKey(String(userAddress));
+    } catch {
+      res.status(400).json({ error: "Invalid userAddress" });
+      return;
+    }
+
+    try {
+      const company = await getCompanyById(companyId);
+      if (!company) {
+        res.status(404).json({ error: "Company not found" });
+        return;
+      }
+
+      const mintStr =
+        tokenAddress === undefined || tokenAddress === null || tokenAddress === ""
+          ? company.default_token
+          : String(tokenAddress);
+      let itemMint: PublicKey;
+      try {
+        itemMint = new PublicKey(mintStr);
+      } catch {
+        res.status(400).json({ error: "Invalid tokenAddress / mint" });
+        return;
+      }
+
+      let wrapLamports: bigint | undefined;
+      if (lamports !== undefined && lamports !== null && String(lamports) !== "") {
+        try {
+          wrapLamports = BigInt(String(lamports));
+        } catch {
+          res.status(400).json({ error: "Invalid lamports" });
+          return;
+        }
+      }
+
+      let needAtLeast: bigint | undefined;
+      if (
+        needAtLeastWsolLamports !== undefined &&
+        needAtLeastWsolLamports !== null &&
+        String(needAtLeastWsolLamports) !== ""
+      ) {
+        try {
+          needAtLeast = BigInt(String(needAtLeastWsolLamports));
+        } catch {
+          res.status(400).json({ error: "Invalid needAtLeastWsolLamports" });
+          return;
+        }
+      }
+
+      if (wrapLamports !== undefined && needAtLeast !== undefined) {
+        res.status(400).json({
+          error:
+            "Usa solo uno: lamports (cantidad fija) o needAtLeastWsolLamports (mínimo en ATA).",
+        });
+        return;
+      }
+
+      const result = await WsolWrapPrepareService.buildWrapNativeToWsolTransaction({
+        buyerWallet: buyerPk,
+        wsolMint: itemMint,
+        wrapLamports,
+        needAtLeastWsolLamports: needAtLeast,
+      });
+
+      purchaseFlowInfo(
+        "POST /merso-prepare-wsol-wrap OK",
+        PurchaseFlow.UPFRONT,
+        "wsol_wrap_prepare",
+        {
+          company_id: companyId,
+          wrap_needed: result.wrapNeeded,
+          wrap_lamports: result.wrapLamports,
+          user: buyerPk.toBase58(),
+        }
+      );
+
+      res.json({
+        success: true,
+        ...result,
+      });
+    } catch (err) {
+      if (err instanceof HttpError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
+      logger.error(
+        "mersoPrepareWsolWrap",
+        err instanceof Error ? err : new Error(String(err)),
+        { company_id: companyId }
+      );
+      res.status(500).json({ error: "No se pudo preparar el wrap WSOL" });
     }
   }
 

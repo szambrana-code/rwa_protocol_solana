@@ -6,6 +6,10 @@
  *   TEST_USER_ADDRESS / USER_ADDRESS + keypair (ver common-rwa).
  * Opcional: PAYMENT_MODE=PNPL|UPFRONT, TOKEN_ADDRESS, SKIP_CONFIRM=1
  *
+ * WSOL modo prefund (API con UPFRONT_INLINE_WSOL_WRAP / BNPL_INLINE_WSOL_WRAP en false):
+ * si la compra devuelve 422 UPFRONT_WSOL_PREFUND_REQUIRED o BNPL_WSOL_PREFUND_REQUIRED,
+ * este script llama a POST /merso-prepare-wsol-wrap, firma el wrap y reintenta la compra una vez.
+ *
  * Uso: npx ts-node scripts/client/buy-item-with-api.ts [itemId] [itemPrice] [PNPL|UPFRONT]
  */
 
@@ -16,6 +20,7 @@ import {
   makeResilientConnection,
   apiJson,
   sendTransactionBase64,
+  maybePrefundWsolAfterBuy422,
 } from "./common-rwa";
 
 loadRootEnv();
@@ -32,8 +37,13 @@ interface BuyOk {
   itemTokenDecimals?: number;
   itemTokenSymbolHint?: string;
   itemPriceFormatted?: string;
+  itemPriceUiLabel?: string;
+  wsolNativeWrapLamports?: string;
+  wsolItemPriceLamports?: string;
+  wsolPaymentExplanation?: string;
   message?: string;
   error?: string;
+  code?: string;
 }
 
 async function main(): Promise<void> {
@@ -91,11 +101,41 @@ async function main(): Promise<void> {
     paymentMode,
   });
 
-  const buy = await apiJson<BuyOk>(`${apiUrl}/merso-buy-item`, {
+  let buy = await apiJson<BuyOk>(`${apiUrl}/merso-buy-item`, {
     method: "POST",
     token,
     body: JSON.stringify(body),
   });
+
+  if (!buy.ok || !buy.data?.success || !buy.data.transactionBase64) {
+    try {
+      const prefunded = await maybePrefundWsolAfterBuy422(buy, {
+        apiUrl,
+        token,
+        userAddress: address,
+        itemPrice,
+        tokenAddress: tokenAddr,
+        connection,
+        signer: keypair,
+      });
+      if (prefunded) {
+        console.warn(
+          "Prefund WSOL aplicado (422 previo); reintentando POST /merso-buy-item…"
+        );
+        buy = await apiJson<BuyOk>(`${apiUrl}/merso-buy-item`, {
+          method: "POST",
+          token,
+          body: JSON.stringify(body),
+        });
+      }
+    } catch (e) {
+      console.error(
+        "Prefund WSOL automático falló:",
+        e instanceof Error ? e.message : String(e)
+      );
+      process.exit(1);
+    }
+  }
 
   if (!buy.ok || !buy.data?.success || !buy.data.transactionBase64) {
     console.error(
@@ -119,6 +159,14 @@ async function main(): Promise<void> {
       decimals: data.itemTokenDecimals,
       symbolHint: data.itemTokenSymbolHint,
       priceFormatted: data.itemPriceFormatted,
+      priceUiLabel: data.itemPriceUiLabel,
+    });
+  }
+  if (data.wsolPaymentExplanation) {
+    console.log("WSOL (API):", {
+      wsolNativeWrapLamports: data.wsolNativeWrapLamports,
+      wsolItemPriceLamports: data.wsolItemPriceLamports,
+      explanation: data.wsolPaymentExplanation,
     });
   }
 

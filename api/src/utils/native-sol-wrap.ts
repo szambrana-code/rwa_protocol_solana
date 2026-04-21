@@ -23,6 +23,8 @@ export type WsolPaymentMeta = {
  * Texto + cifras para que el cliente no confunda el «balance WSOL» de la simulación con un segundo pago:
  * el importe del ítem es siempre `itemPriceLamports`; el wrap solo aporta la diferencia desde SOL nativo.
  */
+export type BnplNativeWrapSkipReason = "prefund" | "skip_env";
+
 export function wsolPaymentMetaForResponse(params: {
   itemMint: PublicKey;
   itemPriceLamports: bigint;
@@ -30,6 +32,8 @@ export function wsolPaymentMetaForResponse(params: {
   existingWrappedLamports: bigint;
   nativeWrapSkipped: boolean;
   flow: "UPFRONT" | "PNPL";
+  /** Solo flujo PNPL cuando `nativeWrapSkipped` es true. */
+  bnplNativeWrapSkipReason?: BnplNativeWrapSkipReason;
 }): WsolPaymentMeta | undefined {
   if (!isWrappedNativeSolMint(params.itemMint)) return undefined;
   const ip = params.itemPriceLamports.toString();
@@ -37,7 +41,7 @@ export function wsolPaymentMetaForResponse(params: {
   if (params.nativeWrapSkipped) {
     const upfrontNote =
       params.flow === "UPFRONT"
-        ? " Modo prefund (`UPFRONT_INLINE_WSOL_WRAP=false`): sin wrap en esta firma. Con wrap en la misma tx, deja `UPFRONT_INLINE_WSOL_WRAP` sin definir o en true."
+        ? " Por defecto UPFRONT+WSOL no incluye wrap en esta firma (`wsolNativeWrapLamports` 0). Para wrap en la misma tx: `UPFRONT_INLINE_WSOL_WRAP=true`."
         : "";
     return {
       wsolNativeWrapLamports: "0",
@@ -46,7 +50,9 @@ export function wsolPaymentMetaForResponse(params: {
       wsolPaymentExplanation:
         `Sin transfer nativo→WSOL en esta transacción: el cobro es solo SPL desde tu ATA (≥ ${ip} lamports ya en WSOL). itemPriceRaw es el total del ítem.${upfrontNote}` +
         (params.flow === "PNPL"
-          ? " (BNPL: wrap omitido por BNPL_SKIP_NATIVE_WRAP o equivalente.)"
+          ? params.bnplNativeWrapSkipReason === "prefund"
+            ? " Modo prefund BNPL (`BNPL_INLINE_WSOL_WRAP=false`): sin wrap en esta firma. Usa `POST /merso-prepare-wsol-wrap` antes o activa `BNPL_INLINE_WSOL_WRAP=true`."
+            : " (BNPL: wrap omitido por `BNPL_SKIP_NATIVE_WRAP=true` o equivalente.)"
           : ""),
     };
   }

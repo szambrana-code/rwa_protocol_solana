@@ -346,12 +346,22 @@ export async function logStartupDiagnostics(
     }`
   );
   const upInline = process.env.UPFRONT_INLINE_WSOL_WRAP?.trim().toLowerCase();
-  const upInlineOff = upInline === "0" || upInline === "false" || upInline === "no";
+  const upInlineOn = upInline === "1" || upInline === "true" || upInline === "yes";
   line(
     `UPFRONT+WSOL: ${
-      upInlineOff
-        ? "prefund (UPFRONT_INLINE_WSOL_WRAP=false; ≥ itemPrice en ATA o 422 UPFRONT_WSOL_PREFUND_REQUIRED)"
-        : "wrap en la misma tx (variable sin definir / true)"
+      upInlineOn
+        ? "wrap en la misma tx (UPFRONT_INLINE_WSOL_WRAP=true)"
+        : "prefund por defecto (sin wrap en tx compra; ≥ itemPrice en ATA o 422 UPFRONT_WSOL_PREFUND_REQUIRED)"
+    }`
+  );
+  const bnplInline = process.env.BNPL_INLINE_WSOL_WRAP?.trim().toLowerCase();
+  const bnplInlineOff =
+    bnplInline === "0" || bnplInline === "false" || bnplInline === "no";
+  line(
+    `BNPL+WSOL: ${
+      bnplInlineOff
+        ? "prefund (BNPL_INLINE_WSOL_WRAP=false; ≥ itemPrice en ATA o 422 BNPL_WSOL_PREFUND_REQUIRED; POST /merso-prepare-wsol-wrap)"
+        : "wrap en la misma tx por defecto (pon false para prefund)"
     }`
   );
   const autoExt = process.env.BNPL_ALT_AUTO_EXTEND?.trim().toLowerCase();

@@ -16,6 +16,16 @@ router.post(
 );
 
 router.post(
+  "/merso-prepare-wsol-wrap",
+  verifyJWT,
+  requireCompany,
+  requireBodyParams("userAddress"),
+  (req, res, next) => {
+    void BnplController.mersoPrepareWsolWrap(req, res).catch(next);
+  }
+);
+
+router.post(
   "/merso-bnpl-confirm",
   verifyJWT,
   requireCompany,
