@@ -36,6 +36,10 @@ export interface BuyOk {
   itemTokenSymbolHint?: string;
   itemPriceFormatted?: string;
   itemPriceUiLabel?: string;
+  upfrontPaymentSummaryUiLabel?: string;
+  bnplPaymentPlanUiLabel?: string;
+  bnplDownPaymentFormatted?: string;
+  bnplDeferredEachFormatted?: string;
   /** Devueltos por la API; el stress confirma por polling HTTP (no usa blockhash en cliente). */
   blockhash?: string;
   lastValidBlockHeight?: number;

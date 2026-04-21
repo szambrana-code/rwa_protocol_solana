@@ -650,25 +650,28 @@ export function getOpenApiSpec(): Record<string, unknown> {
               description:
                 "Precio listo para UI de confirmación, p. ej. `1.5 SOL` cuando `itemTokenSymbolHint` es SOL; si no hay hint, coincide con `itemPriceFormatted`.",
             },
-            wsolNativeWrapLamports: {
-              type: "string",
+            bnplDownPaymentBps: {
+              type: "integer",
+              example: 5000,
               description:
-                "Solo mint WSOL: lamports que salen del saldo nativo en esta tx (transfer+syncNative). Puede ser < itemPrice si ya había WSOL en el ATA.",
+                "50% del precio: importe cobrado en esta firma hacia el pool (mismo criterio que otros mints SPL).",
             },
-            wsolExistingWrappedLamportsBeforeTx: {
-              type: "string",
+            bnplDownPaymentRaw: { type: "string" },
+            bnplDownPaymentFormatted: { type: "string" },
+            bnplDeferredInstallmentCount: {
+              type: "integer",
+              example: 4,
               description:
-                "Solo mint WSOL: saldo WSOL en el ATA del comprador antes de ejecutar esta transacción.",
+                "Cuotas del 50% restante (split on-chain = precio/8 por cuota).",
             },
-            wsolItemPriceLamports: {
+            bnplDeferredEachRaw: { type: "string" },
+            bnplDeferredEachFormatted: { type: "string" },
+            bnplDeferredTotalRaw: { type: "string" },
+            bnplDeferredTotalFormatted: { type: "string" },
+            bnplPaymentPlanUiLabel: {
               type: "string",
               description:
-                "Solo mint WSOL: igual a itemPriceRaw; precio total del ítem en lamports.",
-            },
-            wsolPaymentExplanation: {
-              type: "string",
-              description:
-                "Solo mint WSOL: texto para UI; aclara que el pago en SOL es un único importe (itemPriceRaw) y que la wallet puede desglosar nativo vs WSOL.",
+                "Texto único para UI: 50% en esta firma + 4 cuotas del resto, en unidades del token (SOL u otro mint), sin desglose técnico WSOL/wrap.",
             },
             message: { type: "string" },
           },
@@ -720,24 +723,10 @@ export function getOpenApiSpec(): Record<string, unknown> {
               description:
                 "Precio listo para UI de confirmación (p. ej. `1 SOL` con sufijo cuando el mint es WSOL).",
             },
-            wsolNativeWrapLamports: {
+            upfrontPaymentSummaryUiLabel: {
               type: "string",
               description:
-                "Solo mint WSOL: lamports desde SOL nativo hacia el ATA en esta tx (wrap).",
-            },
-            wsolExistingWrappedLamportsBeforeTx: {
-              type: "string",
-              description:
-                "Solo mint WSOL: WSOL ya en el ATA del comprador antes de esta tx.",
-            },
-            wsolItemPriceLamports: {
-              type: "string",
-              description: "Solo mint WSOL: precio total del ítem (= itemPriceRaw).",
-            },
-            wsolPaymentExplanation: {
-              type: "string",
-              description:
-                "Solo mint WSOL: aclaración pago único en SOL vs líneas de simulación de la wallet.",
+                "Pago al contado: 100% del precio en unidades del token (misma semántica que otros mints; no desglosa movimientos internos SPL).",
             },
             message: { type: "string" },
           },
