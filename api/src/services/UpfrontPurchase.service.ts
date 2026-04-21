@@ -46,10 +46,6 @@ import {
 } from "../utils/purchase-flow-log";
 import { buildUpfrontPurchaseAccountRows } from "../utils/purchase-flow-accounts";
 import {
-  buildWrapNativeSolInstructions,
-  readTokenAccountAmountOrZero,
-} from "../utils/native-sol-wrap";
-import {
   dedupePubkeys,
   fetchAltUntilKeysPresent,
   fetchLookupTable,
@@ -89,9 +85,11 @@ export type BuildUpfrontPurchaseResult = {
 
 export class UpfrontPurchaseService {
   /**
-   * `verify_authorization` + `buy_item_from` (+ creación ATA / wrap WSOL si aplica).
-   * Si hay `UPFRONT_PURCHASE_ALT_ADDRESS` o `BNPL_PURCHASE_ALT_ADDRESS`: VersionedTransaction v0+ALT
-   * (evita "Transaction too large" con wrap nativo). Si no: transacción legacy (puede fallar con WSOL si supera 1232 bytes).
+   * `verify_authorization` + `buy_item_from` (+ creación ATA si falta).
+   * No incluye wrap nativo→WSOL en esta transacción: el comprador debe tener ya saldo SPL en su ATA
+   * (p. ej. wrap en otra firma previa), para que la wallet muestre el importe coherente con el pago SPL.
+   * Si hay `UPFRONT_PURCHASE_ALT_ADDRESS` o `BNPL_PURCHASE_ALT_ADDRESS`: VersionedTransaction v0+ALT.
+   * Si no: transacción legacy (puede superar 1232 bytes con muchas cuentas).
    */
   static async buildUpfrontPurchaseTransaction(
     params: BuildUpfrontPurchaseParams
@@ -100,7 +98,7 @@ export class UpfrontPurchaseService {
       process.env.UPFRONT_PURCHASE_ALT_ADDRESS?.trim() ||
         process.env.BNPL_PURCHASE_ALT_ADDRESS?.trim()
         ? "Inicio construcción tx upfront (v0 + ALT si hay env; si no, legacy)"
-        : "Inicio construcción tx upfront (legacy sin ALT; WSOL puede requerir BNPL_PURCHASE_ALT_ADDRESS)",
+        : "Inicio construcción tx upfront (legacy sin ALT; muchas cuentas pueden requerir ALT)",
       PurchaseFlow.UPFRONT,
       "build_start",
       {
@@ -210,36 +208,6 @@ export class UpfrontPurchaseService {
       }
     }
 
-    /** WSOL: el programa exige saldo en la ATA SPL, no basta SOL nativo en la wallet. */
-    const skipNativeWrap =
-      String(process.env.UPFRONT_SKIP_NATIVE_WRAP || "").toLowerCase() === "true";
-    const wrapRes = buildWrapNativeSolInstructions({
-      buyerWallet: params.buyerWallet,
-      userTokenAccount: atas.userTokenAccount,
-      itemMint: params.itemMint,
-      tokenProgram,
-      requiredWrappedLamports: params.itemPrice,
-      currentWrappedLamports: readTokenAccountAmountOrZero(
-        atas.userTokenAccount,
-        ataInfos[0],
-        tokenProgram
-      ),
-      skipWrap: skipNativeWrap,
-    });
-    const wrapNativeSolIxs = wrapRes.instructions;
-    if (wrapRes.wrapLamports > 0n) {
-      purchaseFlowInfo(
-        "Upfront WSOL: transfer nativo → ATA + syncNative antes de verify/buy",
-        PurchaseFlow.UPFRONT,
-        "wrap_native_sol",
-        {
-          buyer_ata: atas.userTokenAccount.toBase58(),
-          need_lamports: wrapRes.wrapLamports.toString(),
-          current_wrapped: wrapRes.currentWrappedLamports.toString(),
-        }
-      );
-    }
-
     const skipAtaCheck = process.env.UPFRONT_SKIP_ATA_PRECHECK === "true";
     if (!skipAtaCheck && ataCreateIxs.length === 0) {
       await assertSplTokenAccountsForBuy(connection, tokenProgram, [
@@ -331,7 +299,6 @@ export class UpfrontPurchaseService {
 
     const purchaseInstructions: TransactionInstruction[] = [
       ...ataCreateIxs,
-      ...wrapNativeSolIxs,
       ixVerify,
       ixBuy,
     ];
@@ -407,7 +374,7 @@ export class UpfrontPurchaseService {
         const list = missing.map((m) => m.toBase58()).join("\n");
         throw new HttpError(
           422,
-          `La ALT no incluye cuentas necesarias para UPFRONT v0 (p. ej. wrap WSOL hace la tx >1232 bytes en legacy). ` +
+            `La ALT no incluye cuentas necesarias para UPFRONT v0 (p. ej. tx >1232 bytes en legacy). ` +
             `Faltan ${missing.length} dirección(es). ` +
             (isBnplAltAutoExtendEnabled()
               ? "Tras el auto-extend siguen faltando entradas. "
