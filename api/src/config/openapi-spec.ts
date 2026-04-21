@@ -162,7 +162,8 @@ export function getOpenApiSpec(): Record<string, unknown> {
               content: errorContent(),
             },
             "422": {
-              description: "Sin despliegue en BD para la red por defecto",
+              description:
+                "Sin despliegue en BD, ALT incompleta, UPFRONT+WSOL sin saldo wrapped previo cuando aplica modo prefund (`code` UPFRONT_WSOL_PREFUND_REQUIRED; ver `UPFRONT_INLINE_WSOL_WRAP`), u otros 422 de compra",
               content: errorContent(),
             },
             "500": {
