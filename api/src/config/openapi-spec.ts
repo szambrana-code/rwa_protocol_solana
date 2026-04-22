@@ -673,6 +673,11 @@ export function getOpenApiSpec(): Record<string, unknown> {
               description:
                 "Texto único para UI: 50% en esta firma + 4 cuotas del resto, en unidades del token (SOL u otro mint), sin desglose técnico WSOL/wrap.",
             },
+            nativeSolToken2022WalletHintEs: {
+              type: "string",
+              description:
+                "Solo si `itemMintAddress` es el mint nativo SPL Token-2022 de SOL (9pan…): guía en castellano para interpretar la simulación de la wallet (50 % pool + delegación vs líneas técnicas).",
+            },
             message: { type: "string" },
           },
         },
@@ -727,6 +732,11 @@ export function getOpenApiSpec(): Record<string, unknown> {
               type: "string",
               description:
                 "Pago al contado: 100% del precio en unidades del token (misma semántica que otros mints; no desglosa movimientos internos SPL).",
+            },
+            nativeSolToken2022WalletHintEs: {
+              type: "string",
+              description:
+                "Solo si `itemMintAddress` es el mint nativo SPL Token-2022 de SOL (9pan…): guía en castellano para interpretar la simulación de la wallet (100 % del ítem vs líneas nativo + token).",
             },
             message: { type: "string" },
           },
