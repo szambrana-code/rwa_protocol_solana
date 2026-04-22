@@ -210,6 +210,8 @@ export class BnplController {
    * Flujo en dos fases solo para **mint WSOL** (legacy o Token-2022): `phase=wrap` prepara SOL→ATA;
    * `phase=buy` arma la misma tx que `/merso-buy-item` pero **sin** wrap nativo en la firma (exige ATA prefunded).
    * Otros mints SPL: usar siempre `POST /merso-buy-item`.
+   *
+   * Especificación operativa: `docs/backend-merso-prepare-wsol-purchase.md`.
    */
   static async mersoPrepareWsolPurchase(req: Request, res: Response): Promise<void> {
     const companyId = req.companyId;
