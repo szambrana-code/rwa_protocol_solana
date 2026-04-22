@@ -33,7 +33,7 @@ import { loadExecutorKeypair, loadRelayerKeypair } from "../utils/keypair-loader
 import {
   buildWrapNativeSolInstructions,
   isWrappedNativeSolMint,
-  readTokenAccountAmountOrZero,
+  readSplTokenBalanceU64FromRpc,
   wsolPaymentMetaForResponse,
 } from "../utils/native-sol-wrap";
 import {
@@ -207,7 +207,7 @@ export class UpfrontPurchaseService {
     ];
     const ataInfos = await connection.getMultipleAccountsInfo(
       ataTargets.map((t) => t.ata),
-      getCommitment() as "confirmed"
+      getCommitment()
     );
     const ataCreateIxs: TransactionInstruction[] = [];
     for (let i = 0; i < ataTargets.length; i++) {
@@ -238,15 +238,10 @@ export class UpfrontPurchaseService {
       ]);
     }
 
-    const userAtaInfo = ataInfos[0];
-    const userAtaOk =
-      userAtaInfo !== null &&
-      userAtaInfo.owner.equals(tokenProgram) &&
-      userAtaInfo.data.length >= 165;
-    const wrappedBeforePurchase = readTokenAccountAmountOrZero(
+    const wrappedBeforePurchase = await readSplTokenBalanceU64FromRpc(
+      connection,
       atas.userTokenAccount,
-      userAtaOk ? userAtaInfo : null,
-      tokenProgram
+      getCommitment()
     );
     const wsolPrefundMode =
       isWrappedNativeSolMint(params.itemMint) &&
@@ -366,10 +361,15 @@ export class UpfrontPurchaseService {
       );
     }
 
+    /**
+     * Orden: crear ATAs → wrap nativo→ATA (un solo SystemProgram.transfer por el déficit) → verify → buy.
+     * El wrap pegado a `buy_item_from` y el saldo leído por RPC ayudan a que la wallet muestre el débito
+     * nativo del 100 % del precio cuando la ATA empieza vacía (p. ej. Token-2022).
+     */
     const purchaseInstructions: TransactionInstruction[] = [
       ...ataCreateIxs,
-      ixVerify,
       ...wrapRes.instructions,
+      ixVerify,
       ixBuy,
     ];
 

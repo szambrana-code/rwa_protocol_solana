@@ -15,7 +15,7 @@ import { HttpError } from "../middleware/errorHandler";
 import { loadRelayerKeypair } from "../utils/keypair-loader";
 import {
   isWrappedNativeSolMint,
-  readTokenAccountAmountOrZero,
+  readSplTokenBalanceU64FromRpc,
 } from "../utils/native-sol-wrap";
 import { fetchTokenProgramForMint } from "../utils/upfront-helpers";
 
@@ -85,9 +85,10 @@ export class WsolWrapPrepareService {
       ASSOCIATED_TOKEN_PROGRAM_ID
     );
 
-    const [balance, ataInfo] = await Promise.all([
+    const [balance, ataInfo, wsolBefore] = await Promise.all([
       connection.getBalance(params.buyerWallet, commitment),
       connection.getAccountInfo(userAta, commitment),
+      readSplTokenBalanceU64FromRpc(connection, userAta, commitment),
     ]);
     const nativeBalance = BigInt(balance);
     const reserve = parseReserveLamports();
@@ -97,11 +98,6 @@ export class WsolWrapPrepareService {
       ataInfo !== null &&
       ataInfo.owner.equals(tokenProgram) &&
       ataInfo.data.length >= 165;
-    const wsolBefore = readTokenAccountAmountOrZero(
-      userAta,
-      ataOk ? ataInfo : null,
-      tokenProgram
-    );
 
     let wrapLamports: bigint;
 

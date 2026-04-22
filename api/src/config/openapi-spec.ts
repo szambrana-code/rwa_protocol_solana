@@ -676,7 +676,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
             nativeSolToken2022WalletHintEs: {
               type: "string",
               description:
-                "Solo si `itemMintAddress` es el mint nativo SPL Token-2022 de SOL (9pan…): guía en castellano para interpretar la simulación de la wallet (50 % pool + delegación vs líneas técnicas).",
+                "Solo mint SOL Token-2022 (9pan…), modo PNPL: cómo leer nativo + token en la wallet frente al 50 % pool y delegación.",
             },
             message: { type: "string" },
           },
@@ -736,7 +736,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
             nativeSolToken2022WalletHintEs: {
               type: "string",
               description:
-                "Solo si `itemMintAddress` es el mint nativo SPL Token-2022 de SOL (9pan…): guía en castellano para interpretar la simulación de la wallet (100 % del ítem vs líneas nativo + token).",
+                "Solo mint SOL Token-2022 (9pan…), modo UPFRONT: la wallet puede mostrar ~mitad del movimiento en «SOL» nativo y parte en el mint 9pan…; el cobro del ítem sigue siendo el 100 % (itemPriceRaw / itemPriceUiLabel).",
             },
             message: { type: "string" },
           },
