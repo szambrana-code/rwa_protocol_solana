@@ -75,6 +75,12 @@ export type BuildUpfrontPurchaseParams = {
   itemMint: PublicKey;
   itemPrice: bigint;
   nonce: bigint;
+  /**
+   * Solo mint WSOL: fuerza compra **sin** wrap nativo en esta tx (p. ej. fase `buy` de
+   * `POST /merso-prepare-wsol-purchase`). Ignora `UPFRONT_INLINE_WSOL_WRAP`; exige ATA
+   * prefunded como en modo prefund.
+   */
+  wsolPhasedBuyWithoutNativeWrap?: boolean;
 };
 
 export type BuildUpfrontPurchaseResult = {
@@ -110,6 +116,7 @@ export class UpfrontPurchaseService {
    * Mint WSOL: por **defecto** no hay wrap nativo en esta tx (solo SPL). Exige prefund en ATA o 422 `UPFRONT_WSOL_PREFUND_REQUIRED`.
    * Wrap en la misma firma: `UPFRONT_INLINE_WSOL_WRAP=true` (la wallet puede mostrar SOL nativo + WSOL).
    * Tests sin wrap: `UPFRONT_SKIP_NATIVE_WRAP=true`.
+   * Dos pasos WSOL desde API: `POST /merso-prepare-wsol-purchase` con `phase=buy` pasa `wsolPhasedBuyWithoutNativeWrap` (sin wrap aunque INLINE=true).
    * Si hay `UPFRONT_PURCHASE_ALT_ADDRESS` o `BNPL_PURCHASE_ALT_ADDRESS`: VersionedTransaction v0+ALT.
    */
   static async buildUpfrontPurchaseTransaction(
@@ -243,17 +250,27 @@ export class UpfrontPurchaseService {
       atas.userTokenAccount,
       getCommitment()
     );
+    const phasedWsolBuy =
+      params.wsolPhasedBuyWithoutNativeWrap === true &&
+      isWrappedNativeSolMint(params.itemMint);
     const wsolPrefundMode =
       isWrappedNativeSolMint(params.itemMint) &&
       !upfrontInlineWsolWrapInPurchaseTx(params.itemMint);
-    const skipUpfrontNativeWrap = upfrontSkipNativeSolWrap() || wsolPrefundMode;
-    if (wsolPrefundMode && wrappedBeforePurchase < params.itemPrice) {
+    const skipUpfrontNativeWrap =
+      upfrontSkipNativeSolWrap() || wsolPrefundMode || phasedWsolBuy;
+    if (
+      (wsolPrefundMode || phasedWsolBuy) &&
+      wrappedBeforePurchase < params.itemPrice
+    ) {
+      const phasedHint = phasedWsolBuy
+        ? `Primero llama a POST /merso-prepare-wsol-purchase con phase=wrap (mismo cuerpo que esta compra) o usa POST /merso-prepare-wsol-wrap con needAtLeastWsolLamports=itemPrice. `
+        : `Prepara saldo: otra tx con transfer a tu ATA + syncNative, o define UPFRONT_INLINE_WSOL_WRAP=true en el servidor para incluir el wrap en esta misma firma. `;
       throw new HttpError(
         422,
         `UPFRONT con WSOL (sin wrap en esta transacción): el ATA del comprador debe tener al menos itemPrice ` +
-          `(${params.itemPrice.toString()} lamports) en WSOL antes de llamar a /merso-buy-item. ` +
+          `(${params.itemPrice.toString()} lamports) en WSOL antes de esta firma. ` +
           `Así la firma refleja principalmente el pago SPL del ítem (100 % del precio en WSOL), sin línea extra de SOL nativo por wrap. ` +
-          `Prepara saldo: otra tx con transfer a tu ATA + syncNative, o define UPFRONT_INLINE_WSOL_WRAP=true en el servidor para incluir el wrap en esta misma firma.`,
+          phasedHint,
         "UPFRONT_WSOL_PREFUND_REQUIRED"
       );
     }

@@ -26,6 +26,16 @@ router.post(
 );
 
 router.post(
+  "/merso-prepare-wsol-purchase",
+  verifyJWT,
+  requireCompany,
+  requireBodyParams("itemId", "itemPrice", "userAddress", "phase"),
+  (req, res, next) => {
+    void BnplController.mersoPrepareWsolPurchase(req, res).catch(next);
+  }
+);
+
+router.post(
   "/merso-bnpl-confirm",
   verifyJWT,
   requireCompany,

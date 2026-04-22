@@ -221,6 +221,11 @@ export type BuildBnplPurchaseParams = {
   itemPrice: bigint;
   nonce: bigint;
   tokenProgram: PublicKey;
+  /**
+   * Solo mint WSOL: fuerza BNPL **sin** wrap nativo en esta tx (fase `buy` de
+   * `POST /merso-prepare-wsol-purchase`). Ignora `BNPL_INLINE_WSOL_WRAP`; exige ATA prefunded.
+   */
+  wsolPhasedBuyWithoutNativeWrap?: boolean;
 };
 
 export type BuildBnplPurchaseResult = {
@@ -246,6 +251,7 @@ export class BnplPurchaseService {
    *
    * Mint WSOL: por defecto se incluye wrap nativo en esta tx. Modo prefund (wrap 0 aquí):
    * `BNPL_INLINE_WSOL_WRAP=false` — exige WSOL en el ATA (`POST /merso-prepare-wsol-wrap`) o 422 `BNPL_WSOL_PREFUND_REQUIRED`.
+   * `wsolPhasedBuyWithoutNativeWrap` (p. ej. `POST /merso-prepare-wsol-purchase` phase=buy) fuerza sin wrap aunque INLINE=true.
    */
   static async buildPurchaseTransactionV0(
     params: BuildBnplPurchaseParams
@@ -501,18 +507,28 @@ export class BnplPurchaseService {
       userTokenAccount,
       getCommitment()
     );
+    const phasedWsolBuy =
+      params.wsolPhasedBuyWithoutNativeWrap === true &&
+      isWrappedNativeSolMint(params.itemMint);
     const bnplPrefundMode =
       isWrappedNativeSolMint(params.itemMint) &&
       !bnplInlineWsolWrapInPurchaseTx(params.itemMint);
     const bnplSkipNativeWrapEnv =
       String(process.env.BNPL_SKIP_NATIVE_WRAP || "").toLowerCase() === "true";
-    const skipBnplNativeWrap = bnplSkipNativeWrapEnv || bnplPrefundMode;
-    if (bnplPrefundMode && wrappedBeforePurchase < params.itemPrice) {
+    const skipBnplNativeWrap =
+      bnplSkipNativeWrapEnv || bnplPrefundMode || phasedWsolBuy;
+    if (
+      (bnplPrefundMode || phasedWsolBuy) &&
+      wrappedBeforePurchase < params.itemPrice
+    ) {
+      const phasedHint = phasedWsolBuy
+        ? `Primero POST /merso-prepare-wsol-purchase con phase=wrap, o POST /merso-prepare-wsol-wrap con needAtLeastWsolLamports=itemPrice. `
+        : `Usa POST /merso-prepare-wsol-wrap con needAtLeastWsolLamports igual al itemPrice, o activa BNPL_INLINE_WSOL_WRAP=true en el servidor para incluir el wrap en esta misma firma. `;
       throw new HttpError(
         422,
         `BNPL con WSOL (sin wrap en esta transacción): el ATA del comprador debe tener al menos itemPrice ` +
-          `(${params.itemPrice.toString()} lamports) en WSOL antes de llamar a /merso-buy-item. ` +
-          `Usa POST /merso-prepare-wsol-wrap con needAtLeastWsolLamports igual al itemPrice, o activa BNPL_INLINE_WSOL_WRAP=true en el servidor para incluir el wrap en esta misma firma.`,
+          `(${params.itemPrice.toString()} lamports) en WSOL antes de esta firma. ` +
+          phasedHint,
         "BNPL_WSOL_PREFUND_REQUIRED"
       );
     }
@@ -870,6 +886,8 @@ export class BnplPurchaseService {
       bnplNativeWrapSkipReason: skipBnplNativeWrap
         ? bnplSkipNativeWrapEnv
           ? "skip_env"
+          : phasedWsolBuy
+          ? "phased"
           : "prefund"
         : undefined,
     });
