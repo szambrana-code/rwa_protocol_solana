@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { NATIVE_MINT_2022 } from "@solana/spl-token";
 import { PublicKey } from "@solana/web3.js";
 import { getCompanyById } from "../models/company.model";
 import { getDeploymentByNetworkId } from "../models/deployment.model";
@@ -178,6 +179,12 @@ export class BnplController {
         ? `Pago único (100% del precio): ${itemPriceFormatted} ${sym}`
         : `Pago único (100% del precio): ${itemPriceFormatted}`;
 
+      const nativeSolToken2022WalletHintEs = itemMint.equals(NATIVE_MINT_2022)
+        ? isUpfront
+          ? "SOL vía Token-2022 (mint nativo 9pan…): el coste del ítem es el 100 % del precio de esta respuesta. La simulación de la wallet suele repartir el mismo importe entre SOL nativo y el token SPL; no son dos cobros que deban sumarse."
+          : "SOL vía Token-2022 (mint nativo 9pan…): en esta firma lo que va al pool es el 50 % del precio del ítem; el otro 50 % queda en tu ATA con delegación para cuotas. La wallet puede mostrar wrap, saldos del mint 9pan… y una aprobación de gasto del remanente; esas líneas preparan el flujo BNPL y no significan que en este paso pagues dos veces el 100 % al comercio."
+        : undefined;
+
       purchaseFlowInfo(
         "POST /merso-buy-item aceptado; armando transacción",
         purchaseFlowForErrors,
@@ -221,6 +228,7 @@ export class BnplController {
           recommendedSkipPreflight: result.didAutoExtendAlt ?? false,
           ...itemDisplayFields,
           upfrontPaymentSummaryUiLabel,
+          ...(nativeSolToken2022WalletHintEs ? { nativeSolToken2022WalletHintEs } : {}),
           message:
             "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-upfront-confirm con itemSaleId y signature.",
         });
@@ -289,6 +297,7 @@ export class BnplController {
         recommendedSkipPreflight: Boolean(result.didAutoExtendAlt),
         ...itemDisplayFields,
         ...bnplPlanDisplayFields,
+        ...(nativeSolToken2022WalletHintEs ? { nativeSolToken2022WalletHintEs } : {}),
         message:
           "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature.",
       });

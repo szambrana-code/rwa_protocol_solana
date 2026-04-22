@@ -521,7 +521,17 @@ export class BnplPurchaseService {
       userTokenAccount,
       itemMint: params.itemMint,
       tokenProgram: params.tokenProgram,
-      /** Tras deposit (50%) el forward hace approve del otro 50%: hace falta item_price entero en la ATA. */
+      /**
+       * BNPL+WSOL en **una sola transacción** (orden API: wrap → deposit → forward):
+       * `deposit_and_withdraw_pool_for_bnpl` solo exige `ATA >= item_price/2` antes del CPI,
+       * pero en la **misma tx** `forward_bnpl_pool_payout_to_merchant` hace `approve` por
+       * `4 × split_payment` (= `item_price/2` con `split_payment = item_price/8`).
+       * Tras enviar la mitad al pool el ATA queda con `item_price/2`; el `approve` necesita
+       * ese saldo restante, así que el ATA debe llevar **al menos `item_price` completo**
+       * **antes** del depósito → el wrap (o prefund) debe cubrir el **100 %** del ítem aquí.
+       * El otro 50 % «económico» no se cobra dos veces: queda delegado para `pay_rwa_portion` en cuotas.
+       * Bajar esto a `item_price/2` rompe la firma salvo rediseño on-chain (p. ej. varias tx o approve distinto).
+       */
       requiredWrappedLamports: params.itemPrice,
       currentWrappedLamports: wrappedBeforePurchase,
       skipWrap: skipBnplNativeWrap,
