@@ -40,6 +40,8 @@ export function getOpenApiSpec(): Record<string, unknown> {
         "",
         "**Prefund WSOL:** `POST /merso-prepare-wsol-wrap` devuelve una transacción para que el comprador firme (SOL nativo → ATA WSOL); la API no mueve fondos sin firma. Sirve antes de `POST /merso-buy-item` en **UPFRONT** o **PNPL** cuando el mint es WSOL y el servidor está en modo prefund (`UPFRONT_INLINE_WSOL_WRAP` / `BNPL_INLINE_WSOL_WRAP` en false).",
         "",
+        "**WSOL en dos pasos (solo mint WSOL):** `POST /merso-prepare-wsol-purchase` con `phase=wrap` (mismo cuerpo que compra + `needAtLeastWsolLamports` implícito = `itemPrice`) y luego `phase=buy` para la tx de compra **sin** wrap nativo, **UPFRONT** o **PNPL**. Para SPL que no sea WSOL, sigue siendo `POST /merso-buy-item`.",
+        "",
         "**Préstamos BNPL (campos extra):** si aplicas la migración `002_loan_onchain_snapshot`, las filas `loans` incluyen espejo on-chain de cuotas (`installments_remaining`, `unpayment_number`, `loan_completed_on_chain`), rellenado por listeners Anchor (`merso_bnpl_rwa`) y/o el worker `PaymentMonitor`. No forman parte del contrato HTTP hasta que la BD esté migrada.",
       ].join("\n"),
       contact: {
@@ -210,6 +212,55 @@ export function getOpenApiSpec(): Record<string, unknown> {
             "422": {
               description:
                 "Mint no WSOL, saldo nativo insuficiente o déficit no cubrible",
+              content: errorContent(),
+            },
+            "500": { description: "Error interno", content: errorContent() },
+          },
+        },
+      },
+      "/merso-prepare-wsol-purchase": {
+        post: {
+          tags: ["BNPL"],
+          summary: "WSOL: fase wrap o fase compra (UPFRONT o PNPL)",
+          description:
+            "Solo si el mint de pago es **WSOL** (So111… o 9pan…). Mismo cuerpo base que `POST /merso-buy-item` más `phase`: `wrap` devuelve solo SOL nativo→ATA hasta `itemPrice`; `buy` arma la compra **sin** wrap en la misma transacción (ATA debe tener ya el WSOL). Para otros SPL usar siempre `/merso-buy-item`.",
+          operationId: "postMersoPrepareWsolPurchase",
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  $ref: "#/components/schemas/MersoPrepareWsolPurchaseRequest",
+                },
+              },
+            },
+          },
+          responses: {
+            "200": {
+              description: "Fase wrap o transacción de compra (buy)",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    description:
+                      "Incluye `wsolPhasedPurchase: true`, `phase`, `paymentMode` y campos de wrap o de compra según la fase.",
+                  },
+                },
+              },
+            },
+            "400": {
+              description: "Parámetros inválidos (p. ej. phase)",
+              content: errorContent(),
+            },
+            "403": {
+              description: "Token de compañía requerido",
+              content: errorContent(),
+            },
+            "404": { description: "Compañía no encontrada", content: errorContent() },
+            "422": {
+              description:
+                "Mint no WSOL (`MERSO_WSOL_PHASED_MINT_NOT_WSOL`), prefund WSOL insuficiente en fase buy, u otros 422 de compra",
               content: errorContent(),
             },
             "500": { description: "Error interno", content: errorContent() },
@@ -600,6 +651,25 @@ export function getOpenApiSpec(): Record<string, unknown> {
               type: "string",
               description: "Program ID del token (opcional)",
             },
+          },
+        },
+        MersoPrepareWsolPurchaseRequest: {
+          type: "object",
+          required: ["itemId", "itemPrice", "userAddress", "phase"],
+          properties: {
+            phase: {
+              type: "string",
+              enum: ["wrap", "buy"],
+              description:
+                "`wrap`: solo preparar WSOL en el ATA hasta itemPrice. `buy`: transacción de compra sin wrap nativo.",
+            },
+            itemId: { type: "string" },
+            itemPrice: { type: "string" },
+            userAddress: { type: "string" },
+            paymentMode: { type: "string", enum: ["PNPL", "UPFRONT"] },
+            tokenAddress: { type: "string" },
+            nonce: { type: "string" },
+            tokenProgram: { type: "string" },
           },
         },
         MersoBuyItemPnplResponse: {

@@ -112,6 +112,7 @@ app.get("/", (_req, res) => {
       auth: "/auth",
       mersoBuyItem: "/merso-buy-item",
       mersoPrepareWsolWrap: "/merso-prepare-wsol-wrap",
+      mersoPrepareWsolPurchase: "/merso-prepare-wsol-purchase",
       mersoBnplConfirm: "/merso-bnpl-confirm",
       mersoUpfrontConfirm: "/merso-upfront-confirm",
       getMasterStatus: "/get-master-status",

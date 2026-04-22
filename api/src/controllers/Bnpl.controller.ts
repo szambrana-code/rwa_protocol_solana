@@ -1,12 +1,7 @@
 import type { Request, Response } from "express";
-import { NATIVE_MINT_2022 } from "@solana/spl-token";
 import { PublicKey } from "@solana/web3.js";
 import { getCompanyById } from "../models/company.model";
-import { getDeploymentByNetworkId } from "../models/deployment.model";
-import {
-  getOrCreateUserByWallet,
-  getUserEmailForNotification,
-} from "../models/user.model";
+import { getUserEmailForNotification } from "../models/user.model";
 import { HttpError } from "../middleware/errorHandler";
 import { BnplPurchaseService } from "../services/BnplPurchase.service";
 import { PurchaseReconciliationService } from "../services/PurchaseReconciliation.service";
@@ -23,12 +18,8 @@ import {
 import { EmailService } from "../services/Email.service";
 import { getLoanByIdForCompany } from "../models/loan.model";
 import { getItemSaleByIdForCompany } from "../models/item-sale.model";
-import { getConnection } from "../config/solana";
-import { fetchTokenProgramForMint } from "../utils/upfront-helpers";
-import {
-  formatRawTokenAmount,
-  getPurchaseTokenDisplay,
-} from "../utils/purchase-token-display";
+import { isWrappedNativeSolMint } from "../utils/native-sol-wrap";
+import { loadMersoPurchaseBuildContext } from "./merso-purchase-load-context";
 
 export class BnplController {
   static async mersoBuyItem(req: Request, res: Response): Promise<void> {
@@ -38,152 +29,14 @@ export class BnplController {
       return;
     }
 
-    const {
-      itemId,
-      itemPrice,
-      userAddress,
-      paymentMode,
-      tokenAddress,
-      nonce: nonceBody,
-      tokenProgram: tokenProgramBody,
-    } = req.body as Record<string, unknown>;
-
-    let itemIdBn: bigint;
-    let itemPriceBn: bigint;
-    try {
-      itemIdBn = BigInt(String(itemId));
-    } catch {
-      res.status(400).json({ error: "Invalid item ID" });
-      return;
-    }
-    try {
-      itemPriceBn = BigInt(String(itemPrice));
-    } catch {
-      res.status(400).json({ error: "Invalid item price" });
-      return;
-    }
-
-    let buyerPk: PublicKey;
-    try {
-      buyerPk = new PublicKey(String(userAddress));
-    } catch {
-      res.status(400).json({ error: "Invalid userAddress" });
-      return;
-    }
-
     let purchaseFlowForErrors: PurchaseFlowTag = PurchaseFlow.BNPL;
 
     try {
-      const company = await getCompanyById(companyId);
-      if (!company) {
-        res.status(404).json({ error: "Company not found" });
-        return;
-      }
-
-      const networkId = company.default_network_id;
-      const deployment = await getDeploymentByNetworkId(networkId);
-      if (!deployment) {
-        res.status(422).json({
-          error:
-            "No hay despliegue en BD para default_network_id de la compañía; revisa tabla deployments.",
-        });
-        return;
-      }
-
-      const mintStr =
-        tokenAddress === undefined || tokenAddress === null || tokenAddress === ""
-          ? company.default_token
-          : String(tokenAddress);
-      let itemMint: PublicKey;
-      try {
-        itemMint = new PublicKey(mintStr);
-      } catch {
-        res.status(400).json({ error: "Invalid tokenAddress / mint" });
-        return;
-      }
-
-      let tokenProgram: PublicKey;
-      if (tokenProgramBody) {
-        try {
-          tokenProgram = new PublicKey(String(tokenProgramBody));
-        } catch {
-          res.status(400).json({ error: "Invalid tokenProgram" });
-          return;
-        }
-      } else {
-        try {
-          tokenProgram = await fetchTokenProgramForMint(getConnection(), itemMint);
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
-          res.status(400).json({ error: msg });
-          return;
-        }
-      }
-
-      const customerWallet = new PublicKey(company.wallet_address);
-      const userRow = await getOrCreateUserByWallet(companyId, buyerPk.toBase58());
-
-      const nonceBn =
-        nonceBody !== undefined && nonceBody !== null && String(nonceBody) !== ""
-          ? BigInt(String(nonceBody))
-          : BigInt(Date.now());
-
-      const modeRaw =
-        paymentMode !== undefined && paymentMode !== null && String(paymentMode) !== ""
-          ? String(paymentMode).toUpperCase()
-          : String(company.default_payment_mode).toUpperCase();
-      const isUpfront = modeRaw === "UPFRONT";
-      purchaseFlowForErrors = isUpfront ? PurchaseFlow.UPFRONT : PurchaseFlow.BNPL;
-
-      const tokenDisplay = await getPurchaseTokenDisplay(
-        getConnection(),
-        itemMint,
-        tokenProgram
-      );
-      const itemPriceFormatted = formatRawTokenAmount(
-        itemPriceBn,
-        tokenDisplay.decimals
-      );
-      const itemDisplayFields = {
-        itemMintAddress: itemMint.toBase58(),
-        itemPriceRaw: itemPriceBn.toString(),
-        itemTokenDecimals: tokenDisplay.decimals,
-        itemTokenSymbolHint: tokenDisplay.symbolHint,
-        itemPriceFormatted,
-        /** Texto listo para pantallas de confirmación (p. ej. `1.5 SOL` si el mint es WSOL). */
-        itemPriceUiLabel: tokenDisplay.symbolHint
-          ? `${itemPriceFormatted} ${tokenDisplay.symbolHint}`.trim()
-          : itemPriceFormatted,
-      };
-
-      const halfPrice = itemPriceBn / 2n;
-      const splitEach = itemPriceBn / 8n;
-      const downFmt = formatRawTokenAmount(halfPrice, tokenDisplay.decimals);
-      const eachFmt = formatRawTokenAmount(splitEach, tokenDisplay.decimals);
-      const sym = tokenDisplay.symbolHint;
-      const bnplPlanDisplayFields = {
-        bnplDownPaymentBps: 5000,
-        bnplDownPaymentRaw: halfPrice.toString(),
-        bnplDownPaymentFormatted: downFmt,
-        bnplDeferredInstallmentCount: 4,
-        bnplDeferredEachRaw: splitEach.toString(),
-        bnplDeferredEachFormatted: eachFmt,
-        bnplDeferredTotalRaw: halfPrice.toString(),
-        bnplDeferredTotalFormatted: downFmt,
-        bnplPaymentPlanUiLabel: sym
-          ? `En esta firma pagas ${downFmt} ${sym} (50% del total). El otro 50% (${downFmt} ${sym}) se paga en 4 cuotas de ${eachFmt} ${sym}. Precio total del ítem: ${itemPriceFormatted} ${sym}.`
-          : `En esta firma pagas el 50% del total (${downFmt}). El resto en 4 cuotas de ${eachFmt} (${downFmt} en conjunto). Total del ítem: ${itemPriceFormatted}.`,
-      };
-
-      const upfrontPaymentSummaryUiLabel = sym
-        ? `Pago único (100% del precio): ${itemPriceFormatted} ${sym}`
-        : `Pago único (100% del precio): ${itemPriceFormatted}`;
-
-      const nativeSolToken2022WalletHintEs = itemMint.equals(NATIVE_MINT_2022)
-        ? isUpfront
-          ? "SOL vía Token-2022 (mint 9pan…): el ítem se cobra al 100 % del precio de esta respuesta (itemPriceUiLabel / itemPriceRaw). En Phantom suele verse p. ej. «−0,5 SOL» en nativo y «+0,5» en el mint 9pan…: no es «solo pagas medio SOL»; el débito total del ítem va por la cuenta de token y la wallet reparte el efecto entre filas. El importe acordado sigue siendo el 100 % mostrado aquí, no la fila SOL aislada."
-          : "SOL vía Token-2022 (mint nativo 9pan…): en esta firma lo que va al pool es el 50 % del precio del ítem; el otro 50 % queda en tu ATA con delegación para cuotas. La wallet puede mostrar varias líneas (nativo, token 9pan…, aprobación); preparan el flujo BNPL y no implican pagar dos veces el 100 % al comercio en este paso."
-        : undefined;
+      const ctx = await loadMersoPurchaseBuildContext({
+        companyId,
+        body: req.body as Record<string, unknown>,
+      });
+      purchaseFlowForErrors = ctx.purchaseFlowForErrors;
 
       purchaseFlowInfo(
         "POST /merso-buy-item aceptado; armando transacción",
@@ -191,29 +44,29 @@ export class BnplController {
         "http_request",
         {
           company_id: companyId,
-          payment_mode: isUpfront ? "UPFRONT" : "PNPL",
-          item_id: String(itemIdBn),
-          user_address: buyerPk.toBase58(),
+          payment_mode: ctx.isUpfront ? "UPFRONT" : "PNPL",
+          item_id: String(ctx.itemIdBn),
+          user_address: ctx.buyerPk.toBase58(),
         }
       );
 
-      if (isUpfront) {
+      if (ctx.isUpfront) {
         const result = await UpfrontPurchaseService.buildUpfrontPurchaseTransaction({
           companyId,
-          userId: userRow.id,
-          deploymentId: deployment.id,
-          networkId: deployment.network_id,
+          userId: ctx.userId,
+          deploymentId: ctx.deployment.id,
+          networkId: ctx.deployment.network_id,
           deployment: {
-            master_address: deployment.master_address,
-            authorization_address: deployment.authorization_address,
-            upfront_address: deployment.upfront_address,
+            master_address: ctx.deployment.master_address,
+            authorization_address: ctx.deployment.authorization_address,
+            upfront_address: ctx.deployment.upfront_address,
           },
-          buyerWallet: buyerPk,
-          customerWallet,
-          itemId: itemIdBn,
-          itemMint,
-          itemPrice: itemPriceBn,
-          nonce: nonceBn,
+          buyerWallet: ctx.buyerPk,
+          customerWallet: ctx.customerWallet,
+          itemId: ctx.itemIdBn,
+          itemMint: ctx.itemMint,
+          itemPrice: ctx.itemPriceBn,
+          nonce: ctx.nonceBn,
         });
         res.json({
           success: true,
@@ -226,20 +79,22 @@ export class BnplController {
           lastValidBlockHeight: result.lastValidBlockHeight,
           digestHex: result.digestHex,
           recommendedSkipPreflight: result.didAutoExtendAlt ?? false,
-          ...itemDisplayFields,
-          upfrontPaymentSummaryUiLabel,
-          ...(nativeSolToken2022WalletHintEs ? { nativeSolToken2022WalletHintEs } : {}),
+          ...ctx.itemDisplayFields,
+          upfrontPaymentSummaryUiLabel: ctx.upfrontPaymentSummaryUiLabel,
+          ...(ctx.nativeSolToken2022WalletHintEs
+            ? { nativeSolToken2022WalletHintEs: ctx.nativeSolToken2022WalletHintEs }
+            : {}),
           message:
             "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-upfront-confirm con itemSaleId y signature.",
         });
         {
-          const to = await getUserEmailForNotification(companyId, userRow.id);
+          const to = await getUserEmailForNotification(companyId, ctx.userId);
           if (to) {
             void EmailService.sendUpfrontPrepareSign({
               toEmail: to,
-              companyName: company.name,
+              companyName: ctx.company.name,
               itemSaleId: result.itemSaleId,
-              itemId: String(itemIdBn),
+              itemId: String(ctx.itemIdBn),
             }).catch((e) =>
               logger.error(
                 "email upfront prepare",
@@ -258,29 +113,29 @@ export class BnplController {
         "http_build_bnpl",
         {
           company_id: companyId,
-          item_id: String(itemIdBn),
+          item_id: String(ctx.itemIdBn),
         }
       );
 
       const result = await BnplPurchaseService.buildPurchaseTransactionV0({
         companyId,
-        userId: userRow.id,
-        deploymentId: deployment.id,
-        networkId: deployment.network_id,
+        userId: ctx.userId,
+        deploymentId: ctx.deployment.id,
+        networkId: ctx.deployment.network_id,
         deployment: {
-          master_address: deployment.master_address,
-          authorization_address: deployment.authorization_address,
-          bnpl_address: deployment.bnpl_address,
-          limits_address: deployment.limits_address,
-          token_pool_address: deployment.token_pool_address,
+          master_address: ctx.deployment.master_address,
+          authorization_address: ctx.deployment.authorization_address,
+          bnpl_address: ctx.deployment.bnpl_address,
+          limits_address: ctx.deployment.limits_address,
+          token_pool_address: ctx.deployment.token_pool_address,
         },
-        buyerWallet: buyerPk,
-        customerWallet,
-        itemId: itemIdBn,
-        itemMint,
-        itemPrice: itemPriceBn,
-        nonce: nonceBn,
-        tokenProgram,
+        buyerWallet: ctx.buyerPk,
+        customerWallet: ctx.customerWallet,
+        itemId: ctx.itemIdBn,
+        itemMint: ctx.itemMint,
+        itemPrice: ctx.itemPriceBn,
+        nonce: ctx.nonceBn,
+        tokenProgram: ctx.tokenProgram,
       });
 
       res.json({
@@ -295,21 +150,23 @@ export class BnplController {
         lastValidBlockHeight: result.lastValidBlockHeight,
         digestHex: result.digestHex,
         recommendedSkipPreflight: Boolean(result.didAutoExtendAlt),
-        ...itemDisplayFields,
-        ...bnplPlanDisplayFields,
-        ...(nativeSolToken2022WalletHintEs ? { nativeSolToken2022WalletHintEs } : {}),
+        ...ctx.itemDisplayFields,
+        ...ctx.bnplPlanDisplayFields,
+        ...(ctx.nativeSolToken2022WalletHintEs
+          ? { nativeSolToken2022WalletHintEs: ctx.nativeSolToken2022WalletHintEs }
+          : {}),
         message:
           "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature.",
       });
       {
-        const to = await getUserEmailForNotification(companyId, userRow.id);
+        const to = await getUserEmailForNotification(companyId, ctx.userId);
         if (to) {
           void EmailService.sendBnplPrepareSign({
             toEmail: to,
-            companyName: company.name,
+            companyName: ctx.company.name,
             loanPda: result.loanPda,
             loanId: result.loanId,
-            itemId: String(itemIdBn),
+            itemId: String(ctx.itemIdBn),
           }).catch((e) =>
             logger.error(
               "email bnpl prepare",
@@ -344,6 +201,234 @@ export class BnplController {
       const message = err instanceof Error ? err.message : String(err);
       res.status(500).json({
         error: "Failed to build purchase",
+        ...(expose ? { detail: message } : {}),
+      });
+    }
+  }
+
+  /**
+   * Flujo en dos fases solo para **mint WSOL** (legacy o Token-2022): `phase=wrap` prepara SOL→ATA;
+   * `phase=buy` arma la misma tx que `/merso-buy-item` pero **sin** wrap nativo en la firma (exige ATA prefunded).
+   * Otros mints SPL: usar siempre `POST /merso-buy-item`.
+   */
+  static async mersoPrepareWsolPurchase(req: Request, res: Response): Promise<void> {
+    const companyId = req.companyId;
+    if (!companyId) {
+      res.status(403).json({ error: "Se requiere token de compañía" });
+      return;
+    }
+
+    const phaseRaw = String((req.body as Record<string, unknown>).phase ?? "")
+      .trim()
+      .toLowerCase();
+    if (phaseRaw !== "wrap" && phaseRaw !== "buy") {
+      res.status(400).json({
+        error: 'Campo "phase" obligatorio: "wrap" o "buy".',
+        code: "WSOL_PHASE_INVALID",
+      });
+      return;
+    }
+
+    let purchaseFlowForErrors: PurchaseFlowTag = PurchaseFlow.BNPL;
+
+    try {
+      const ctx = await loadMersoPurchaseBuildContext({
+        companyId,
+        body: req.body as Record<string, unknown>,
+      });
+      purchaseFlowForErrors = ctx.purchaseFlowForErrors;
+
+      if (!isWrappedNativeSolMint(ctx.itemMint)) {
+        throw new HttpError(
+          422,
+          "Este endpoint solo aplica cuando el mint de pago es WSOL (SOL nativo wrapped). Para otros tokens usa POST /merso-buy-item.",
+          "MERSO_WSOL_PHASED_MINT_NOT_WSOL"
+        );
+      }
+
+      if (phaseRaw === "wrap") {
+        const wrapResult =
+          await WsolWrapPrepareService.buildWrapNativeToWsolTransaction({
+            buyerWallet: ctx.buyerPk,
+            wsolMint: ctx.itemMint,
+            needAtLeastWsolLamports: ctx.itemPriceBn,
+          });
+        purchaseFlowInfo(
+          "POST /merso-prepare-wsol-purchase phase=wrap",
+          purchaseFlowForErrors,
+          "wsol_phased_wrap",
+          {
+            company_id: companyId,
+            wrap_needed: wrapResult.wrapNeeded,
+            item_id: String(ctx.itemIdBn),
+          }
+        );
+        res.json({
+          success: true,
+          wsolPhasedPurchase: true,
+          phase: "wrap",
+          paymentMode: ctx.isUpfront ? "UPFRONT" : "PNPL",
+          nextStep:
+            "Firma y envía la transacción si wrapNeeded. Luego POST /merso-prepare-wsol-purchase con phase=buy y el mismo cuerpo (itemId, itemPrice, userAddress, paymentMode, tokenAddress, nonce).",
+          ...wrapResult,
+          ...ctx.itemDisplayFields,
+        });
+        return;
+      }
+
+      purchaseFlowInfo(
+        "POST /merso-prepare-wsol-purchase phase=buy",
+        purchaseFlowForErrors,
+        "wsol_phased_buy",
+        {
+          company_id: companyId,
+          item_id: String(ctx.itemIdBn),
+        }
+      );
+
+      if (ctx.isUpfront) {
+        const result = await UpfrontPurchaseService.buildUpfrontPurchaseTransaction({
+          companyId,
+          userId: ctx.userId,
+          deploymentId: ctx.deployment.id,
+          networkId: ctx.deployment.network_id,
+          deployment: {
+            master_address: ctx.deployment.master_address,
+            authorization_address: ctx.deployment.authorization_address,
+            upfront_address: ctx.deployment.upfront_address,
+          },
+          buyerWallet: ctx.buyerPk,
+          customerWallet: ctx.customerWallet,
+          itemId: ctx.itemIdBn,
+          itemMint: ctx.itemMint,
+          itemPrice: ctx.itemPriceBn,
+          nonce: ctx.nonceBn,
+          wsolPhasedBuyWithoutNativeWrap: true,
+        });
+        res.json({
+          success: true,
+          wsolPhasedPurchase: true,
+          phase: "buy",
+          paymentMode: "UPFRONT",
+          itemSaleId: result.itemSaleId,
+          upfrontPurchaseId: result.upfrontPurchaseId,
+          usedDigestPda: result.usedDigestPda,
+          transactionBase64: result.transactionBase64,
+          blockhash: result.blockhash,
+          lastValidBlockHeight: result.lastValidBlockHeight,
+          digestHex: result.digestHex,
+          recommendedSkipPreflight: result.didAutoExtendAlt ?? false,
+          ...ctx.itemDisplayFields,
+          upfrontPaymentSummaryUiLabel: ctx.upfrontPaymentSummaryUiLabel,
+          ...(ctx.nativeSolToken2022WalletHintEs
+            ? { nativeSolToken2022WalletHintEs: ctx.nativeSolToken2022WalletHintEs }
+            : {}),
+          message:
+            "Firma la compra (sin wrap nativo en esta tx). Antes debiste completar phase=wrap si faltaba WSOL en el ATA. Luego POST /merso-upfront-confirm.",
+        });
+        const to = await getUserEmailForNotification(companyId, ctx.userId);
+        if (to) {
+          void EmailService.sendUpfrontPrepareSign({
+            toEmail: to,
+            companyName: ctx.company.name,
+            itemSaleId: result.itemSaleId,
+            itemId: String(ctx.itemIdBn),
+          }).catch((e) =>
+            logger.error(
+              "email upfront prepare (wsol phased)",
+              e instanceof Error ? e : new Error(String(e)),
+              { item_sale_id: result.itemSaleId }
+            )
+          );
+        }
+        return;
+      }
+
+      const result = await BnplPurchaseService.buildPurchaseTransactionV0({
+        companyId,
+        userId: ctx.userId,
+        deploymentId: ctx.deployment.id,
+        networkId: ctx.deployment.network_id,
+        deployment: {
+          master_address: ctx.deployment.master_address,
+          authorization_address: ctx.deployment.authorization_address,
+          bnpl_address: ctx.deployment.bnpl_address,
+          limits_address: ctx.deployment.limits_address,
+          token_pool_address: ctx.deployment.token_pool_address,
+        },
+        buyerWallet: ctx.buyerPk,
+        customerWallet: ctx.customerWallet,
+        itemId: ctx.itemIdBn,
+        itemMint: ctx.itemMint,
+        itemPrice: ctx.itemPriceBn,
+        nonce: ctx.nonceBn,
+        tokenProgram: ctx.tokenProgram,
+        wsolPhasedBuyWithoutNativeWrap: true,
+      });
+
+      res.json({
+        success: true,
+        wsolPhasedPurchase: true,
+        phase: "buy",
+        paymentMode: "PNPL",
+        loanId: result.loanId,
+        itemSaleId: result.itemSaleId,
+        loanPda: result.loanPda,
+        usedDigestPda: result.usedDigestPda,
+        transactionBase64: result.transactionBase64,
+        blockhash: result.blockhash,
+        lastValidBlockHeight: result.lastValidBlockHeight,
+        digestHex: result.digestHex,
+        recommendedSkipPreflight: Boolean(result.didAutoExtendAlt),
+        ...ctx.itemDisplayFields,
+        ...ctx.bnplPlanDisplayFields,
+        ...(ctx.nativeSolToken2022WalletHintEs
+          ? { nativeSolToken2022WalletHintEs: ctx.nativeSolToken2022WalletHintEs }
+          : {}),
+        message:
+          "Firma BNPL (sin wrap nativo en esta tx). Antes debiste completar phase=wrap si faltaba WSOL. Luego POST /merso-bnpl-confirm.",
+      });
+      const to = await getUserEmailForNotification(companyId, ctx.userId);
+      if (to) {
+        void EmailService.sendBnplPrepareSign({
+          toEmail: to,
+          companyName: ctx.company.name,
+          loanPda: result.loanPda,
+          loanId: result.loanId,
+          itemId: String(ctx.itemIdBn),
+        }).catch((e) =>
+          logger.error(
+            "email bnpl prepare (wsol phased)",
+            e instanceof Error ? e : new Error(String(e)),
+            { loan_id: result.loanId }
+          )
+        );
+      }
+    } catch (err) {
+      if (err instanceof HttpError) {
+        purchaseFlowWarn(
+          "POST /merso-prepare-wsol-purchase rechazado (HttpError)",
+          purchaseFlowForErrors,
+          "http_error",
+          {
+            status: err.statusCode,
+            code: err.code,
+            message: err.message,
+            company_id: companyId,
+          }
+        );
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
+      logger.error(
+        "mersoPrepareWsolPurchase",
+        err instanceof Error ? err : new Error(String(err)),
+        { company_id: companyId }
+      );
+      const expose = process.env.RWA_EXPOSE_PURCHASE_ERRORS === "1";
+      const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({
+        error: "Failed to build WSOL phased purchase",
         ...(expose ? { detail: message } : {}),
       });
     }

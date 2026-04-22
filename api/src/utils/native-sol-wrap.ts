@@ -22,7 +22,7 @@ export type WsolPaymentMeta = {
 /**
  * Texto + cifras para logs internos (simulación wallet vs importe ítem). No se envía en el JSON público de compra.
  */
-export type BnplNativeWrapSkipReason = "prefund" | "skip_env";
+export type BnplNativeWrapSkipReason = "prefund" | "skip_env" | "phased";
 
 export function wsolPaymentMetaForResponse(params: {
   itemMint: PublicKey;
@@ -51,6 +51,8 @@ export function wsolPaymentMetaForResponse(params: {
         (params.flow === "PNPL"
           ? params.bnplNativeWrapSkipReason === "prefund"
             ? " Modo prefund BNPL (`BNPL_INLINE_WSOL_WRAP=false`): sin wrap en esta firma. Usa `POST /merso-prepare-wsol-wrap` antes o activa `BNPL_INLINE_WSOL_WRAP=true`."
+            : params.bnplNativeWrapSkipReason === "phased"
+            ? " Flujo WSOL en dos pasos: el wrap se firmó aparte (`POST /merso-prepare-wsol-purchase` phase=wrap). Esta firma es solo BNPL sin SOL nativo hacia el ATA."
             : " (BNPL: wrap omitido por `BNPL_SKIP_NATIVE_WRAP=true` o equivalente.)"
           : ""),
     };
