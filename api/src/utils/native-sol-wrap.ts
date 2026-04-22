@@ -1,4 +1,4 @@
-import type { AccountInfo } from "@solana/web3.js";
+import type { AccountInfo, Commitment, Connection } from "@solana/web3.js";
 import { PublicKey, SystemProgram, type TransactionInstruction } from "@solana/web3.js";
 import {
   createSyncNativeInstruction,
@@ -89,6 +89,23 @@ export function readTokenAccountAmountOrZero(
   try {
     const u = unpackAccount(ata, info, tokenProgram);
     return BigInt(u.amount.toString());
+  } catch {
+    return 0n;
+  }
+}
+
+/**
+ * Saldo SPL en la ATA vía RPC (parseo oficial). Evita subestimar el wrap con Token-2022 / extensiones
+ * frente a `unpackAccount` sobre `getAccountInfo` crudo.
+ */
+export async function readSplTokenBalanceU64FromRpc(
+  connection: Connection,
+  ata: PublicKey,
+  commitment: Commitment
+): Promise<bigint> {
+  try {
+    const r = await connection.getTokenAccountBalance(ata, commitment);
+    return BigInt(r.value.amount);
   } catch {
     return 0n;
   }

@@ -181,8 +181,8 @@ export class BnplController {
 
       const nativeSolToken2022WalletHintEs = itemMint.equals(NATIVE_MINT_2022)
         ? isUpfront
-          ? "SOL vía Token-2022 (mint nativo 9pan…): el coste del ítem es el 100 % del precio de esta respuesta. La simulación de la wallet suele repartir el mismo importe entre SOL nativo y el token SPL; no son dos cobros que deban sumarse."
-          : "SOL vía Token-2022 (mint nativo 9pan…): en esta firma lo que va al pool es el 50 % del precio del ítem; el otro 50 % queda en tu ATA con delegación para cuotas. La wallet puede mostrar wrap, saldos del mint 9pan… y una aprobación de gasto del remanente; esas líneas preparan el flujo BNPL y no significan que en este paso pagues dos veces el 100 % al comercio."
+          ? "SOL vía Token-2022 (mint 9pan…): el ítem se cobra al 100 % del precio de esta respuesta (itemPriceUiLabel / itemPriceRaw). En Phantom suele verse p. ej. «−0,5 SOL» en nativo y «+0,5» en el mint 9pan…: no es «solo pagas medio SOL»; el débito total del ítem va por la cuenta de token y la wallet reparte el efecto entre filas. El importe acordado sigue siendo el 100 % mostrado aquí, no la fila SOL aislada."
+          : "SOL vía Token-2022 (mint nativo 9pan…): en esta firma lo que va al pool es el 50 % del precio del ítem; el otro 50 % queda en tu ATA con delegación para cuotas. La wallet puede mostrar varias líneas (nativo, token 9pan…, aprobación); preparan el flujo BNPL y no implican pagar dos veces el 100 % al comercio en este paso."
         : undefined;
 
       purchaseFlowInfo(

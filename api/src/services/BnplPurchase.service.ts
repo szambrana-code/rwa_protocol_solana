@@ -62,7 +62,7 @@ import { buildBnplPurchaseAccountRows } from "../utils/purchase-flow-accounts";
 import {
   buildWrapNativeSolInstructions,
   isWrappedNativeSolMint,
-  readTokenAccountAmountOrZero,
+  readSplTokenBalanceU64FromRpc,
   wsolPaymentMetaForResponse,
 } from "../utils/native-sol-wrap";
 import {
@@ -496,10 +496,10 @@ export class BnplPurchaseService {
         )
       );
     }
-    const wrappedBeforePurchase = readTokenAccountAmountOrZero(
+    const wrappedBeforePurchase = await readSplTokenBalanceU64FromRpc(
+      connection,
       userTokenAccount,
-      userAtaOk ? userAtaInfo : null,
-      params.tokenProgram
+      getCommitment()
     );
     const bnplPrefundMode =
       isWrappedNativeSolMint(params.itemMint) &&
