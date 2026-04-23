@@ -94,6 +94,15 @@ function bnplInlineWsolWrapInPurchaseTx(itemMint: PublicKey): boolean {
   return true;
 }
 
+/**
+ * Opt-in: `POST /merso-prepare-wsol-purchase` en PNPL+WSOL usa `phase=wrap` con **mitad** del itemPrice
+ * y `phase=buy` incluye wrap del resto + misma tx BNPL. `merso-buy-item` sin cambios.
+ */
+export function bnplWsolTwoStepUxEnabled(): boolean {
+  const v = process.env.BNPL_WSOL_TWO_STEP_UX?.trim().toLowerCase();
+  return v === "true" || v === "1" || v === "yes";
+}
+
 /** Igual que `SECONDS_PER_DAY` en `merso_limits_rwa` (ventana diaria de préstamos por comercio). */
 const SECONDS_PER_DAY_MERSO_LIMITS = 86400n;
 
@@ -226,6 +235,11 @@ export type BuildBnplPurchaseParams = {
    * `POST /merso-prepare-wsol-purchase`). Ignora `BNPL_INLINE_WSOL_WRAP`; exige ATA prefunded.
    */
   wsolPhasedBuyWithoutNativeWrap?: boolean;
+  /**
+   * Segunda fase del modo `BNPL_WSOL_TWO_STEP_UX`: permite wrap nativo en esta tx aunque
+   * `BNPL_INLINE_WSOL_WRAP=false` (prefund “clásico”); exige ATA ≥ itemPrice/2 en WSOL.
+   */
+  wsolPhasedTwoStepBnplSecondTx?: boolean;
 };
 
 export type BuildBnplPurchaseResult = {
@@ -510,14 +524,28 @@ export class BnplPurchaseService {
     const phasedWsolBuy =
       params.wsolPhasedBuyWithoutNativeWrap === true &&
       isWrappedNativeSolMint(params.itemMint);
+    const twoStepSecond =
+      params.wsolPhasedTwoStepBnplSecondTx === true &&
+      isWrappedNativeSolMint(params.itemMint);
     const bnplPrefundMode =
       isWrappedNativeSolMint(params.itemMint) &&
       !bnplInlineWsolWrapInPurchaseTx(params.itemMint);
     const bnplSkipNativeWrapEnv =
       String(process.env.BNPL_SKIP_NATIVE_WRAP || "").toLowerCase() === "true";
     const skipBnplNativeWrap =
-      bnplSkipNativeWrapEnv || bnplPrefundMode || phasedWsolBuy;
-    if (
+      bnplSkipNativeWrapEnv || phasedWsolBuy || (bnplPrefundMode && !twoStepSecond);
+    const halfPrice = params.itemPrice / 2n;
+    if (twoStepSecond) {
+      if (wrappedBeforePurchase < halfPrice) {
+        throw new HttpError(
+          422,
+          `BNPL modo dos pasos (BNPL_WSOL_TWO_STEP_UX): el ATA del comprador debe tener al menos itemPrice/2 ` +
+            `(${halfPrice.toString()} lamports) en WSOL tras phase=wrap. Saldo actual: ${wrappedBeforePurchase.toString()} lamports. ` +
+            `Completa phase=wrap o deposita WSOL antes de phase=buy.`,
+          "BNPL_WSOL_TWO_STEP_HALF_REQUIRED"
+        );
+      }
+    } else if (
       (bnplPrefundMode || phasedWsolBuy) &&
       wrappedBeforePurchase < params.itemPrice
     ) {
