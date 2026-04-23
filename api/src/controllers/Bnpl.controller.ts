@@ -5,7 +5,7 @@ import { getUserEmailForNotification } from "../models/user.model";
 import { HttpError } from "../middleware/errorHandler";
 import {
   BnplPurchaseService,
-  bnplWsolTwoStepUxEnabled,
+  bnplWsolTwoStepUxFromRequest,
 } from "../services/BnplPurchase.service";
 import { PurchaseReconciliationService } from "../services/PurchaseReconciliation.service";
 import { UpfrontConfirmationService } from "../services/UpfrontConfirmation.service";
@@ -253,7 +253,9 @@ export class BnplController {
       }
 
       if (phaseRaw === "wrap") {
-        const twoStepUx = bnplWsolTwoStepUxEnabled();
+        const twoStepUx = bnplWsolTwoStepUxFromRequest(
+          (req.body ?? {}) as Record<string, unknown>
+        );
         const needWrapLamports =
           ctx.isUpfront || !twoStepUx ? ctx.itemPriceBn : ctx.itemPriceBn / 2n;
         const wrapResult =
@@ -359,7 +361,9 @@ export class BnplController {
         return;
       }
 
-      const twoStepUx = bnplWsolTwoStepUxEnabled();
+      const twoStepUx = bnplWsolTwoStepUxFromRequest(
+        (req.body ?? {}) as Record<string, unknown>
+      );
       const result = await BnplPurchaseService.buildPurchaseTransactionV0({
         companyId,
         userId: ctx.userId,
