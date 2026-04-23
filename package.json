@@ -88,6 +88,7 @@
     "rwa:preconfig-purchase-e2e": "ts-node scripts/utils/preconfig-rwa-purchase-e2e.ts",
     "wallets:balances-devnet": "ts-node scripts/utils/show-devnet-wallet-balances.ts",
     "wallets:fund-devnet-from-owner": "ts-node scripts/utils/fund-devnet-wallets-from-owner.ts",
+    "demo:sol-to-usdc": "ts-node scripts/utils/demo-sol-to-usdc.ts",
     "squads:create-devnet": "ts-node scripts/squads/create-squad-devnet.ts",
     "squads:ensure-rent-exempt": "ts-node scripts/squads/ensure-squads-rent-exempt.ts",
     "squads:align-roles-owner": "ts-node scripts/squads/align-roles-owner-to-squads-vault.ts",

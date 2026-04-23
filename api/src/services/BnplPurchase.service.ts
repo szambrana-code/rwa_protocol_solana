@@ -255,7 +255,6 @@ export type BuildBnplPurchaseParams = {
    * `POST /merso-prepare-wsol-purchase`). Ignora `BNPL_INLINE_WSOL_WRAP`; exige ATA prefunded.
    */
   wsolPhasedBuyWithoutNativeWrap?: boolean;
-
 };
 
 export type BuildBnplPurchaseResult = {
