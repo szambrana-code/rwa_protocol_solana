@@ -30,6 +30,8 @@
  *   TEST_USER_ADDRESS / USER_KEYPAIR_PATH — comprador primario (default: test-user-keypair.json)
  *   PRECONFIG_EXTRA_BUYER_KEYPAIRS — opcional: lista de keypairs extra (coma/espacio). Vacío = sin extras.
  *     Si no se define, se usan test-user-3.json y test-user-4.json cuando existan.
+ *   PRECONFIG_ALLOW_USDC_DEVNET_MINT=1 — tras legacy+Token-2022, registra también el mint USDC devnet Circle
+ *     (4zMMC9…) en `add_customer_allowed_mint` por comercio (misma demo que bnpl-demo-solana).
  *   DEFAULT_NETWORK_ID     (default: 1) — companies + deployments
  *
  * Comercios por defecto (keypairs tras wallet:init-devnet):
@@ -126,6 +128,8 @@ const WALLET_UM = "10000000000";
 const POOL_UM = "50000000000";
 const BNPL_UM = "5000000000";
 const FEE_BPS = "50";
+/** USDC SPL devnet (Circle); mismo mint que `scripts/utils/demo-sol-to-usdc.ts` y preset en bnpl-demo-solana. */
+const USDC_DEVNET_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
 const DAILY_LIMIT = "100";
 const MAX_USER = "10";
 const DEFAULT_NETWORK_ID = process.env.DEFAULT_NETWORK_ID?.trim() || "1";
@@ -738,6 +742,25 @@ function main(): void {
       runTsNodeIdempotent(
         "scripts/test/merso_bnpl_rwa/add-customer-allowed-mint.ts",
         [m.pubkey, mintPk],
+        ROOT,
+        undefined,
+        addAllowedMintOkPatterns
+      );
+    }
+
+    const allowUsdc =
+      process.env.PRECONFIG_ALLOW_USDC_DEVNET_MINT === "1" ||
+      process.env.PRECONFIG_ALLOW_USDC_DEVNET_MINT === "true";
+    if (allowUsdc) {
+      console.log(
+        `   → add-customer-allowed-mint (USDC devnet) ${m.pubkey.slice(
+          0,
+          8
+        )}… + ${USDC_DEVNET_MINT.slice(0, 8)}…`
+      );
+      runTsNodeIdempotent(
+        "scripts/test/merso_bnpl_rwa/add-customer-allowed-mint.ts",
+        [m.pubkey, USDC_DEVNET_MINT],
         ROOT,
         undefined,
         addAllowedMintOkPatterns
