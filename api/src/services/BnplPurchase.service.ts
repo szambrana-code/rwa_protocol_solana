@@ -103,6 +103,26 @@ export function bnplWsolTwoStepUxEnabled(): boolean {
   return v === "true" || v === "1" || v === "yes";
 }
 
+/**
+ * Modo dos pasos PNPL+WSOL: activo si `BNPL_WSOL_TWO_STEP_UX` en servidor **o** si el cliente envía
+ * `bnplWsolTwoStepUx: true` (o `"true"`/`"1"`/`"yes"`) en el JSON de `POST /merso-prepare-wsol-purchase`
+ * (útil sin tocar Config Vars en Heroku).
+ */
+export function bnplWsolTwoStepUxFromRequest(
+  body?: Record<string, unknown> | null
+): boolean {
+  if (bnplWsolTwoStepUxEnabled()) return true;
+  if (!body || typeof body !== "object") return false;
+  const v = body.bnplWsolTwoStepUx;
+  if (v === true) return true;
+  if (v === 1) return true;
+  if (typeof v === "string") {
+    const s = v.trim().toLowerCase();
+    return s === "true" || s === "1" || s === "yes";
+  }
+  return false;
+}
+
 /** Igual que `SECONDS_PER_DAY` en `merso_limits_rwa` (ventana diaria de préstamos por comercio). */
 const SECONDS_PER_DAY_MERSO_LIMITS = 86400n;
 
