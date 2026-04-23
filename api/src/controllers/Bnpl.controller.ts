@@ -3,7 +3,10 @@ import { PublicKey } from "@solana/web3.js";
 import { getCompanyById } from "../models/company.model";
 import { getUserEmailForNotification } from "../models/user.model";
 import { HttpError } from "../middleware/errorHandler";
-import { BnplPurchaseService } from "../services/BnplPurchase.service";
+import {
+  BnplPurchaseService,
+  bnplWsolTwoStepUxEnabled,
+} from "../services/BnplPurchase.service";
 import { PurchaseReconciliationService } from "../services/PurchaseReconciliation.service";
 import { UpfrontConfirmationService } from "../services/UpfrontConfirmation.service";
 import { UpfrontPurchaseService } from "../services/UpfrontPurchase.service";
@@ -208,7 +211,8 @@ export class BnplController {
 
   /**
    * Flujo en dos fases solo para **mint WSOL** (legacy o Token-2022): `phase=wrap` prepara SOL→ATA;
-   * `phase=buy` arma la misma tx que `/merso-buy-item` pero **sin** wrap nativo en la firma (exige ATA prefunded).
+   * `phase=buy` arma la compra (UPFRONT sin wrap en tx; PNPL por defecto sin wrap y ATA = itemPrice).
+   * Opt-in `BNPL_WSOL_TWO_STEP_UX`: PNPL `phase=wrap` exige **mitad** del itemPrice en ATA; `phase=buy` incluye wrap del resto + compra.
    * Otros mints SPL: usar siempre `POST /merso-buy-item`.
    *
    * Especificación operativa: `docs/backend-merso-prepare-wsol-purchase.md`.
@@ -249,11 +253,14 @@ export class BnplController {
       }
 
       if (phaseRaw === "wrap") {
+        const twoStepUx = bnplWsolTwoStepUxEnabled();
+        const needWrapLamports =
+          ctx.isUpfront || !twoStepUx ? ctx.itemPriceBn : ctx.itemPriceBn / 2n;
         const wrapResult =
           await WsolWrapPrepareService.buildWrapNativeToWsolTransaction({
             buyerWallet: ctx.buyerPk,
             wsolMint: ctx.itemMint,
-            needAtLeastWsolLamports: ctx.itemPriceBn,
+            needAtLeastWsolLamports: needWrapLamports,
           });
         purchaseFlowInfo(
           "POST /merso-prepare-wsol-purchase phase=wrap",
@@ -263,15 +270,21 @@ export class BnplController {
             company_id: companyId,
             wrap_needed: wrapResult.wrapNeeded,
             item_id: String(ctx.itemIdBn),
+            wsol_two_step_ux: !ctx.isUpfront && twoStepUx,
           }
         );
+        const wrapNextStepBnpl = twoStepUx
+          ? "Firma si wrapNeeded. Con BNPL_WSOL_TWO_STEP_UX, el ATA debe alcanzar **itemPrice/2** en WSOL; phase=buy añade wrap del resto (si falta) y la compra BNPL en una firma. Luego POST …/merso-prepare-wsol-purchase phase=buy con el mismo cuerpo."
+          : "Firma si wrapNeeded. La API pide WSOL en el ATA = itemPrice (100 %) para que la tx BNPL única (deposit+forward) no falle; el 50 % al pool va en phase=buy. Luego POST …/merso-prepare-wsol-purchase phase=buy con el mismo cuerpo.";
+        const wrapNextStepUpfront =
+          "Firma si wrapNeeded. Luego POST /merso-prepare-wsol-purchase con phase=buy y el mismo cuerpo (itemId, itemPrice, userAddress, paymentMode, tokenAddress, nonce).";
         res.json({
           success: true,
           wsolPhasedPurchase: true,
           phase: "wrap",
           paymentMode: ctx.isUpfront ? "UPFRONT" : "PNPL",
-          nextStep:
-            "Firma y envía la transacción si wrapNeeded. Luego POST /merso-prepare-wsol-purchase con phase=buy y el mismo cuerpo (itemId, itemPrice, userAddress, paymentMode, tokenAddress, nonce).",
+          nextStep: ctx.isUpfront ? wrapNextStepUpfront : wrapNextStepBnpl,
+          bnplWsolTwoStepUxActive: !ctx.isUpfront && twoStepUx,
           ...wrapResult,
           ...ctx.itemDisplayFields,
         });
@@ -346,6 +359,7 @@ export class BnplController {
         return;
       }
 
+      const twoStepUx = bnplWsolTwoStepUxEnabled();
       const result = await BnplPurchaseService.buildPurchaseTransactionV0({
         companyId,
         userId: ctx.userId,
@@ -365,7 +379,8 @@ export class BnplController {
         itemPrice: ctx.itemPriceBn,
         nonce: ctx.nonceBn,
         tokenProgram: ctx.tokenProgram,
-        wsolPhasedBuyWithoutNativeWrap: true,
+        wsolPhasedBuyWithoutNativeWrap: !twoStepUx,
+        wsolPhasedTwoStepBnplSecondTx: twoStepUx,
       });
 
       res.json({
@@ -373,6 +388,7 @@ export class BnplController {
         wsolPhasedPurchase: true,
         phase: "buy",
         paymentMode: "PNPL",
+        bnplWsolTwoStepUxActive: twoStepUx,
         loanId: result.loanId,
         itemSaleId: result.itemSaleId,
         loanPda: result.loanPda,
@@ -387,8 +403,9 @@ export class BnplController {
         ...(ctx.nativeSolToken2022WalletHintEs
           ? { nativeSolToken2022WalletHintEs: ctx.nativeSolToken2022WalletHintEs }
           : {}),
-        message:
-          "Firma BNPL (sin wrap nativo en esta tx). Antes debiste completar phase=wrap si faltaba WSOL. Luego POST /merso-bnpl-confirm.",
+        message: twoStepUx
+          ? "Firma BNPL: si falta WSOL hasta itemPrice, esta tx incluye wrap nativo + compra. Con BNPL_WSOL_TWO_STEP_UX debiste completar phase=wrap (ATA ≥ itemPrice/2). Luego POST /merso-bnpl-confirm."
+          : "Firma BNPL (sin wrap nativo en esta tx). Antes debiste completar phase=wrap si faltaba WSOL. Luego POST /merso-bnpl-confirm.",
       });
       const to = await getUserEmailForNotification(companyId, ctx.userId);
       if (to) {
