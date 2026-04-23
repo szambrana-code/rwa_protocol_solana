@@ -440,11 +440,7 @@ async function buildPoolEntries(
   return entries;
 }
 
-function printPoolRows(
-  rows: Row[],
-  url: string,
-  bnplVaults: boolean
-): void {
+function printPoolRows(rows: Row[], url: string, bnplVaults: boolean): void {
   console.log("Saldos pool RWA (merso_pool_rwa)");
   console.log("RPC:", url.split("?")[0] + (url.includes("?") ? "?…" : ""));
   console.log(
@@ -629,16 +625,20 @@ async function main(): Promise<void> {
           const a = r as Record<string, string | boolean | null>;
           console.log(`Mint:          ${a.mint}`);
           console.log(`  PDA permitido: ${a.customer_allowed_mint_pda}`);
+          console.log(`  Origen fila:   ${a.source}`);
           console.log(
-            `  Origen fila:   ${a.source}`
-          );
-          console.log(
-            `  On-chain OK:   ${a.allowed_on_chain ? "sí (customer_allowed_mint)" : "no (solo .env o PDA no inicializado)"}`
+            `  On-chain OK:   ${
+              a.allowed_on_chain
+                ? "sí (customer_allowed_mint)"
+                : "no (solo .env o PDA no inicializado)"
+            }`
           );
           console.log(`  Programa SPL:  ${a.token_program}`);
           console.log(`  ATA comercio:  ${a.merchant_ata}`);
           console.log(
-            `  Saldo:         ${a.balance_ui} (raw ${a.balance_raw})${a.merchant_ata_exists ? "" : " — ATA inexistente"}`
+            `  Saldo:         ${a.balance_ui} (raw ${a.balance_raw})${
+              a.merchant_ata_exists ? "" : " — ATA inexistente"
+            }`
           );
           console.log("");
         }
