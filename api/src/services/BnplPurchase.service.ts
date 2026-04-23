@@ -255,11 +255,7 @@ export type BuildBnplPurchaseParams = {
    * `POST /merso-prepare-wsol-purchase`). Ignora `BNPL_INLINE_WSOL_WRAP`; exige ATA prefunded.
    */
   wsolPhasedBuyWithoutNativeWrap?: boolean;
-  /**
-   * Segunda fase del modo `BNPL_WSOL_TWO_STEP_UX`: permite wrap nativo en esta tx aunque
-   * `BNPL_INLINE_WSOL_WRAP=false` (prefund “clásico”); exige ATA ≥ itemPrice/2 en WSOL.
-   */
-  wsolPhasedTwoStepBnplSecondTx?: boolean;
+
 };
 
 export type BuildBnplPurchaseResult = {
@@ -544,33 +540,19 @@ export class BnplPurchaseService {
     const phasedWsolBuy =
       params.wsolPhasedBuyWithoutNativeWrap === true &&
       isWrappedNativeSolMint(params.itemMint);
-    const twoStepSecond =
-      params.wsolPhasedTwoStepBnplSecondTx === true &&
-      isWrappedNativeSolMint(params.itemMint);
     const bnplPrefundMode =
       isWrappedNativeSolMint(params.itemMint) &&
       !bnplInlineWsolWrapInPurchaseTx(params.itemMint);
     const bnplSkipNativeWrapEnv =
       String(process.env.BNPL_SKIP_NATIVE_WRAP || "").toLowerCase() === "true";
     const skipBnplNativeWrap =
-      bnplSkipNativeWrapEnv || phasedWsolBuy || (bnplPrefundMode && !twoStepSecond);
-    const halfPrice = params.itemPrice / 2n;
-    if (twoStepSecond) {
-      if (wrappedBeforePurchase < halfPrice) {
-        throw new HttpError(
-          422,
-          `BNPL modo dos pasos (BNPL_WSOL_TWO_STEP_UX): el ATA del comprador debe tener al menos itemPrice/2 ` +
-            `(${halfPrice.toString()} lamports) en WSOL tras phase=wrap. Saldo actual: ${wrappedBeforePurchase.toString()} lamports. ` +
-            `Completa phase=wrap o deposita WSOL antes de phase=buy.`,
-          "BNPL_WSOL_TWO_STEP_HALF_REQUIRED"
-        );
-      }
-    } else if (
+      bnplSkipNativeWrapEnv || phasedWsolBuy || bnplPrefundMode;
+    if (
       (bnplPrefundMode || phasedWsolBuy) &&
       wrappedBeforePurchase < params.itemPrice
     ) {
       const phasedHint = phasedWsolBuy
-        ? `Primero POST /merso-prepare-wsol-purchase con phase=wrap, o POST /merso-prepare-wsol-wrap con needAtLeastWsolLamports=itemPrice. `
+        ? `Primero POST /merso-prepare-wsol-purchase: phase=wrap (mitad con modo dos pasos), phase=wrap_topup hasta itemPrice, luego phase=buy. O POST /merso-prepare-wsol-wrap con needAtLeastWsolLamports=itemPrice. `
         : `Usa POST /merso-prepare-wsol-wrap con needAtLeastWsolLamports igual al itemPrice, o activa BNPL_INLINE_WSOL_WRAP=true en el servidor para incluir el wrap en esta misma firma. `;
       throw new HttpError(
         422,

@@ -40,7 +40,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
         "",
         "**Prefund WSOL:** `POST /merso-prepare-wsol-wrap` devuelve una transacción para que el comprador firme (SOL nativo → ATA WSOL); la API no mueve fondos sin firma. Sirve antes de `POST /merso-buy-item` en **UPFRONT** o **PNPL** cuando el mint es WSOL y el servidor está en modo prefund (`UPFRONT_INLINE_WSOL_WRAP` / `BNPL_INLINE_WSOL_WRAP` en false).",
         "",
-        "**WSOL en dos pasos (solo mint WSOL):** `POST /merso-prepare-wsol-purchase` con `phase=wrap` (mismo cuerpo que compra + `needAtLeastWsolLamports` implícito = `itemPrice`) y luego `phase=buy` para la tx de compra **sin** wrap nativo, **UPFRONT** o **PNPL**. Para SPL que no sea WSOL, sigue siendo `POST /merso-buy-item`.",
+        "**WSOL phased (solo mint WSOL):** `POST /merso-prepare-wsol-purchase` con `phase=wrap` (hasta `itemPrice` o mitad en PNPL con `BNPL_WSOL_TWO_STEP_UX` / `bnplWsolTwoStepUx`), opcional `phase=wrap_topup` hasta `itemPrice` completo, y `phase=buy` sin wrap nativo en esa firma. **UPFRONT** o **PNPL**. Otros SPL: `POST /merso-buy-item`.",
         "",
         "**Préstamos BNPL (campos extra):** si aplicas la migración `002_loan_onchain_snapshot`, las filas `loans` incluyen espejo on-chain de cuotas (`installments_remaining`, `unpayment_number`, `loan_completed_on_chain`), rellenado por listeners Anchor (`merso_bnpl_rwa`) y/o el worker `PaymentMonitor`. No forman parte del contrato HTTP hasta que la BD esté migrada.",
       ].join("\n"),
@@ -223,7 +223,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
           tags: ["BNPL"],
           summary: "WSOL: fase wrap o fase compra (UPFRONT o PNPL)",
           description:
-            "Solo si el mint de pago es **WSOL** (So111… o 9pan…). Mismo cuerpo base que `POST /merso-buy-item` más `phase`: `wrap` devuelve solo SOL nativo→ATA hasta `itemPrice`; `buy` arma la compra **sin** wrap en la misma transacción (ATA debe tener ya el WSOL). Para otros SPL usar siempre `/merso-buy-item`.",
+            "Solo si el mint de pago es **WSOL** (So111… o 9pan…). Mismo cuerpo base que `POST /merso-buy-item` más `phase`: `wrap` (SOL nativo→ATA), `wrap_topup` (PNPL modo dos pasos: completar hasta `itemPrice`), `buy` (compra **sin** wrap nativo en esa tx). Para otros SPL usar `/merso-buy-item`.",
           operationId: "postMersoPrepareWsolPurchase",
           security: [{ BearerAuth: [] }],
           requestBody: {
@@ -659,9 +659,9 @@ export function getOpenApiSpec(): Record<string, unknown> {
           properties: {
             phase: {
               type: "string",
-              enum: ["wrap", "buy"],
+              enum: ["wrap", "wrap_topup", "buy"],
               description:
-                "`wrap`: solo preparar WSOL en el ATA hasta itemPrice. `buy`: transacción de compra sin wrap nativo.",
+                "`wrap`: SOL nativo→ATA (hasta itemPrice o mitad en PNPL dos pasos). `wrap_topup`: completar ATA hasta itemPrice (solo PNPL dos pasos). `buy`: compra sin wrap nativo en esa tx.",
             },
             itemId: { type: "string" },
             itemPrice: { type: "string" },
@@ -670,6 +670,11 @@ export function getOpenApiSpec(): Record<string, unknown> {
             tokenAddress: { type: "string" },
             nonce: { type: "string" },
             tokenProgram: { type: "string" },
+            bnplWsolTwoStepUx: {
+              type: "boolean",
+              description:
+                "Opcional PNPL: activa modo dos pasos (wrap ~50 %, luego wrap_topup, luego buy sin SOL nativo en buy). Equivale a env `BNPL_WSOL_TWO_STEP_UX`.",
+            },
           },
         },
         MersoBuyItemPnplResponse: {
