@@ -4,6 +4,8 @@
  *
  * Uso (raíz del repo):
  *   npx ts-node scripts/test/utils/mint-spl-to-wallet.ts <mint> <owner_pubkey> <amount_u64>
+ *   npx ts-node scripts/test/utils/mint-spl-to-wallet.ts <mint> <owner_pda> <amount_u64> --allow-owner-off-curve
+ *     (ATA con owner PDA off-curve, p. ej. `pool_state` / `bnpl_state`.)
  */
 import * as anchor from "@coral-xyz/anchor";
 import { PublicKey } from "@solana/web3.js";
@@ -14,17 +16,19 @@ import { getScriptProvider } from "./provider";
 
 function usage(): void {
   console.error(
-    "Uso: npx ts-node scripts/test/utils/mint-spl-to-wallet.ts <mint> <owner_pubkey> <amount_u64>"
+    "Uso: npx ts-node scripts/test/utils/mint-spl-to-wallet.ts <mint> <owner_pubkey> <amount_u64> [--allow-owner-off-curve]"
   );
 }
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2).filter((a) => a.length > 0);
-  if (argv.length < 3) {
+  const allowOwnerOffCurve = argv.includes("--allow-owner-off-curve");
+  const pos = argv.filter((a) => !a.startsWith("--"));
+  if (pos.length < 3) {
     usage();
     process.exit(1);
   }
-  const [mintStr, ownerStr, amountStr] = argv;
+  const [mintStr, ownerStr, amountStr] = pos;
   const mint = new PublicKey(mintStr);
   const owner = new PublicKey(ownerStr);
   const amount = BigInt(amountStr.trim());
@@ -47,7 +51,7 @@ async function main(): Promise<void> {
     payer,
     mint,
     owner,
-    false,
+    allowOwnerOffCurve,
     "confirmed",
     undefined,
     tokenProgram
