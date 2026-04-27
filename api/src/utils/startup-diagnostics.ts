@@ -339,6 +339,9 @@ export async function logStartupDiagnostics(
 
   const alt = process.env.BNPL_PURCHASE_ALT_ADDRESS?.trim();
   line(`ALT v0 compra BNPL (BNPL_PURCHASE_ALT_ADDRESS): ${alt || "(no definido)"}`);
+  line(
+    "  Puntero por red: tabla `bnpl_alt_pointers` (migración 008) puede anular la pubkey anterior; sin fila se usa la env."
+  );
   const altUpfront = process.env.UPFRONT_PURCHASE_ALT_ADDRESS?.trim();
   line(
     `ALT v0 compra UPFRONT (UPFRONT_PURCHASE_ALT_ADDRESS): ${
@@ -376,9 +379,22 @@ export async function logStartupDiagnostics(
         : "(no configurada)")
     }`
   );
+  const autoRotRaw = process.env.BNPL_ALT_AUTO_ROTATE?.trim().toLowerCase() ?? "";
+  const rotOff = autoRotRaw === "0" || autoRotRaw === "false" || autoRotRaw === "no";
+  const rotOnExplicit =
+    autoRotRaw === "1" || autoRotRaw === "true" || autoRotRaw === "yes";
+  const rotOn = rotOff ? false : rotOnExplicit || (!autoRotRaw && autoOn);
+  line(
+    `BNPL ALT auto-rotación (256 filas → nueva cuenta ALT + puntero en BD): ${
+      rotOn ? "activo" : "off"
+    } (BNPL_ALT_AUTO_ROTATE; si no está definido, mismo criterio que auto-extend)`
+  );
   if (alt) {
     line(
-      "  ALT BNPL: si auto-extend está activo y faltan cuentas, cada /merso-buy-item hace extendLookupTable sobre la **misma** pubkey (no crea una ALT nueva)."
+      "  ALT BNPL: si auto-extend está activo y faltan cuentas, cada /merso-buy-item hace extendLookupTable sobre la **misma** pubkey hasta llenarla."
+    );
+    line(
+      "  Si auto-rotación está activo y la tabla está llena, la API crea una ALT nueva, la extiende con las cuentas del flujo y guarda la pubkey en `bnpl_alt_pointers`."
     );
     line(
       "  Compras rápidas: ejecuta una vez `npm run bnpl:rwa:alt-extend-flow -- <ALT>` (PURCHASE_ALT_* en .env) y deja BNPL_ALT_AUTO_EXTEND off en Heroku si la tabla ya está completa."

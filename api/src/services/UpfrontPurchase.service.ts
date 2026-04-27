@@ -62,6 +62,11 @@ import {
   BnplAltAutoExtendService,
   isBnplAltAutoExtendEnabled,
 } from "./BnplAltAutoExtend.service";
+import {
+  BnplAltRotationService,
+  isBnplAltAutoRotateEnabled,
+} from "./BnplAltRotation.service";
+import { resolveUpfrontAltPubkey } from "../utils/bnpl-purchase-alt-address";
 
 export type BuildUpfrontPurchaseParams = {
   companyId: string;
@@ -117,14 +122,15 @@ export class UpfrontPurchaseService {
    * Wrap en la misma firma: `UPFRONT_INLINE_WSOL_WRAP=true` (la wallet puede mostrar SOL nativo + WSOL).
    * Tests sin wrap: `UPFRONT_SKIP_NATIVE_WRAP=true`.
    * Dos pasos WSOL desde API: `POST /merso-prepare-wsol-purchase` con `phase=buy` pasa `wsolPhasedBuyWithoutNativeWrap` (sin wrap aunque INLINE=true).
-   * Si hay `UPFRONT_PURCHASE_ALT_ADDRESS` o `BNPL_PURCHASE_ALT_ADDRESS`: VersionedTransaction v0+ALT.
+   * ALT v0: `UPFRONT_PURCHASE_ALT_ADDRESS` (prioridad), si no puntero PostgreSQL `bnpl_alt_pointers`, si no `BNPL_PURCHASE_ALT_ADDRESS`.
+   * Auto-extend / rotación si tabla llena: mismas variables `BNPL_ALT_AUTO_EXTEND`, `BNPL_ALT_AUTO_ROTATE`, `BNPL_ALT_AUTHORITY_*` que BNPL (paridad).
    */
   static async buildUpfrontPurchaseTransaction(
     params: BuildUpfrontPurchaseParams
   ): Promise<BuildUpfrontPurchaseResult> {
+    const upfrontAltResolved = await resolveUpfrontAltPubkey(params.networkId);
     purchaseFlowInfo(
-      process.env.UPFRONT_PURCHASE_ALT_ADDRESS?.trim() ||
-        process.env.BNPL_PURCHASE_ALT_ADDRESS?.trim()
+      upfrontAltResolved
         ? "Inicio construcción tx upfront (v0 + ALT si hay env; si no, legacy)"
         : "Inicio construcción tx upfront (legacy sin ALT; muchas cuentas pueden requerir ALT)",
       PurchaseFlow.UPFRONT,
@@ -392,12 +398,10 @@ export class UpfrontPurchaseService {
 
     let altAcc: Awaited<ReturnType<typeof fetchLookupTable>> | undefined;
     let didAutoExtendAlt = false;
-    const altEnv =
-      process.env.UPFRONT_PURCHASE_ALT_ADDRESS?.trim() ||
-      process.env.BNPL_PURCHASE_ALT_ADDRESS?.trim();
+    const altEnv = upfrontAltResolved;
 
     if (altEnv) {
-      const altAddress = new PublicKey(altEnv);
+      let altAddress = new PublicKey(altEnv);
       const upfrontPurchaseAltKeys = dedupePubkeys([
         SystemProgram.programId,
         ids.master,
@@ -445,10 +449,34 @@ export class UpfrontPurchaseService {
             missing_total: missing.length,
           }
         );
-        await BnplAltAutoExtendService.ensureAddressesOnAlt({
-          altAddress,
-          missing,
-        });
+        try {
+          await BnplAltAutoExtendService.ensureAddressesOnAlt({
+            altAddress,
+            missing,
+          });
+        } catch (e) {
+          if (
+            e instanceof HttpError &&
+            e.code === "BNPL_ALT_FULL" &&
+            isBnplAltAutoRotateEnabled()
+          ) {
+            purchaseFlowInfo(
+              "ALT llena; rotación automática (nueva cuenta + puntero en BD; mismo criterio que BNPL)",
+              PurchaseFlow.UPFRONT,
+              "alt_auto_rotate",
+              {
+                previous_alt: altAddress.toBase58(),
+                network_id: params.networkId,
+              }
+            );
+            altAddress = await BnplAltRotationService.rotateBnplAlt({
+              networkId: params.networkId,
+              keysRequiredInAlt,
+            });
+          } else {
+            throw e;
+          }
+        }
         altAccLocal = await fetchAltUntilKeysPresent(
           altAddress,
           keysRequiredInAlt,
@@ -466,7 +494,7 @@ export class UpfrontPurchaseService {
             (isBnplAltAutoExtendEnabled()
               ? "Tras el auto-extend siguen faltando entradas. "
               : "Amplía la ALT manualmente o activa BNPL_ALT_AUTO_EXTEND + BNPL_ALT_AUTHORITY_KEYPAIR_*. ") +
-            `Variables: UPFRONT_PURCHASE_ALT_ADDRESS o BNPL_PURCHASE_ALT_ADDRESS. Cuentas faltantes:\n${list}`,
+            `Variables: UPFRONT_PURCHASE_ALT_ADDRESS, BNPL_PURCHASE_ALT_ADDRESS o puntero BD (bnpl_alt_pointers). Cuentas faltantes:\n${list}`,
           "UPFRONT_PURCHASE_ALT_INCOMPLETE"
         );
       }
@@ -564,7 +592,7 @@ export class UpfrontPurchaseService {
     if (serialized.length > 1232) {
       throw new HttpError(
         422,
-        `Transacción upfront ${serialized.length} bytes > 1232. Define UPFRONT_PURCHASE_ALT_ADDRESS o BNPL_PURCHASE_ALT_ADDRESS y extiende la ALT con las cuentas del flujo (paridad BNPL v0).`,
+        `Transacción upfront ${serialized.length} bytes > 1232. Define ALT (UPFRONT o BNPL env / puntero bnpl_alt_pointers) y extiende con las cuentas del flujo (paridad BNPL v0 + BNPL_ALT_* para auto-extend).`,
         "UPFRONT_TX_TOO_LARGE"
       );
     }

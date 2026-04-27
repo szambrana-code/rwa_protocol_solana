@@ -165,3 +165,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_upfront_kind
 
 CREATE INDEX IF NOT EXISTS idx_accounts_pubkey ON accounts (pubkey);
 CREATE INDEX IF NOT EXISTS idx_accounts_flow_network ON accounts (flow, network_id);
+
+-- Pubkey ALT BNPL activa por red (override de BNPL_PURCHASE_ALT_ADDRESS tras rotación automática).
+CREATE TABLE IF NOT EXISTS bnpl_alt_pointers (
+    network_id INTEGER PRIMARY KEY,
+    alt_pubkey VARCHAR(64) NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT (now() AT TIME ZONE 'UTC')
+);

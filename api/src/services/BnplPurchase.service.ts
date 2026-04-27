@@ -71,6 +71,11 @@ import {
   fetchLookupTable,
   keysMissingFromAlt,
 } from "../utils/purchase-address-lookup-table";
+import { requireBnplPurchaseAltPubkey } from "../utils/bnpl-purchase-alt-address";
+import {
+  BnplAltRotationService,
+  isBnplAltAutoRotateEnabled,
+} from "./BnplAltRotation.service";
 
 function validateItemPriceBnpl(itemPrice: bigint): void {
   if (itemPrice <= 0n) {
@@ -304,13 +309,8 @@ export class BnplPurchaseService {
       }
     );
 
-    const altStr = process.env.BNPL_PURCHASE_ALT_ADDRESS?.trim();
-    if (!altStr) {
-      throw new Error(
-        "Define BNPL_PURCHASE_ALT_ADDRESS (ALT extendida con las cuentas del flujo; ver scripts create-extend-alt-purchase-flow)."
-      );
-    }
-    const altAddress = new PublicKey(altStr);
+    const altStr = await requireBnplPurchaseAltPubkey(params.networkId);
+    let altAddress = new PublicKey(altStr);
 
     const relayer = loadRelayerKeypair();
     const executor = loadExecutorKeypair();
@@ -735,10 +735,34 @@ export class BnplPurchaseService {
           missing_total: missing.length,
         }
       );
-      await BnplAltAutoExtendService.ensureAddressesOnAlt({
-        altAddress,
-        missing,
-      });
+      try {
+        await BnplAltAutoExtendService.ensureAddressesOnAlt({
+          altAddress,
+          missing,
+        });
+      } catch (e) {
+        if (
+          e instanceof HttpError &&
+          e.code === "BNPL_ALT_FULL" &&
+          isBnplAltAutoRotateEnabled()
+        ) {
+          purchaseFlowInfo(
+            "ALT BNPL llena; rotación automática (nueva cuenta ALT + puntero en BD)",
+            PurchaseFlow.BNPL,
+            "alt_auto_rotate",
+            {
+              previous_alt: altAddress.toBase58(),
+              network_id: params.networkId,
+            }
+          );
+          altAddress = await BnplAltRotationService.rotateBnplAlt({
+            networkId: params.networkId,
+            keysRequiredInAlt,
+          });
+        } else {
+          throw e;
+        }
+      }
       altAcc = await fetchAltUntilKeysPresent(
         altAddress,
         keysRequiredInAlt,

@@ -14,6 +14,9 @@ import { PurchaseFlow } from "../utils/purchase-flow-log";
 
 const EXTEND_CHUNK = 30;
 
+/** Límite on-chain de `AddressLookupTab1e…`: no caben más filas por cuenta ALT. */
+const ADDRESS_LOOKUP_TABLE_MAX_ENTRIES = 256;
+
 function chunk<T>(arr: T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < arr.length; i += size) {
@@ -51,7 +54,7 @@ async function assertAuthorityOwnsAlt(
   altAddress: PublicKey,
   authority: PublicKey,
   commitment: Commitment
-): Promise<void> {
+): Promise<number> {
   const res = await connection.getAddressLookupTable(altAddress, { commitment });
   const metaAuth = res.value?.state.authority;
   if (!metaAuth) {
@@ -68,6 +71,7 @@ async function assertAuthorityOwnsAlt(
       "BNPL_ALT_AUTHORITY_MISMATCH"
     );
   }
+  return res.value!.state.addresses.length;
 }
 
 async function sendExtendChunk(params: {
@@ -119,12 +123,23 @@ export class BnplAltAutoExtendService {
 
     const connection = getConnection();
     const commitment = getCommitment();
-    await assertAuthorityOwnsAlt(
+    const entriesUsed = await assertAuthorityOwnsAlt(
       connection,
       altAddress,
       authority.publicKey,
       commitment
     );
+    if (entriesUsed + addresses.length > ADDRESS_LOOKUP_TABLE_MAX_ENTRIES) {
+      throw new HttpError(
+        503,
+        `La ALT ${altAddress.toBase58()} está llena (${entriesUsed}/${ADDRESS_LOOKUP_TABLE_MAX_ENTRIES} direcciones). ` +
+          `No se pueden añadir ${addresses.length} más (máximo ${ADDRESS_LOOKUP_TABLE_MAX_ENTRIES} por tabla en Solana). ` +
+          `Crea una ALT nueva con espacio libre, precárgala con todas las direcciones del flujo BNPL ` +
+          `(p. ej. npm run bnpl:rwa:alt-extend-flow -- <nueva_pubkey>), actualiza BNPL_PURCHASE_ALT_ADDRESS en Heroku ` +
+          `y desactiva BNPL_ALT_AUTO_EXTEND cuando la tabla ya esté completa.`,
+        "BNPL_ALT_FULL"
+      );
+    }
 
     const chunks = chunk(addresses, EXTEND_CHUNK);
     logger.info("BNPL ALT auto-extend: inicio", {
@@ -159,6 +174,18 @@ export class BnplAltAutoExtendService {
     } catch (e) {
       if (e instanceof HttpError) throw e;
       const msg = e instanceof Error ? e.message : String(e);
+      const lower = msg.toLowerCase();
+      if (
+        lower.includes("lookup table is full") ||
+        lower.includes("cannot contain more addresses")
+      ) {
+        throw new HttpError(
+          503,
+          `La ALT ${altAddress.toBase58()} está llena (programa AddressLookupTable on-chain). ` +
+            `Misma condición que BNPL_ALT_FULL: usa rotación automática o una ALT nueva.`,
+          "BNPL_ALT_FULL"
+        );
+      }
       logger.error("BNPL ALT auto-extend falló", e instanceof Error ? e : undefined, {
         alt: altAddress.toBase58(),
       });
