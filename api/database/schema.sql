@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS companies (
     default_token VARCHAR(64) NOT NULL,
     default_network_id INTEGER NOT NULL,
     default_payment_mode VARCHAR(32) NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'develop' CHECK (status IN ('develop', 'production', 'testing')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT (now() AT TIME ZONE 'UTC')
 );
 

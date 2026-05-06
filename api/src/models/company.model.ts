@@ -12,6 +12,7 @@ export type CompanyRow = {
   default_token: string;
   default_network_id: number;
   default_payment_mode: string;
+  status: "develop" | "production" | "testing";
   created_at: Date;
 };
 
