@@ -15,7 +15,7 @@ const LOG = "[RWA API][PaymentMonitor]";
 export type PaymentMonitorMode = "active" | "passive";
 
 /**
- * Sincroniza préstamos `confirmed` con la cuenta on-chain `BnplLoan` (cuotas, impagos, completado).
+ * Sincroniza préstamos `in_progress` con la cuenta on-chain `BnplLoan` (cuotas, impagos, completado).
  * Complementa el webhook Helius y `BlockchainEventService` cuando el RPC es la fuente de verdad.
  */
 export class PaymentMonitorService {
@@ -25,7 +25,7 @@ export class PaymentMonitorService {
     if (loans.length === 0) {
       /* En pasivo no spamear cada intervalo; en activo un debug ayuda a ver que el worker vive. */
       if (mode === "active") {
-        logger.debug(`${LOG} Sin préstamos confirmed para sincronizar (${mode})`);
+        logger.debug(`${LOG} Sin préstamos in_progress para sincronizar (${mode})`);
       }
       return;
     }

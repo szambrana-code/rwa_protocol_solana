@@ -62,7 +62,7 @@ export async function markUpfrontPurchaseConfirmed(
   const pool = getPool();
   await pool.query(
     `UPDATE upfront_purchases SET
-      status = 'confirmed',
+      status = 'done',
       purchase_tx_signature = $2,
       updated_at = (now() AT TIME ZONE 'UTC')
      WHERE item_sale_id = $1`,

@@ -871,7 +871,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
         LoanRow: {
           type: "object",
           description:
-            "Registro tabla `loans`. Estados habituales: `tx_built`, `submitted`, `confirmed`; tras cuotas/liquidación on-chain pueden aparecer `completed` o `liquidated` (migración 002 + listeners/workers).",
+            "Registro tabla `loans`. Estados habituales: `tx_built`, `submitted`, `in_progress`; tras cuotas/liquidación on-chain pueden aparecer `done` o `default` (impago / liquidación).",
           properties: {
             id: { type: "string", format: "uuid" },
             company_id: { type: "string", format: "uuid" },
@@ -888,7 +888,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
             status: {
               type: "string",
               description:
-                "Ciclo compra: tx_built → submitted → confirmed. Cierre: completed (cuotas saldadas) o liquidated (impagos).",
+                "Ciclo compra: tx_built → submitted → in_progress. Cierre: done (cuotas saldadas) o default (impagos / liquidación).",
             },
             purchase_tx_signature: { type: "string", nullable: true },
             installments_remaining: {

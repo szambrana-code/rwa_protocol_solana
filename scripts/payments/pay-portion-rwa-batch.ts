@@ -2,7 +2,7 @@
 /**
  * Adaptación del flujo Ethereum `scripts/payPortionRWA.ts` al protocolo RWA Solana.
  *
- * Recorre deployments → compañías por `default_network_id` → préstamos `status = 'confirmed'`
+ * Recorre deployments → compañías por `default_network_id` → préstamos `status = 'in_progress'`
  * y ejecuta `pay_rwa_portion_automatic` (executor = wallet Anchor, paridad relayer/cron).
  *
  * On-chain el programa ya registra impagos y liquida tras MAX_UNPAYMENTS (no hace falta

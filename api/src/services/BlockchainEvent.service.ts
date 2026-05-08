@@ -439,7 +439,7 @@ export class BlockchainEventService {
           unpayment_number: un,
           loan_completed_on_chain: true,
         };
-        await updateLoanOnChainSnapshot(loan.id, snap, "liquidated");
+        await updateLoanOnChainSnapshot(loan.id, snap, "default");
       });
 
       this.register(program, "bnplPauseSet", (ev) => {

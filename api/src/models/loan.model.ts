@@ -118,7 +118,7 @@ export function assertLoanRowCompatibleForPendingBuild(
       "LOAN_ALREADY_COMPLETED"
     );
   }
-  const closed = ["confirmed", "completed", "liquidated"];
+  const closed = ["in_progress", "done", "default"];
   if (closed.includes(existing.status)) {
     throw new HttpError(
       409,
@@ -261,8 +261,8 @@ export async function markLoanConfirmed(
     await insertLoanTransactionIfNew(loanId, networkId, signature);
   }
   await pool.query(
-    `UPDATE loans SET status = 'confirmed', purchase_tx_signature = $2, updated_at = (now() AT TIME ZONE 'UTC')
-     WHERE id = $1 AND status <> 'confirmed'`,
+    `UPDATE loans SET status = 'in_progress', purchase_tx_signature = $2, updated_at = (now() AT TIME ZONE 'UTC')
+     WHERE id = $1 AND status <> 'in_progress'`,
     [loanId, signature]
   );
 }
@@ -339,7 +339,7 @@ export type LoanOnChainSnapshot = {
 };
 
 /**
- * Persiste snapshot BnplLoan. Opcionalmente pasa `status` (p. ej. `completed`, `liquidated`).
+ * Persiste snapshot BnplLoan. Opcionalmente pasa `status` (p. ej. `done`, `default`).
  */
 export async function updateLoanOnChainSnapshot(
   loanId: string,
@@ -372,7 +372,7 @@ export async function updateLoanOnChainSnapshot(
       unpayment_number = $3,
       loan_completed_on_chain = $4,
       status = CASE
-        WHEN $4 = true AND status = 'confirmed' THEN 'completed'
+        WHEN $4 = true AND status = 'in_progress' THEN 'done'
         ELSE status
       END,
       updated_at = (now() AT TIME ZONE 'UTC')
@@ -386,12 +386,12 @@ export async function updateLoanOnChainSnapshot(
   );
 }
 
-/** Préstamos confirmados activos para sincronizar cuotas contra cuenta `BnplLoan` on-chain. */
+/** Préstamos en curso (`in_progress`) para sincronizar cuotas contra cuenta `BnplLoan` on-chain. */
 export async function listConfirmedLoansForSync(limit: number): Promise<LoanRow[]> {
   const pool = getPool();
   const { rows } = await pool.query<LoanRow>(
     `SELECT * FROM loans
-     WHERE status = 'confirmed'
+     WHERE status = 'in_progress'
      ORDER BY updated_at ASC
      LIMIT $1`,
     [limit]
@@ -408,7 +408,7 @@ export async function getLoanByIdAny(loanId: string): Promise<LoanRow | null> {
 }
 
 /**
- * Préstamos BNPL con compra ya confirmada on-chain (candidatos a cuotas).
+ * Préstamos BNPL con compra ya abierta on-chain (`in_progress`, candidatos a cuotas).
  * El estado “cerrado” se filtra mejor leyendo `BnplLoan.completed` en cadena.
  */
 export async function listConfirmedLoansByCompany(
@@ -417,7 +417,7 @@ export async function listConfirmedLoansByCompany(
   const pool = getPool();
   const { rows } = await pool.query<LoanRow>(
     `SELECT * FROM loans
-     WHERE company_id = $1 AND status = 'confirmed'
+     WHERE company_id = $1 AND status = 'in_progress'
      ORDER BY created_at ASC`,
     [companyId]
   );

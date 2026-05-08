@@ -106,7 +106,7 @@ export class PurchaseReconciliationService {
     await markLoanConfirmed(loan.id, signature);
     await linkBnplPurchaseTxToItemSale(loan.item_sale_id, loan.network_id, signature);
     purchaseFlowInfo(
-      "HTTP confirm: préstamo marcado confirmed en BD",
+      "HTTP confirm: préstamo marcado in_progress en BD",
       PurchaseFlow.BNPL,
       "http_confirm_ok",
       {

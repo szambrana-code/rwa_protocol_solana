@@ -133,7 +133,7 @@ export async function markItemSaleBnplPurchaseConfirmed(saleId: string): Promise
   const pool = getPool();
   await pool.query(
     `UPDATE item_sales SET
-      status = 'confirmed',
+      status = 'in_progress',
       current_payments = 1,
       paid_date = (now() AT TIME ZONE 'UTC')
      WHERE id = $1 AND type = 'PNPL'`,
