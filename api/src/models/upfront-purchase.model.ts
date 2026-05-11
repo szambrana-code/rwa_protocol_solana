@@ -1,5 +1,7 @@
 import { getPool } from "../config/database";
 
+/** Compra al contado: `tx_built` hasta confirmar; si `POST /merso-upfront-confirm` OK → `done` (antes completed/in_progress); si falla la confirmación, la fila sigue `tx_built`. No usa tabla `loans`. */
+
 export type UpfrontPurchaseInsertRow = {
   item_sale_id: string;
   used_digest_pda: string;

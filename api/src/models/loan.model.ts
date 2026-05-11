@@ -10,6 +10,22 @@ function isPgUniqueViolation(err: unknown): boolean {
   );
 }
 
+/** Alinea `item_sales` (PNPL) con el préstamo cuando pasa a `done` o `terminated`. */
+async function syncItemSaleStatusFromLoan(loanId: string): Promise<void> {
+  const pool = getPool();
+  await pool.query(
+    `UPDATE item_sales s SET status = l.status
+     FROM loans l
+     WHERE l.id = $1 AND s.id = l.item_sale_id AND l.status IN ('done', 'terminated')`,
+    [loanId]
+  );
+}
+
+/**
+ * Columna `loans.status` (BNPL): antiguos `confirmed`→`in_progress`, `completed`→`done`, `liquidated`→`terminated`;
+ * borrador `tx_built`; opcional `submitted`; `failed`/`cancelled` para reintentos; ver OpenAPI LoanRow.
+ * El flujo upfront no usa `loans`.
+ */
 export type LoanRow = {
   id: string;
   company_id: string;
@@ -118,7 +134,7 @@ export function assertLoanRowCompatibleForPendingBuild(
       "LOAN_ALREADY_COMPLETED"
     );
   }
-  const closed = ["in_progress", "done", "default"];
+  const closed = ["in_progress", "done", "terminated"];
   if (closed.includes(existing.status)) {
     throw new HttpError(
       409,
@@ -339,7 +355,7 @@ export type LoanOnChainSnapshot = {
 };
 
 /**
- * Persiste snapshot BnplLoan. Opcionalmente pasa `status` (p. ej. `done`, `default`).
+ * Persiste snapshot BnplLoan. Opcionalmente pasa `status` (p. ej. `done`, `terminated`).
  */
 export async function updateLoanOnChainSnapshot(
   loanId: string,
@@ -364,6 +380,7 @@ export async function updateLoanOnChainSnapshot(
         status,
       ]
     );
+    await syncItemSaleStatusFromLoan(loanId);
     return;
   }
   await pool.query(
@@ -384,6 +401,7 @@ export async function updateLoanOnChainSnapshot(
       snap.loan_completed_on_chain,
     ]
   );
+  await syncItemSaleStatusFromLoan(loanId);
 }
 
 /** Préstamos en curso (`in_progress`) para sincronizar cuotas contra cuenta `BnplLoan` on-chain. */

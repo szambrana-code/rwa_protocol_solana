@@ -119,7 +119,7 @@ export async function markItemSalePaidUpfront(saleId: string): Promise<void> {
   const pool = getPool();
   await pool.query(
     `UPDATE item_sales SET
-      status = 'paid_in_full',
+      status = 'done',
       paid_amount_token = total_price_token,
       current_payments = 1,
       paid_date = (now() AT TIME ZONE 'UTC')

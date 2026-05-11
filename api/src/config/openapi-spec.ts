@@ -871,7 +871,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
         LoanRow: {
           type: "object",
           description:
-            "Registro tabla `loans`. Estados habituales: `tx_built`, `submitted`, `in_progress`; tras cuotas/liquidación on-chain pueden aparecer `done` o `default` (impago / liquidación).",
+            "Tabla `loans` (solo BNPL). Estados: `tx_built` (borrador), `submitted` (tx enviada), `failed`/`cancelled` (reconstruir compra). Tras compra OK on-chain: `in_progress` (antes `confirmed`). Cierre: `done` (antes `completed`, préstamo saldado en cadena) o `terminated` (antes `liquidated`, impago). No aplica a upfront.",
           properties: {
             id: { type: "string", format: "uuid" },
             company_id: { type: "string", format: "uuid" },
@@ -888,7 +888,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
             status: {
               type: "string",
               description:
-                "Ciclo compra: tx_built → submitted → in_progress. Cierre: done (cuotas saldadas) o default (impagos / liquidación).",
+                "Flujo típico: tx_built → submitted → in_progress. Cierre: done (cuotas saldadas on-chain) o terminated (liquidación por impago). Reintentos: tx_built desde failed/cancelled.",
             },
             purchase_tx_signature: { type: "string", nullable: true },
             installments_remaining: {
@@ -906,7 +906,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
             loan_completed_on_chain: {
               type: "boolean",
               description:
-                "Si el préstamo está marcado `completed` en cadena. Requiere migración 002 (por defecto false).",
+                "Espejo del flag `BnplLoan.completed` en cadena (no es el valor de columna `status`, que usa `done`). Requiere migración 002 (por defecto false).",
             },
             created_at: { type: "string", format: "date-time" },
             updated_at: { type: "string", format: "date-time" },
