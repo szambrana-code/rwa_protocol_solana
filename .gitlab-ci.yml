@@ -1,60 +1,61 @@
-# Despliegue Heroku — API en api/ (Express RWA).
-#
-# Variables CI/CD obligatorias (GitLab → Settings → CI/CD → Variables):
-#   HEROKU_API_KEY  — API key de Heroku (masked, protected si aplica).
-#   HEROKU_GIT_APP  — nombre corto EXACTO de la app en Heroku Dashboard (pestaña Settings
-#                     → App name), p. ej. merso-rwa-sol-backend-dev
-#                     Sin https://, sin .git, sin espacios. Si falta o está vacía, el remote
-#                     queda https://git.heroku.com/.git y Heroku responde "Invalid path".
-#
-# Si una variable está marcada "Protected", solo existen en pipelines de ramas/tags protegidos.
-# Si el job corre en main pero la variable no es protected (o al revés), puede quedar vacía.
-
+# You can override the included template(s) by including variable overrides
+# SAST customization: https://docs.gitlab.com/ee/user/application_security/sast/#customizing-the-sast-settings
+# Secret Detection customization: https://docs.gitlab.com/user/application_security/secret_detection/pipeline/configure
+# Dependency Scanning customization: https://docs.gitlab.com/ee/user/application_security/dependency_scanning/#customizing-the-dependency-scanning-settings
+# Container Scanning customization: https://docs.gitlab.com/ee/user/application_security/container_scanning/#customizing-the-container-scanning-settings
+# Note that environment variables can be set in several places
+# See https://docs.gitlab.com/ee/ci/variables/#cicd-variable-precedence
 stages:
   - deploy
 
-# Comprueba que GitLab inyectó las variables (evita push a git.heroku.com/.git)
+  # Comprueba que GitLab inyectó las variables (evita push a git.heroku.com/.git)
 .heroku_deploy_env:
   before_script:
     - |
-      if [ -z "${HEROKU_GIT_APP:-}" ]; then
-        echo "ERROR: HEROKU_GIT_APP vacía o no definida."
-        echo "En GitLab: Settings → CI/CD → Variables → añade HEROKU_GIT_APP = nombre de la app Heroku (ej. merso-rwa-sol-backend-dev)."
-        echo "Comprueba también 'Protected': debe coincidir con si la rama del pipeline está protegida."
-        exit 1
-      fi
       if [ -z "${HEROKU_API_KEY:-}" ]; then
         echo "ERROR: HEROKU_API_KEY vacía o no definida."
         exit 1
       fi
-      echo "Heroku app (HEROKU_GIT_APP): ${HEROKU_GIT_APP}"
 
-deploy_dev:
-  extends: .heroku_deploy_env
-  tags:
-    - saas-linux-small-amd64
+
+
+deploy_test:
   stage: deploy
   except:
     - main
   script:
-    - echo "Deploy RWA API → Heroku (rama no main)..."
+    - echo "Deploying to Heroku DEV..."
+    - 'echo "API Key length: ${#HEROKU_API_KEY}"'
     - curl https://cli-assets.heroku.com/install.sh | sh
-    - git fetch --all --unshallow
+    - echo "Connecting to Heroku..."
+    - git fetch --all --unshallow || git fetch --all
     - git remote remove heroku || true
-    - git remote add heroku "https://heroku:${HEROKU_API_KEY}@git.heroku.com/${HEROKU_GIT_APP}.git"
-    - git push heroku HEAD:main --force
+    - git remote add heroku https://heroku:$HEROKU_API_KEY@git.heroku.com/merso-rwa-sol-backend-dev.git
+    - git push heroku HEAD:refs/heads/main --force
 
-deploy_prod:
-  extends: .heroku_deploy_env
-  tags:
-    - saas-linux-small-amd64
+deploy_dev:
   stage: deploy
   only:
     - main
   script:
-    - echo "Deploy RWA API → Heroku (rama main)..."
+    - echo "Deploying to Heroku STAGING..."
     - curl https://cli-assets.heroku.com/install.sh | sh
-    - git fetch --all --unshallow
+    - echo "Connecting to Heroku..."
+    - git fetch --all --unshallow || git fetch --all
     - git remote remove heroku || true
-    - git remote add heroku "https://heroku:${HEROKU_API_KEY}@git.heroku.com/${HEROKU_GIT_APP}.git"
+    - git remote add heroku https://heroku:$HEROKU_API_KEY@git.heroku.com/merso-rwa-sol-backend-staging.git
+    - git push heroku HEAD:refs/heads/main --force
+
+deploy_prod:
+  stage: deploy
+  only:
+    - main
+  when: manual
+  script:
+    - echo "Deploying to Heroku PROD..."
+    - curl https://cli-assets.heroku.com/install.sh | sh
+    - echo "Connecting to Heroku..."
+    - git fetch --all --unshallow || git fetch --all
+    - git remote remove heroku || true
+    - git remote add heroku https://heroku:$HEROKU_API_KEY@git.heroku.com/merso-rwa-sol-backend-pro.git
     - git push heroku HEAD:refs/heads/main --force
