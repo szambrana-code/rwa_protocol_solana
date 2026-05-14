@@ -24,6 +24,20 @@ export async function getOrCreateUserByWallet(
   return rows[0]!;
 }
 
+/** Wallet del usuario en el tenant de la compañía. */
+export async function getUserWalletForCompany(
+  companyId: string,
+  userId: string
+): Promise<string | null> {
+  const pool = getPool();
+  const { rows } = await pool.query<{ wallet_address: string }>(
+    "SELECT wallet_address FROM users WHERE id = $1 AND company_id = $2 LIMIT 1",
+    [userId, companyId]
+  );
+  const w = rows[0]?.wallet_address?.trim();
+  return w && w.length > 0 ? w : null;
+}
+
 /** Email real del usuario (excluye placeholder generado solo por wallet). */
 export async function getUserEmailForNotification(
   companyId: string,
