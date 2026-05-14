@@ -13,12 +13,14 @@ import { optionalRateLimit } from "./middleware/rateLimit.middleware";
 import adminRoutes from "./routes/admin.routes";
 import authRoutes from "./routes/auth.routes";
 import bnplRoutes from "./routes/bnpl.routes";
+import merchantWebhookW2Routes from "./routes/merchant-webhook-w2.routes";
 import loanRoutes from "./routes/loan.routes";
 import heliusWebhookRoutes from "./routes/helius-webhook.routes";
 import healthRoutes from "./routes/health.routes";
 import swaggerRoutes from "./routes/swagger.routes";
 import { PurchaseMonitorWorker } from "./workers/PurchaseMonitor.worker";
 import { PaymentMonitorWorker } from "./workers/PaymentMonitor.worker";
+import { MerchantReservationSweepWorker } from "./workers/MerchantReservationSweep.worker";
 import { BlockchainEventService } from "./services/BlockchainEvent.service";
 import { logger } from "./utils/logger";
 import { logStartupDiagnostics } from "./utils/startup-diagnostics";
@@ -115,6 +117,7 @@ app.get("/", (_req, res) => {
       mersoPrepareWsolPurchase: "/merso-prepare-wsol-purchase",
       mersoBnplConfirm: "/merso-bnpl-confirm",
       mersoUpfrontConfirm: "/merso-upfront-confirm",
+      setWebhookUrl: "/set-webhook-url (JWT compañía; Webhooks Web2)",
       getMasterStatus: "/get-master-status",
       userLoans: "/user-loans",
       loanById: "/loan/:id",
@@ -131,6 +134,7 @@ app.use(healthRoutes);
 app.use(heliusWebhookRoutes);
 app.use(authRoutes);
 app.use(bnplRoutes);
+app.use(merchantWebhookW2Routes);
 app.use(loanRoutes);
 app.use(adminRoutes);
 
@@ -212,6 +216,25 @@ async function start(): Promise<void> {
     } else {
       logger.info(
         "[RWA API] PurchaseMonitorWorker desactivado (ENABLE_PURCHASE_MONITOR distinto de true)"
+      );
+    }
+
+    const enableMerchantW2 = process.env.MERCHANT_WEBHOOK_W2_ENABLED === "true";
+    const merchantSweepParsed = Number(
+      process.env.MERCHANT_RESERVATION_SWEEP_INTERVAL_MS ?? "45000"
+    );
+    const merchantReservationSweepMs =
+      Number.isFinite(merchantSweepParsed) && merchantSweepParsed >= 5000
+        ? merchantSweepParsed
+        : 45_000;
+    if (enableMerchantW2) {
+      new MerchantReservationSweepWorker(merchantReservationSweepMs).start();
+      logger.info(
+        `[RWA API] MerchantReservationSweepWorker iniciado (intervalo ${merchantReservationSweepMs}ms) — TTL reservas item_id + webhooks Web2`
+      );
+    } else {
+      logger.info(
+        "[RWA API] MerchantReservationSweepWorker desactivado (MERCHANT_WEBHOOK_W2_ENABLED distinto de true)"
       );
     }
 

@@ -58,7 +58,12 @@ export function getOpenApiSpec(): Record<string, unknown> {
         description: "Consulta de préstamos y transacciones (paridad API BNPL)",
       },
       { name: "Admin", description: "Lectura on-chain / estado master" },
-      { name: "Webhooks", description: "Integración Helius" },
+      { name: "Webhooks", description: "Integración Helius (entrada on-chain)" },
+      {
+        name: "Webhooks comercio (Web2)",
+        description:
+          "Notificaciones HTTP salientes a la URL del comercio (modelo tipo Stripe). Activar con MERCHANT_WEBHOOK_W2_ENABLED=true; ver docs/webhook-comercio-reserva-item.md",
+      },
     ],
     paths: {
       "/health": {
@@ -128,7 +133,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
       },
       "/merso-buy-item": {
         post: {
-          tags: ["BNPL"],
+          tags: ["BNPL", "Webhooks comercio (Web2)"],
           summary: "Construir transacción de compra (BNPL o upfront)",
           description:
             "Requiere JWT `type: company`. Crea registro en BD y devuelve `transactionBase64` para firmar con la wallet del comprador (`userAddress`).",
@@ -167,7 +172,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
             },
             "422": {
               description:
-                "Sin despliegue en BD, ALT incompleta, UPFRONT+WSOL sin saldo wrapped previo (`UPFRONT_WSOL_PREFUND_REQUIRED` / `UPFRONT_INLINE_WSOL_WRAP`), BNPL+WSOL prefund (`BNPL_WSOL_PREFUND_REQUIRED` / `BNPL_INLINE_WSOL_WRAP`), u otros 422 de compra",
+                "Sin despliegue en BD, ALT incompleta, UPFRONT+WSOL sin saldo wrapped previo (`UPFRONT_WSOL_PREFUND_REQUIRED` / `UPFRONT_INLINE_WSOL_WRAP`), BNPL+WSOL prefund (`BNPL_WSOL_PREFUND_REQUIRED` / `BNPL_INLINE_WSOL_WRAP`), ítem reservado por otro checkout (`ITEM_ID_RESERVED` con MERCHANT_WEBHOOK_W2_ENABLED=true), u otros 422 de compra",
               content: errorContent(),
             },
             "500": {
@@ -269,10 +274,10 @@ export function getOpenApiSpec(): Record<string, unknown> {
       },
       "/merso-bnpl-confirm": {
         post: {
-          tags: ["BNPL"],
+          tags: ["BNPL", "Webhooks comercio (Web2)"],
           summary: "Confirmar compra BNPL on-chain",
           description:
-            "Verifica la transacción en Solana y marca el préstamo como confirmado.",
+            "Verifica la transacción en Solana y marca el préstamo como confirmado. Con `MERCHANT_WEBHOOK_W2_ENABLED=true`, antes valida reserva activa ligada a `loan_id` (`ITEM_ID_RESERVATION_INVALID` si falla).",
           operationId: "postMersoBnplConfirm",
           security: [{ BearerAuth: [] }],
           requestBody: {
@@ -301,14 +306,21 @@ export function getOpenApiSpec(): Record<string, unknown> {
               content: errorContent(),
             },
             "404": { description: "Préstamo no encontrado", content: errorContent() },
+            "422": {
+              description:
+                "Sin reserva Web2 activa para este préstamo o datos incoherentes (`ITEM_ID_RESERVATION_INVALID` con MERCHANT_WEBHOOK_W2_ENABLED=true); debe existir checkout previo vía POST /merso-buy-item",
+              content: errorContent(),
+            },
             "500": { description: "Error interno", content: errorContent() },
           },
         },
       },
       "/merso-upfront-confirm": {
         post: {
-          tags: ["BNPL"],
+          tags: ["BNPL", "Webhooks comercio (Web2)"],
           summary: "Confirmar compra upfront on-chain",
+          description:
+            "Verifica la transacción en Solana y marca la venta. Con `MERCHANT_WEBHOOK_W2_ENABLED=true`, antes valida reserva activa ligada a `item_sale_id` (`ITEM_ID_RESERVATION_INVALID` si falla).",
           operationId: "postMersoUpfrontConfirm",
           security: [{ BearerAuth: [] }],
           requestBody: {
@@ -338,6 +350,11 @@ export function getOpenApiSpec(): Record<string, unknown> {
             },
             "404": {
               description: "Venta o registro upfront no encontrado",
+              content: errorContent(),
+            },
+            "422": {
+              description:
+                "Sin reserva Web2 activa para esta venta o datos incoherentes (`ITEM_ID_RESERVATION_INVALID` con MERCHANT_WEBHOOK_W2_ENABLED=true); debe existir checkout previo vía POST /merso-buy-item",
               content: errorContent(),
             },
             "500": { description: "Error interno", content: errorContent() },
@@ -530,6 +547,45 @@ export function getOpenApiSpec(): Record<string, unknown> {
           },
         },
       },
+      "/set-webhook-url": {
+        post: {
+          tags: ["Webhooks comercio (Web2)"],
+          summary: "Configurar URL de webhook Web2 y rotar el secreto HMAC",
+          description:
+            "Requiere JWT `type: company`. Guarda `webhook_url` en la compañía y **sustituye** `webhook_secret` por un valor nuevo (hex) cuando `webhookUrl` no está vacío; la respuesta devuelve el secreto **una sola vez** (como Stripe). Si `webhookUrl` es cadena vacía, pone URL y secreto en NULL (desactiva envíos). Los POST salientes usan `generateWebhookSignature`: cabecera `X-Merso-Signature` con valor `timestamp,signature` (HMAC-SHA256 de `timestamp.payload` en UTF-8). Activar envíos: `MERCHANT_WEBHOOK_W2_ENABLED=true` en el servidor.",
+          operationId: "postSetWebhookUrl",
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/SetWebhookUrlRequest" },
+              },
+            },
+          },
+          responses: {
+            "200": {
+              description:
+                "URL actualizada. `webhookSecret` es el nuevo plano solo en esta respuesta (o null si desactivaste).",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/SetWebhookUrlResponse" },
+                },
+              },
+            },
+            "400": {
+              description: "Cuerpo inválido (falta webhookUrl o URL mal formada)",
+              content: errorContent(),
+            },
+            "403": {
+              description: "Token de compañía requerido",
+              content: errorContent(),
+            },
+            "404": { description: "Compañía no encontrada", content: errorContent() },
+            "500": { description: "Error interno", content: errorContent() },
+          },
+        },
+      },
     },
     components: {
       securitySchemes: {
@@ -575,6 +631,39 @@ export function getOpenApiSpec(): Record<string, unknown> {
                 token: { type: "string" },
                 expires_at: { type: "string", format: "date-time" },
               },
+            },
+          },
+        },
+        SetWebhookUrlRequest: {
+          type: "object",
+          description:
+            "Incluye `webhookUrl` **o** `webhook_url` (al menos uno debe estar presente en el JSON).",
+          properties: {
+            webhookUrl: {
+              type: "string",
+              description:
+                "URL HTTPS (o http en dev) donde la API hará POST con eventos Web2. Cadena vacía desactiva webhook y borra el secreto.",
+            },
+            webhook_url: {
+              type: "string",
+              description: "Mismo significado que `webhookUrl` (snake_case).",
+            },
+          },
+        },
+        SetWebhookUrlResponse: {
+          type: "object",
+          properties: {
+            success: { type: "boolean", example: true },
+            webhookUrl: {
+              type: "string",
+              nullable: true,
+              description: "NULL si se desactivó el webhook.",
+            },
+            webhookSecret: {
+              type: "string",
+              nullable: true,
+              description:
+                "Secreto plano nuevo solo en esta respuesta; verificar cabecera `X-Merso-Signature` = `timestamp,signature` (ver `generateWebhookSignature`). NULL si desactivaste.",
             },
           },
         },

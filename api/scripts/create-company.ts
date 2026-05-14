@@ -16,6 +16,8 @@
  *   --password <plana>    (columna companies.password, bcrypt en BD; si no: aleatorio mostrado)
  *   --payment-mode PNPL|UPFRONT  (por defecto PNPL)
  *   --spread <int>        (por defecto 0)
+ *   --webhook-url <https://…>  Webhooks Web2 (MERCHANT_WEBHOOK_W2_ENABLED); opcional
+ *   --webhook-secret <plano>   Si omites y pusiste --webhook-url, se genera y se muestra una vez
  *   --append-keys         añade { "<uuid>": "<api_key_plana>" } a `api/.api-keys.json`
  *   --dry-run             solo valida y muestra lo que insertaría
  */
@@ -129,6 +131,26 @@ async function main(): Promise<void> {
   const apiKeyHash = bcrypt.hashSync(apiKeyPlain, BCRYPT_ROUNDS);
   const passwordHash = bcrypt.hashSync(passwordPlain, BCRYPT_ROUNDS);
 
+  const MAX_WEBHOOK_URL_LEN = 2048;
+  const hasWebhookUrlArg = typeof args.webhook_url === "string";
+  const webhookUrlTrim = hasWebhookUrlArg ? (args.webhook_url as string).trim() : "";
+  const webhookUrl: string | null =
+    hasWebhookUrlArg && webhookUrlTrim.length > 0 ? webhookUrlTrim : null;
+  if (webhookUrl && webhookUrl.length > MAX_WEBHOOK_URL_LEN) {
+    throw new Error(`webhook_url demasiado largo (máx. ${MAX_WEBHOOK_URL_LEN})`);
+  }
+
+  const hasWebhookSecretArg = typeof args.webhook_secret === "string";
+  let webhookSecretPlain: string | null = null;
+  let webhookSecretGenerated = false;
+  if (hasWebhookSecretArg) {
+    const s = (args.webhook_secret as string).trim();
+    webhookSecretPlain = s === "" ? null : s;
+  } else if (webhookUrl) {
+    webhookSecretPlain = randomHex(32);
+    webhookSecretGenerated = true;
+  }
+
   const dryRun = args.dry_run === true;
 
   if (dryRun) {
@@ -143,6 +165,12 @@ async function main(): Promise<void> {
       api_key_plain: "(generada o --api-key)",
       jwt_secret: "(generado o --jwt-secret)",
       password: "(bcrypt en BD)",
+      webhook_url: webhookUrl,
+      webhook_secret: webhookSecretPlain
+        ? webhookSecretGenerated
+          ? "(se generará al insertar)"
+          : "(proporcionado por --webhook-secret)"
+        : null,
     });
     return;
   }
@@ -169,8 +197,9 @@ async function main(): Promise<void> {
     const { rows } = await pool.query<{ id: string }>(
       `INSERT INTO companies (
         name, wallet_address, jwt_secret, email, password, api_key,
-        spread, default_token, default_network_id, default_payment_mode
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        spread, default_token, default_network_id, default_payment_mode,
+        webhook_url, webhook_secret
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
       RETURNING id`,
       [
         name,
@@ -183,6 +212,8 @@ async function main(): Promise<void> {
         defaultToken,
         defaultNetworkId,
         paymentRaw,
+        webhookUrl,
+        webhookSecretPlain,
       ]
     );
 
@@ -195,6 +226,18 @@ async function main(): Promise<void> {
     );
     if (!args.password || typeof args.password !== "string") {
       console.log(`  password (plana generada, columna companies): ${passwordPlain}`);
+    }
+    if (webhookUrl) {
+      console.log(`  webhook_url: ${webhookUrl}`);
+    }
+    if (webhookSecretPlain && webhookSecretGenerated) {
+      console.log(
+        `  webhook_secret (plana, guárdala en tu receptor HMAC): ${webhookSecretPlain}`
+      );
+    } else if (webhookSecretPlain && hasWebhookSecretArg) {
+      console.log(
+        "  webhook_secret: guardado (valor pasado por --webhook-secret, no se repite)."
+      );
     }
 
     if (args.append_keys === true) {

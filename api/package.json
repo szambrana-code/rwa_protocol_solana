@@ -27,6 +27,7 @@
     "script:test-api": "bash scripts/test-api-rwa.sh",
     "script:api-context": "ts-node scripts/get-api-context.ts",
     "script:create-company": "ts-node scripts/create-company.ts",
+    "script:update-company-webhook-w2": "ts-node scripts/update-company-webhook-w2.ts",
     "script:update-company-status": "ts-node scripts/update-company-status.ts",
     "script:verify-loan-pda": "ts-node scripts/verify-loan-pda.ts",
     "script:verify-helius": "ts-node scripts/verify-helius-webhook-env.ts"

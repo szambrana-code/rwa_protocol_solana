@@ -23,6 +23,7 @@ import { getLoanByIdForCompany } from "../models/loan.model";
 import { getItemSaleByIdForCompany } from "../models/item-sale.model";
 import { isWrappedNativeSolMint } from "../utils/native-sol-wrap";
 import { loadMersoPurchaseBuildContext } from "./merso-purchase-load-context";
+import { MerchantReservationW2Service } from "../services/MerchantReservationW2.service";
 
 export class BnplController {
   static async mersoBuyItem(req: Request, res: Response): Promise<void> {
@@ -40,6 +41,11 @@ export class BnplController {
         body: req.body as Record<string, unknown>,
       });
       purchaseFlowForErrors = ctx.purchaseFlowForErrors;
+
+      await MerchantReservationW2Service.assertNoActiveReservationOrThrow(
+        companyId,
+        String(ctx.itemIdBn)
+      );
 
       purchaseFlowInfo(
         "POST /merso-buy-item aceptado; armando transacción",
@@ -70,6 +76,13 @@ export class BnplController {
           itemMint: ctx.itemMint,
           itemPrice: ctx.itemPriceBn,
           nonce: ctx.nonceBn,
+        });
+        await MerchantReservationW2Service.insertReservationAfterBuyItemSuccess({
+          companyId,
+          ctx,
+          itemSaleId: result.itemSaleId,
+          loanId: null,
+          paymentMode: "UPFRONT",
         });
         res.json({
           success: true,
@@ -141,6 +154,13 @@ export class BnplController {
         tokenProgram: ctx.tokenProgram,
       });
 
+      await MerchantReservationW2Service.insertReservationAfterBuyItemSuccess({
+        companyId,
+        ctx,
+        itemSaleId: result.itemSaleId,
+        loanId: result.loanId,
+        paymentMode: "PNPL",
+      });
       res.json({
         success: true,
         paymentMode: "PNPL",
@@ -640,11 +660,20 @@ export class BnplController {
       }
     );
     try {
+      await MerchantReservationW2Service.assertActiveReservationForUpfrontConfirmOrThrow(
+        companyId,
+        itemSaleId
+      );
       await UpfrontConfirmationService.confirmPurchase(
         itemSaleId,
         companyId,
         signature
       );
+      await MerchantReservationW2Service.onPurchaseConfirmed({
+        companyId,
+        itemSaleId,
+        loanId: null,
+      });
       const sale = await getItemSaleByIdForCompany(itemSaleId, companyId);
       const company = await getCompanyById(companyId);
       if (sale && company) {
@@ -685,6 +714,17 @@ export class BnplController {
             message: err.message,
           }
         );
+        void MerchantReservationW2Service.onConfirmHttpError({
+          companyId,
+          mode: "UPFRONT",
+          itemSaleId,
+        }).catch((e) =>
+          logger.error(
+            "merchantReservationW2 upfront confirm error",
+            e instanceof Error ? e : new Error(String(e)),
+            { item_sale_id: itemSaleId }
+          )
+        );
         res.status(err.statusCode).json({ error: err.message, code: err.code });
         return;
       }
@@ -721,8 +761,19 @@ export class BnplController {
       }
     );
     try {
+      await MerchantReservationW2Service.assertActiveReservationForBnplConfirmOrThrow(
+        companyId,
+        loanId
+      );
       await PurchaseReconciliationService.confirmPurchase(loanId, companyId, signature);
       const loan = await getLoanByIdForCompany(loanId, companyId);
+      if (loan?.item_sale_id) {
+        await MerchantReservationW2Service.onPurchaseConfirmed({
+          companyId,
+          itemSaleId: loan.item_sale_id,
+          loanId: loan.id,
+        });
+      }
       const company = await getCompanyById(companyId);
       if (loan && company) {
         const to = await getUserEmailForNotification(companyId, loan.user_id);
@@ -763,6 +814,17 @@ export class BnplController {
             message: err.message,
             loan_id: loanId,
           }
+        );
+        void MerchantReservationW2Service.onConfirmHttpError({
+          companyId,
+          mode: "PNPL",
+          loanId,
+        }).catch((e) =>
+          logger.error(
+            "merchantReservationW2 bnpl confirm error",
+            e instanceof Error ? e : new Error(String(e)),
+            { loan_id: loanId }
+          )
         );
         res.status(err.statusCode).json({ error: err.message, code: err.code });
         return;

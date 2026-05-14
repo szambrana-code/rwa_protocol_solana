@@ -16,6 +16,11 @@ import {
 import { bn, parseU16, parseU64, pickMethod } from "./common";
 import { printOperationResult } from "../utils/limit-script-print";
 
+/**
+ * Cliente: `add_new_customer` (merso_bnpl_rwa).
+ * Firmante: owner/admin del master (ADMIN_WALLET / SIGNER_WALLET / ANCHOR_WALLET).
+ * Idempotente: si el PDA `customer_config` ya existe (o simulación "already in use"), omite y muestra datos.
+ */
 async function main(): Promise<void> {
   const [customerStr, firstMintStr, feeBpsStr, dailyStr, maxUserStr] =
     process.argv.slice(2);
@@ -38,24 +43,32 @@ async function main(): Promise<void> {
   const bnplState = bnplStatePda(bnpl.programId);
   const bnplCustomerConfig = customerConfigPda(bnpl.programId, customer);
 
+  const MIN_BNPL_CUSTOMER_CONFIG = 8 + 32 + 2 + 1;
+
   const existingBnplCfg = await provider.connection.getAccountInfo(
     bnplCustomerConfig,
     "confirmed"
   );
-  if (existingBnplCfg && existingBnplCfg.data.length > 0) {
-    console.log(
-      "ℹ️  Ya existe `customer_config` de BNPL para este customer (PDA ya inicializada)."
+  if (
+    existingBnplCfg &&
+    existingBnplCfg.data.length >= MIN_BNPL_CUSTOMER_CONFIG
+  ) {
+    if (!existingBnplCfg.owner.equals(bnpl.programId)) {
+      throw new Error(
+        `El PDA ${bnplCustomerConfig.toBase58()} tiene datos pero owner ${existingBnplCfg.owner.toBase58()} ≠ programa BNPL ${bnpl.programId.toBase58()}.`
+      );
+    }
+    const cfg = await (bnpl.account as any).customerConfig.fetch(
+      bnplCustomerConfig
     );
-    console.log("   PDA:", bnplCustomerConfig.toBase58());
     console.log(
-      "   `add_new_customer` usa `init` en esa cuenta: no puedes ejecutarlo dos veces para el mismo comercio."
+      "ℹ️  Ya existe `customer_config` de BNPL para este comercio; no hace falta volver a ejecutar add_new_customer."
     );
-    console.log(
-      "   Si necesitas otro mint permitido: `add-customer-allowed-mint.ts`. Si es prueba en localnet, usa otro `customer_wallet` o reinicia el validador."
-    );
+    console.log("   Si necesitas otro mint: `add-customer-allowed-mint.ts`.");
     printOperationResult("add_new_customer (omitido — ya registrado)", null, {
       customer: customer.toBase58(),
       customerConfigBnpl: bnplCustomerConfig.toBase58(),
+      customerConfig: cfg,
     });
     return;
   }
@@ -65,39 +78,76 @@ async function main(): Promise<void> {
     "addNewCustomer",
     "add_new_customer"
   );
-  const tx = await addNewCustomerIx(
-    customer,
-    firstMint,
-    feeBps,
-    bn(customerDaily),
-    bn(maximumUser)
-  )
-    .accounts({
-      authority: provider.wallet.publicKey,
-      mersoMasterProgram: master.programId,
-      masterState: masterStatePda(master.programId),
-      rolesState: rolesStatePda(master.programId),
-      bnplState,
-      limitsProgram: limits.programId,
-      bnplCustomerRelation: bnplCustomerRelationPda(
-        limits.programId,
+  let txSig: string;
+  try {
+    txSig = await addNewCustomerIx(
+      customer,
+      firstMint,
+      feeBps,
+      bn(customerDaily),
+      bn(maximumUser)
+    )
+      .accounts({
+        authority: provider.wallet.publicKey,
+        mersoMasterProgram: master.programId,
+        masterState: masterStatePda(master.programId),
+        rolesState: rolesStatePda(master.programId),
         bnplState,
-        customer
-      ),
-      limitsCustomerConfig: customerConfigPda(limits.programId, customer),
-      customerConfig: customerConfigPda(bnpl.programId, customer),
-      firstMintAccount: firstMint,
-      customerAllowedMint: customerAllowedMintPda(
-        bnpl.programId,
-        customer,
-        firstMint
-      ),
-      systemProgram: SystemProgram.programId,
-    })
-    .rpc();
+        limitsProgram: limits.programId,
+        bnplCustomerRelation: bnplCustomerRelationPda(
+          limits.programId,
+          bnplState,
+          customer
+        ),
+        limitsCustomerConfig: customerConfigPda(limits.programId, customer),
+        customerConfig: customerConfigPda(bnpl.programId, customer),
+        firstMintAccount: firstMint,
+        customerAllowedMint: customerAllowedMintPda(
+          bnpl.programId,
+          customer,
+          firstMint
+        ),
+        systemProgram: SystemProgram.programId,
+      })
+      .rpc();
+  } catch (e: unknown) {
+    const logs =
+      e && typeof e === "object" && "transactionLogs" in e
+        ? (e as { transactionLogs?: string[] }).transactionLogs
+        : undefined;
+    const joined = logs?.join("\n") ?? "";
+    if (/already in use/i.test(joined)) {
+      console.log(
+        "ℹ️  PDA customer_config (o cuenta `init` relacionada) ya ocupada. Leyendo BNPL on-chain…"
+      );
+      try {
+        const cfg = await (bnpl.account as any).customerConfig.fetch(
+          bnplCustomerConfig
+        );
+        printOperationResult(
+          "add_new_customer (omitido — ya registrado)",
+          null,
+          {
+            customer: customer.toBase58(),
+            customerConfigBnpl: bnplCustomerConfig.toBase58(),
+            customerConfig: cfg,
+          }
+        );
+      } catch (inner: unknown) {
+        const msg = inner instanceof Error ? inner.message : String(inner);
+        throw new Error(
+          `Simulación "already in use" pero no se pudo leer customer_config en ${bnplCustomerConfig.toBase58()}: ${msg}. ` +
+            `Revisa logs de la tx o que el primer mint / PDAs coincidan con el despliegue.`
+        );
+      }
+      return;
+    }
+    throw e;
+  }
 
+  console.log("Firma add_new_customer:", txSig);
   console.log("✅ add_new_customer OK");
-  printOperationResult("add_new_customer", tx, {
+  printOperationResult("add_new_customer", txSig, {
     customer: customer.toBase58(),
     firstMint: firstMint.toBase58(),
     feeBps1000: feeBps,
