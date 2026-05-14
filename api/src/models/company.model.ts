@@ -14,6 +14,10 @@ export type CompanyRow = {
   default_payment_mode: string;
   status: "develop" | "production" | "testing";
   created_at: Date;
+  /** URL del comercio para POST salientes (webhooks Web2); ver MERCHANT_WEBHOOK_W2_ENABLED. */
+  webhook_url?: string | null;
+  /** Secreto para firmar/validar payloads (HMAC + cabeceras); opcional. */
+  webhook_secret?: string | null;
 };
 
 export async function getCompanyById(companyId: string): Promise<CompanyRow | null> {
@@ -45,4 +49,16 @@ export async function listCompaniesByNetworkId(
     [networkId]
   );
   return rows;
+}
+
+/** Webhooks salientes Web2 (MERCHANT_WEBHOOK_W2_ENABLED). */
+export async function updateCompanyMerchantWebhookSettings(
+  companyId: string,
+  params: { webhookUrl: string | null; webhookSecret: string | null }
+): Promise<void> {
+  const pool = getPool();
+  await pool.query(
+    `UPDATE companies SET webhook_url = $1, webhook_secret = $2 WHERE id = $3`,
+    [params.webhookUrl, params.webhookSecret, companyId]
+  );
 }

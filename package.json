@@ -86,6 +86,7 @@
     "wallets:roles:airdrop": "ts-node scripts/utils/PreConfigLocalnet/airdrop-roles-localnet.ts",
     "wallet:init-devnet": "ts-node scripts/utils/init-wallets-devnet.ts",
     "rwa:preconfig-purchase-e2e": "ts-node scripts/utils/preconfig-rwa-purchase-e2e.ts",
+    "start-atlas:onchain-register": "bash scripts/utils/start-atlas-onchain-register.sh",
     "wallets:balances-devnet": "ts-node scripts/utils/show-devnet-wallet-balances.ts",
     "wallets:fund-devnet-from-owner": "ts-node scripts/utils/fund-devnet-wallets-from-owner.ts",
     "demo:sol-to-usdc": "ts-node scripts/utils/demo-sol-to-usdc.ts",

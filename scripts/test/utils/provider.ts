@@ -2,7 +2,8 @@
  * Provider Anchor para scripts RWA (localnet / devnet vía ANCHOR_PROVIDER_URL).
  *
  * - Por defecto: `ANCHOR_WALLET` o `wallets/localnet/roles/owner.json` (ver env.ts).
- * - Override de firmante: `SIGNER_WALLET=/ruta/a/keypair.json`
+ * - Firmante admin/owner para CPI (add-new-customer, allowed-mint, etc.):
+ *   `ADMIN_WALLET` → si no, `SIGNER_WALLET` → si no, `ANCHOR_WALLET` (ruta a keypair JSON).
  */
 import * as anchor from "@coral-xyz/anchor";
 import {
@@ -186,15 +187,22 @@ export async function getProvider(): Promise<anchor.AnchorProvider> {
 }
 
 /**
- * Firmante explícito para scripts (owner/admin al pausar con roles, etc.).
- * Prioridad: SIGNER_WALLET > ANCHOR_WALLET.
+ * Firmante explícito para scripts (owner/admin en master: add-new-customer, mints, ALT, etc.).
+ * Prioridad: ADMIN_WALLET > SIGNER_WALLET > ANCHOR_WALLET.
  */
 export async function getScriptProvider(): Promise<anchor.AnchorProvider> {
   const connection = await getConnection();
-  const signerPath =
-    process.env.SIGNER_WALLET?.trim() || process.env.ANCHOR_WALLET!;
+  const admin = process.env.ADMIN_WALLET?.trim();
+  const signer = process.env.SIGNER_WALLET?.trim();
+  const anchorW = process.env.ANCHOR_WALLET!;
+  const signerPath = admin || signer || anchorW;
+  const source = admin
+    ? "ADMIN_WALLET"
+    : signer
+    ? "SIGNER_WALLET"
+    : "ANCHOR_WALLET";
   const kp = loadKeypairFromFile(expandWalletPath(signerPath));
-  console.log("Wallet (script):", kp.publicKey.toBase58());
+  console.log(`Wallet (script, ${source}):`, kp.publicKey.toBase58());
   await ensureSignerFundedIfLocal(connection, kp.publicKey);
   return getProviderForKeypair(kp, connection);
 }
