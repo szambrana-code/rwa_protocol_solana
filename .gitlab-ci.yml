@@ -14,6 +14,7 @@ deploy_test:
     - main
   script:
     - echo "Deploying to Heroku DEV..."
+    - echo "API Key length: ${#HEROKU_API_KEY}"
     - curl https://cli-assets.heroku.com/install.sh | sh
     - echo "Connecting to Heroku..."
     - git fetch --all --unshallow || git fetch --all
