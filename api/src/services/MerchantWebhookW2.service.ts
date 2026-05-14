@@ -33,7 +33,7 @@ export async function deliverMerchantW2Webhook(params: {
       }
     );
   }
-
+  //TODO: validate the webhook URL
   const timeoutMs = merchantWebhookRequestTimeoutMs();
   const attempt = async (): Promise<Response> => {
     return fetch(webhookUrl, {
