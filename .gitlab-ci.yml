@@ -19,7 +19,7 @@ deploy_test:
     - echo "Connecting to Heroku..."
     - git fetch --all --unshallow || git fetch --all
     - git remote remove heroku || true
-    - git remote add heroku https://heroku:$HEROKU_API_KEY@git.heroku.com/merso-rwa-sol-backend-dev.git
+    - git remote add heroku "https://heroku:${HEROKU_API_KEY}@git.heroku.com/merso-rwa-sol-backend-dev.git
     - git push heroku HEAD:refs/heads/main --force
 
 deploy_dev:
@@ -32,7 +32,7 @@ deploy_dev:
     - echo "Connecting to Heroku..."
     - git fetch --all --unshallow || git fetch --all
     - git remote remove heroku || true
-    - git remote add heroku https://heroku:$HEROKU_API_KEY@git.heroku.com/merso-rwa-sol-backend-staging.git
+    - git remote add heroku "https://heroku:${HEROKU_API_KEY}@git.heroku.com/merso-rwa-sol-backend-staging.git
     - git push heroku HEAD:refs/heads/main --force
 
 deploy_prod:
@@ -46,5 +46,5 @@ deploy_prod:
     - echo "Connecting to Heroku..."
     - git fetch --all --unshallow || git fetch --all
     - git remote remove heroku || true
-    - git remote add heroku https://heroku:$HEROKU_API_KEY@git.heroku.com/merso-rwa-sol-backend-pro.git
+    - git remote add heroku "https://heroku:${HEROKU_API_KEY}@git.heroku.com/merso-rwa-sol-backend-pro.git
     - git push heroku HEAD:refs/heads/main --force
