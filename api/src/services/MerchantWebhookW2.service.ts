@@ -24,7 +24,7 @@ export async function deliverMerchantW2Webhook(params: {
   };
   const secret = webhookSecret?.trim();
   if (secret) {
-    headers["X-Merso-Signature"] = generateWebhookSignature(rawBody, secret);
+    headers["X-Webhook-Signature"] = generateWebhookSignature(rawBody, secret);
   } else {
     logger.warn(
       `${LOG} Entrega sin webhook_secret (solo TLS); conviene configurar secreto`,
