@@ -8,7 +8,7 @@ const LOG = "[merchant-w2-webhook]";
 export type MerchantW2Payload = Record<string, unknown>;
 
 /**
- * POST JSON a la URL del comercio. Con secreto: cabecera `X-Merso-Signature` = salida de
+ * POST JSON a la URL del comercio. Con secreto: cabecera `X-Webhook-Signature` = salida de
  * {@link generateWebhookSignature} (`timestamp,signature`, mismo criterio que Stripe / repo hermano).
  */
 export async function deliverMerchantW2Webhook(params: {
@@ -33,7 +33,7 @@ export async function deliverMerchantW2Webhook(params: {
       }
     );
   }
-  //TODO: validate the webhook URL
+
   const timeoutMs = merchantWebhookRequestTimeoutMs();
   const attempt = async (): Promise<Response> => {
     return fetch(webhookUrl, {

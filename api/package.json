@@ -30,7 +30,8 @@
     "script:update-company-webhook-w2": "ts-node scripts/update-company-webhook-w2.ts",
     "script:update-company-status": "ts-node scripts/update-company-status.ts",
     "script:verify-loan-pda": "ts-node scripts/verify-loan-pda.ts",
-    "script:verify-helius": "ts-node scripts/verify-helius-webhook-env.ts"
+    "script:verify-helius": "ts-node scripts/verify-helius-webhook-env.ts",
+    "script:test-merchant-webhook-w2": "ts-node scripts/test-merchant-webhook-w2-client.ts"
   },
   "keywords": [
     "rwa",
