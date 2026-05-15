@@ -156,6 +156,11 @@ export type StartupDiagnosticsOptions = {
   paymentMonitorPassive: boolean;
   enablePurchaseMonitor: boolean;
   purchaseMonitorIntervalMs: number;
+  /** Webhooks HTTP salientes al comercio + reserva `item_id` (MERCHANT_WEBHOOK_W2_ENABLED). */
+  enableMerchantWebhookW2: boolean;
+  merchantReservationTtlMs: number;
+  merchantReservationSweepIntervalMs: number;
+  merchantWebhookRequestTimeoutMs: number;
 };
 
 export async function logStartupDiagnostics(
@@ -456,6 +461,36 @@ export async function logStartupDiagnostics(
   );
   const wh = process.env.HELIUS_WEBHOOK_SECRET?.trim();
   line(`  Webhook Helius (HELIUS_WEBHOOK_SECRET): ${wh ? "definido" : "no definido"}`);
+
+  line("— Webhooks comercio Web2 (HTTP saliente, reserva item_id) —");
+  if (!opts.enableMerchantWebhookW2) {
+    line("  Desactivado: MERCHANT_WEBHOOK_W2_ENABLED distinto de true");
+    line(
+      "  Sin reservas en BD ni eventos item.reserved / item.purchased / item.released hacia companies.webhook_url"
+    );
+  } else {
+    line(
+      "  ACTIVO: validación doble buy-item + confirm; MerchantReservationSweepWorker (TTL caducidad)"
+    );
+    line(
+      `  Eventos hacia el comercio: item.reserved (post /merso-buy-item), item.purchased (confirm OK), item.released (fallo confirm / timeout barrido)`
+    );
+    line(
+      `  TTL reserva (MERCHANT_RESERVATION_TTL_MS): ${opts.merchantReservationTtlMs} ms`
+    );
+    line(
+      `  Intervalo barrido (MERCHANT_RESERVATION_SWEEP_INTERVAL_MS): ${opts.merchantReservationSweepIntervalMs} ms`
+    );
+    line(
+      `  Timeout POST al comercio (MERCHANT_WEBHOOK_REQUEST_TIMEOUT_MS): ${opts.merchantWebhookRequestTimeoutMs} ms`
+    );
+    line(
+      "  Rutas API: POST /set-webhook-url (JWT compañía); firma cabecera X-Webhook-Signature = timestamp,hex (HMAC SHA-256)"
+    );
+    line(
+      "  Referencia: docs/webhook-comercio-reserva-item.md · docs/comercio-webhook-w2-ui-demo-y-pruebas.md"
+    );
+  }
 
   line("══════════════════════════════════════════════════════════════");
 }

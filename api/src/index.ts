@@ -23,6 +23,10 @@ import { PaymentMonitorWorker } from "./workers/PaymentMonitor.worker";
 import { MerchantReservationSweepWorker } from "./workers/MerchantReservationSweep.worker";
 import { BlockchainEventService } from "./services/BlockchainEvent.service";
 import { logger } from "./utils/logger";
+import {
+  merchantReservationTtlMs,
+  merchantWebhookRequestTimeoutMs,
+} from "./config/merchant-webhook-w2";
 import { logStartupDiagnostics } from "./utils/startup-diagnostics";
 import { primeRpcConnectionFromChain } from "./config/solana";
 
@@ -247,6 +251,10 @@ async function start(): Promise<void> {
       paymentMonitorPassive,
       enablePurchaseMonitor,
       purchaseMonitorIntervalMs,
+      enableMerchantWebhookW2: enableMerchantW2,
+      merchantReservationTtlMs: merchantReservationTtlMs(),
+      merchantReservationSweepIntervalMs: merchantReservationSweepMs,
+      merchantWebhookRequestTimeoutMs: merchantWebhookRequestTimeoutMs(),
     });
 
     const baseUrl = process.env.PUBLIC_URL?.trim() || `http://localhost:${port}`;

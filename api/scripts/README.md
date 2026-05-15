@@ -21,6 +21,7 @@ Utilidades tomadas o inspiradas en **bnpl_protocol_solana/api/scripts**, adaptad
 | `npm run script:api-context` | Lista `companies` y pistas para `TEST_API_KEY`. |
 | `npm run script:verify-loan-pda -- <uuid>` | BD + `getAccountInfo(loan_pda)`. |
 | `npm run script:verify-helius` | Comprueba `HELIUS_WEBHOOK_SECRET`. |
+| `npm run script:test-merchant-webhook-w2` | Receptor local + `set-webhook-url` + flujo reserva Web2 / eventos firmados (ver `docs/guia-prueba-webhook-w2-desde-cero.md`). |
 
 ## Seguridad
 

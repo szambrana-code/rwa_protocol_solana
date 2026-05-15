@@ -552,7 +552,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
           tags: ["Webhooks comercio (Web2)"],
           summary: "Configurar URL de webhook Web2 y rotar el secreto HMAC",
           description:
-            "Requiere JWT `type: company`. Guarda `webhook_url` en la compañía y **sustituye** `webhook_secret` por un valor nuevo (hex) cuando `webhookUrl` no está vacío; la respuesta devuelve el secreto **una sola vez** (como Stripe). Si `webhookUrl` es cadena vacía, pone URL y secreto en NULL (desactiva envíos). Los POST salientes usan `generateWebhookSignature`: cabecera `X-Merso-Signature` con valor `timestamp,signature` (HMAC-SHA256 de `timestamp.payload` en UTF-8). Activar envíos: `MERCHANT_WEBHOOK_W2_ENABLED=true` en el servidor.",
+            "Requiere JWT `type: company`. Guarda `webhook_url` en la compañía y **sustituye** `webhook_secret` por un valor nuevo (hex) cuando `webhookUrl` no está vacío; la respuesta devuelve el secreto **una sola vez** (como Stripe). Si `webhookUrl` es cadena vacía, pone URL y secreto en NULL (desactiva envíos). Los POST salientes usan `generateWebhookSignature`: cabecera `X-Webhook-Signature` con valor `timestamp,signature` (HMAC-SHA256 de `timestamp.payload` en UTF-8). Activar envíos: `MERCHANT_WEBHOOK_W2_ENABLED=true` en el servidor.",
           operationId: "postSetWebhookUrl",
           security: [{ BearerAuth: [] }],
           requestBody: {
@@ -663,7 +663,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
               type: "string",
               nullable: true,
               description:
-                "Secreto plano nuevo solo en esta respuesta; verificar cabecera `X-Merso-Signature` = `timestamp,signature` (ver `generateWebhookSignature`). NULL si desactivaste.",
+                "Secreto plano nuevo solo en esta respuesta; verificar cabecera `X-Webhook-Signature` = `timestamp,signature` (ver `generateWebhookSignature`). NULL si desactivaste.",
             },
           },
         },
