@@ -79,12 +79,14 @@ import {
 
 function validateItemPriceBnpl(itemPrice: bigint): void {
   if (itemPrice <= 0n) {
-    throw new Error("itemPrice debe ser > 0");
+    throw new HttpError(422, "itemPrice debe ser > 0", "ITEM_PRICE_BNPL_INVALID");
   }
   if (itemPrice % 8n !== 0n || itemPrice % 2n !== 0n || itemPrice % 100n !== 0n) {
-    throw new Error(
+    throw new HttpError(
+      422,
       "itemPrice debe ser múltiplo de 8, 2 y 100 (requisito on-chain BNPL / split en pool y cuotas). " +
-        "Ej. USDC con 6 decimales: 1_000_000 (=1 USDC), 2_000_000, 10_000_000…; no uses cantidades que acaben en resto respecto a 100."
+        "Ej. USDC con 6 decimales: 1_000_000 (=1 USDC), 2_000_000, 10_000_000…; no uses cantidades que acaben en resto respecto a 100.",
+      "ITEM_PRICE_BNPL_INVALID"
     );
   }
 }

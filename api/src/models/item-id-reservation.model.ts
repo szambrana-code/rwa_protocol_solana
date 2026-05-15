@@ -1,5 +1,7 @@
 import { getPool } from "../config/database";
 
+const nowUtc = "(now() AT TIME ZONE 'UTC')";
+
 export type ItemIdReservationRow = {
   id: string;
   company_id: string;
@@ -10,22 +12,31 @@ export type ItemIdReservationRow = {
   loan_id: string | null;
   buyer_wallet: string;
   expires_at: Date;
+  released_at: Date | null;
   created_at: Date;
 };
 
-/** Elimina reservas caducadas para ese par (desbloquea catálogo). */
-export async function deleteExpiredReservationsForCompanyItem(
+const activeReservationSql = `released_at IS NULL AND expires_at > ${nowUtc}`;
+
+/** Marca como liberadas las reservas caducadas (desbloquea catálogo sin borrar filas). */
+export async function releaseExpiredReservationsForCompanyItem(
   companyId: string,
   itemId: string
 ): Promise<void> {
   const pool = getPool();
   await pool.query(
-    `DELETE FROM item_id_reservations
+    `UPDATE item_id_reservations
+     SET released_at = ${nowUtc}
      WHERE company_id = $1 AND item_id = $2
-       AND expires_at <= (now() AT TIME ZONE 'UTC')`,
+       AND released_at IS NULL
+       AND expires_at <= ${nowUtc}`,
     [companyId, itemId]
   );
 }
+
+/** @deprecated Usa releaseExpiredReservationsForCompanyItem */
+export const deleteExpiredReservationsForCompanyItem =
+  releaseExpiredReservationsForCompanyItem;
 
 /** Reserva vigente ligada a esta venta (segunda validación en confirm upfront). */
 export async function findActiveReservationByItemSale(
@@ -36,7 +47,7 @@ export async function findActiveReservationByItemSale(
   const { rows } = await pool.query<ItemIdReservationRow>(
     `SELECT * FROM item_id_reservations
      WHERE company_id = $1 AND item_sale_id = $2
-       AND expires_at > (now() AT TIME ZONE 'UTC')
+       AND ${activeReservationSql}
      LIMIT 1`,
     [companyId, itemSaleId]
   );
@@ -52,7 +63,7 @@ export async function findActiveReservationByLoan(
   const { rows } = await pool.query<ItemIdReservationRow>(
     `SELECT * FROM item_id_reservations
      WHERE company_id = $1 AND loan_id = $2
-       AND expires_at > (now() AT TIME ZONE 'UTC')
+       AND ${activeReservationSql}
      LIMIT 1`,
     [companyId, loanId]
   );
@@ -68,7 +79,8 @@ export async function hasActiveItemReservation(
     `SELECT EXISTS (
        SELECT 1 FROM item_id_reservations r
        WHERE r.company_id = $1 AND r.item_id = $2
-         AND r.expires_at > (now() AT TIME ZONE 'UTC')
+         AND r.released_at IS NULL
+         AND r.expires_at > ${nowUtc}
      ) AS ok`,
     [companyId, itemId]
   );
@@ -103,55 +115,70 @@ export async function insertItemIdReservation(row: {
   );
 }
 
-export async function deleteReservationByItemSaleReturning(
+/** Libera la reserva (conserva fila) y devuelve la fila actualizada. */
+export async function releaseReservationByItemSaleReturning(
   companyId: string,
   itemSaleId: string
 ): Promise<ItemIdReservationRow | null> {
   const pool = getPool();
   const { rows } = await pool.query<ItemIdReservationRow>(
-    `DELETE FROM item_id_reservations
-     WHERE company_id = $1 AND item_sale_id = $2
+    `UPDATE item_id_reservations
+     SET released_at = ${nowUtc}
+     WHERE company_id = $1 AND item_sale_id = $2 AND released_at IS NULL
      RETURNING *`,
     [companyId, itemSaleId]
   );
   return rows[0] ?? null;
 }
 
-export async function deleteReservationByLoanReturning(
+/** @deprecated Usa releaseReservationByItemSaleReturning */
+export const deleteReservationByItemSaleReturning =
+  releaseReservationByItemSaleReturning;
+
+/** Libera la reserva (conserva fila) y devuelve la fila actualizada. */
+export async function releaseReservationByLoanReturning(
   companyId: string,
   loanId: string
 ): Promise<ItemIdReservationRow | null> {
   const pool = getPool();
   const { rows } = await pool.query<ItemIdReservationRow>(
-    `DELETE FROM item_id_reservations
-     WHERE company_id = $1 AND loan_id = $2
+    `UPDATE item_id_reservations
+     SET released_at = ${nowUtc}
+     WHERE company_id = $1 AND loan_id = $2 AND released_at IS NULL
      RETURNING *`,
     [companyId, loanId]
   );
   return rows[0] ?? null;
 }
 
+/** @deprecated Usa releaseReservationByLoanReturning */
+export const deleteReservationByLoanReturning = releaseReservationByLoanReturning;
+
 /**
- * Caduca reservas vencidas y devuelve las filas borradas (para webhooks `item.released`).
+ * Libera reservas vencidas (sin borrar) y devuelve las filas liberadas (webhooks `item.released`).
  */
-export async function deleteExpiredReservationsBatch(
+export async function releaseExpiredReservationsBatch(
   limit: number
 ): Promise<ItemIdReservationRow[]> {
   const pool = getPool();
   const lim = Math.min(Math.max(1, limit), 200);
   const { rows } = await pool.query<ItemIdReservationRow>(
-    `WITH to_del AS (
+    `WITH to_release AS (
        SELECT id FROM item_id_reservations
-       WHERE expires_at <= (now() AT TIME ZONE 'UTC')
+       WHERE released_at IS NULL AND expires_at <= ${nowUtc}
        ORDER BY expires_at ASC
        LIMIT $1
        FOR UPDATE SKIP LOCKED
      )
-     DELETE FROM item_id_reservations r
-     USING to_del
-     WHERE r.id = to_del.id
+     UPDATE item_id_reservations r
+     SET released_at = ${nowUtc}
+     FROM to_release
+     WHERE r.id = to_release.id
      RETURNING r.*`,
     [lim]
   );
   return rows;
 }
+
+/** @deprecated Usa releaseExpiredReservationsBatch */
+export const deleteExpiredReservationsBatch = releaseExpiredReservationsBatch;

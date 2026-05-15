@@ -30,8 +30,11 @@ import {
 import { logStartupDiagnostics } from "./utils/startup-diagnostics";
 import { primeRpcConnectionFromChain } from "./config/solana";
 
-dotenv.config();
-dotenv.config({ path: path.resolve(__dirname, "../../.env"), override: true });
+// Monorepo: .env raíz primero; api/.env gana (MERCHANT_WEBHOOK_W2_*, DATABASE_URL local, etc.)
+const apiEnvPath = path.resolve(__dirname, "../.env");
+const repoEnvPath = path.resolve(__dirname, "../../.env");
+dotenv.config({ path: repoEnvPath });
+dotenv.config({ path: apiEnvPath, override: true });
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;

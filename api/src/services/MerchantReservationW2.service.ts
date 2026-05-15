@@ -7,10 +7,10 @@ import type { MersoPurchaseBuildContext } from "../controllers/merso-purchase-lo
 import { getPool } from "../config/database";
 import { getCompanyById } from "../models/company.model";
 import {
-  deleteExpiredReservationsBatch,
-  deleteExpiredReservationsForCompanyItem,
-  deleteReservationByItemSaleReturning,
-  deleteReservationByLoanReturning,
+  releaseExpiredReservationsBatch,
+  releaseExpiredReservationsForCompanyItem,
+  releaseReservationByItemSaleReturning,
+  releaseReservationByLoanReturning,
   findActiveReservationByItemSale,
   findActiveReservationByLoan,
   hasActiveItemReservation,
@@ -152,7 +152,7 @@ export class MerchantReservationW2Service {
     itemId: string
   ): Promise<void> {
     if (!this.isEnabled()) return;
-    await deleteExpiredReservationsForCompanyItem(companyId, itemId);
+    await releaseExpiredReservationsForCompanyItem(companyId, itemId);
     const blocked = await hasActiveItemReservation(companyId, itemId);
     if (blocked) {
       throw new HttpError(
@@ -170,7 +170,17 @@ export class MerchantReservationW2Service {
     loanId: string | null;
     paymentMode: "PNPL" | "UPFRONT";
   }): Promise<void> {
-    if (!this.isEnabled()) return;
+    if (!this.isEnabled()) {
+      logger.debug(
+        "[MerchantReservationW2] Reserva omitida: MERCHANT_WEBHOOK_W2_ENABLED no es true",
+        {
+          event_type: "merchant_w2_reservation_skipped",
+          company_id: params.companyId,
+          item_sale_id: params.itemSaleId,
+        }
+      );
+      return;
+    }
     const { companyId, ctx, itemSaleId, loanId, paymentMode } = params;
     const itemId = String(ctx.itemIdBn);
     const expiresAt = new Date(Date.now() + merchantReservationTtlMs());
@@ -198,8 +208,35 @@ export class MerchantReservationW2Service {
           "ITEM_ID_RESERVED"
         );
       }
+      if (
+        typeof err === "object" &&
+        err !== null &&
+        "code" in err &&
+        (err as { code: string }).code === "42P01"
+      ) {
+        logger.error(
+          "[MerchantReservationW2] Tabla item_id_reservations inexistente; ejecuta npm run migrate (015)",
+          err instanceof Error ? err : new Error(String(err)),
+          { company_id: companyId, item_sale_id: itemSaleId }
+        );
+        throw new HttpError(
+          503,
+          "Esquema Web2 no migrado: falta tabla item_id_reservations. Ejecuta npm run migrate en api/.",
+          "MERCHANT_W2_SCHEMA_MISSING"
+        );
+      }
       throw err;
     }
+
+    logger.info("[MerchantReservationW2] Reserva persistida en item_id_reservations", {
+      event_type: "merchant_w2_reservation_inserted",
+      company_id: companyId,
+      item_id: itemId,
+      item_sale_id: itemSaleId,
+      loan_id: loanId,
+      payment_mode: paymentMode,
+      expires_at: expiresAt.toISOString(),
+    });
 
     const company = await getCompanyById(companyId);
     if (company?.webhook_url?.trim()) {
@@ -228,7 +265,7 @@ export class MerchantReservationW2Service {
   }): Promise<void> {
     if (!this.isEnabled()) return;
     const { companyId, itemSaleId, loanId: loanIdParam } = params;
-    await deleteReservationByItemSaleReturning(companyId, itemSaleId);
+    await releaseReservationByItemSaleReturning(companyId, itemSaleId);
 
     const company = await getCompanyById(companyId);
     if (!company?.webhook_url?.trim()) return;
@@ -268,14 +305,21 @@ export class MerchantReservationW2Service {
     mode: "UPFRONT" | "PNPL";
     itemSaleId?: string;
     loanId?: string;
+    /** Por defecto `validation_error`; p. ej. `tx_not_confirmed` si la tx no es válida on-chain. */
+    reason?:
+      | "timeout"
+      | "tx_not_confirmed"
+      | "insufficient_funds"
+      | "validation_error"
+      | "other";
   }): Promise<void> {
     if (!this.isEnabled()) return;
-    const { companyId, mode, itemSaleId, loanId } = params;
+    const { companyId, mode, itemSaleId, loanId, reason = "validation_error" } = params;
     let row: ItemIdReservationRow | null = null;
     if (mode === "UPFRONT" && itemSaleId) {
-      row = await deleteReservationByItemSaleReturning(companyId, itemSaleId);
+      row = await releaseReservationByItemSaleReturning(companyId, itemSaleId);
     } else if (mode === "PNPL" && loanId) {
-      row = await deleteReservationByLoanReturning(companyId, loanId);
+      row = await releaseReservationByLoanReturning(companyId, loanId);
     }
     if (!row) return;
     const company = await getCompanyById(companyId);
@@ -291,15 +335,15 @@ export class MerchantReservationW2Service {
         paymentMode: row.payment_mode === "UPFRONT" ? "UPFRONT" : "PNPL",
         userId: row.user_id,
         userAddress: row.buyer_wallet,
-        reason: "validation_error",
+        reason,
       },
-      { webhook_event: "item.released", reason: "validation_error" }
+      { webhook_event: "item.released", reason }
     );
   }
 
   static async sweepExpiredOnce(): Promise<number> {
     if (!this.isEnabled()) return 0;
-    const rows = await deleteExpiredReservationsBatch(50);
+    const rows = await releaseExpiredReservationsBatch(50);
     for (const row of rows) {
       const company = await getCompanyById(row.company_id);
       if (!company?.webhook_url?.trim()) continue;

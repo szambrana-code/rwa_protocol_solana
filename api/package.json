@@ -31,7 +31,10 @@
     "script:update-company-status": "ts-node scripts/update-company-status.ts",
     "script:verify-loan-pda": "ts-node scripts/verify-loan-pda.ts",
     "script:verify-helius": "ts-node scripts/verify-helius-webhook-env.ts",
-    "script:test-merchant-webhook-w2": "ts-node scripts/test-merchant-webhook-w2-client.ts"
+    "script:test-merchant-webhook-w2": "ts-node scripts/test-merchant-webhook-w2-client.ts",
+    "script:test-merchant-webhook-w2:upfront": "TEST_PAYMENT_MODE=UPFRONT ts-node scripts/test-merchant-webhook-w2-client.ts",
+    "script:test-merchant-webhook-w2:bnpl": "TEST_PAYMENT_MODE=PNPL ts-node scripts/test-merchant-webhook-w2-client.ts",
+    "script:test-merchant-webhook-w2:simulate-failure": "ts-node scripts/test-merchant-webhook-w2-client.ts --simulate-failure"
   },
   "keywords": [
     "rwa",

@@ -1,31 +1,79 @@
 /**
- * Cliente de prueba end-to-end: receptor HTTP local + flujo reserva Web2 + webhooks firmados.
+ * Cliente E2E: receptor HTTP local + webhooks Web2 firmados + compra real on-chain.
  *
- * Requiere en la API: `MERCHANT_WEBHOOK_W2_ENABLED=true`, migración 015, despliegue válido para la red de la compañía.
+ * Requiere: `MERCHANT_WEBHOOK_W2_ENABLED=true`, migración 015, comercio on-chain registrado,
+ * keypair del comprador con saldo del mint de la compañía.
  *
  * Uso (desde api/):
- *   npx ts-node scripts/test-merchant-webhook-w2-client.ts
+ *   npm run script:test-merchant-webhook-w2
  *
- * Variables (.env en api/ o entorno):
- *   API_URL                    (default http://127.0.0.1:3000)
- *   TEST_COMPANY_ID, TEST_API_KEY
- *   TEST_USER_ADDRESS          (wallet comprador Base58)
- *   TEST_ITEM_ID, TEST_ITEM_PRICE
+ * Modo de pago: `TEST_PAYMENT_MODE=UPFRONT` (default) o `TEST_PAYMENT_MODE=PNPL`
  *
- * Opcional:
- *   RECEIVER_PORT              (default 8787)
- *   --skip-set-webhook         — no llama POST /set-webhook-url (webhook_url en BD ya debe apuntar a http://127.0.0.1:<puerto>/w2)
- *   MERCHANT_WEBHOOK_VERIFY_SECRET — obligatorio con --skip-set-webhook
+ * Keypair comprador (una de):
+ *   TEST_USER_KEYPAIR_PATH=wallets/devnet/test-user-keypair.json
+ *   USER_KEYPAIR_PATH (relativa a la raíz del monorepo: …/wallets/devnet/…)
+ * Debe coincidir con `TEST_USER_ADDRESS`.
+ *
+ * Flags:
+ *   --simulate-failure     — flujo antiguo: confirm falsa → item.released → segundo buy (sin tx real)
+ *   --skip-set-webhook
+ *   --no-double-buy
  *   --receiver-port 8787
- *   --no-double-buy            — no prueba el segundo merso-buy-item (422 ITEM_ID_RESERVED)
- *   TEST_PAYMENT_MODE=PNPL     — solo compra/reserva; no confirma con firma falsa (ver mensaje en log)
+ *
+ * Precio: `itemPrice` en unidades mínimas del token (raw u64), no en euros/UI.
+ * PNPL exige múltiplo de 100 (p. ej. USDC 6 dec: `1000000` = 1 USDC). Default script: PNPL→1000000, UPFRONT→800.
  */
 
-import "dotenv/config";
+import * as fs from "fs";
+import * as path from "path";
 import * as http from "node:http";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import dotenv from "dotenv";
+import {
+  getKeypairFromFile,
+  makeResilientConnection,
+  maybePrefundWsolAfterBuy422,
+  sendTransactionBase64,
+} from "../../scripts/client/common-rwa";
+
+const repoRoot = path.resolve(__dirname, "../..");
+const walletsRoot = path.join(repoRoot, "wallets");
+
+/** Rutas bajo `<monorepo>/wallets/` (no usar `../wallets` con repoRoot: sale del repo). */
+function resolveWalletPath(relOrAbs: string): string {
+  const trimmed = relOrAbs.trim();
+  if (path.isAbsolute(trimmed)) return trimmed;
+  const norm = trimmed.replace(/\\/g, "/");
+  if (norm.startsWith("wallets/")) {
+    return path.join(repoRoot, norm);
+  }
+  if (norm.startsWith("../wallets/")) {
+    return path.join(repoRoot, norm.slice(3));
+  }
+  return path.resolve(path.join(repoRoot, "api"), trimmed);
+}
+
+dotenv.config({ path: path.join(repoRoot, ".env") });
+dotenv.config({
+  path: path.join(path.resolve(__dirname, ".."), ".env"),
+  override: true,
+});
 
 type W2Body = Record<string, unknown>;
+
+type BuyOk = {
+  success?: boolean;
+  paymentMode?: string;
+  loanId?: string;
+  itemSaleId?: string;
+  transactionBase64?: string;
+  recommendedSkipPreflight?: boolean;
+  blockhash?: string;
+  lastValidBlockHeight?: number;
+  error?: string;
+  code?: string;
+  detail?: string;
+};
 
 function parseReceiverPort(): number {
   const idx = process.argv.indexOf("--receiver-port");
@@ -43,6 +91,110 @@ function parseReceiverPort(): number {
 
 const skipSetWebhook = process.argv.includes("--skip-set-webhook");
 const noDoubleBuy = process.argv.includes("--no-double-buy");
+const simulateFailure = process.argv.includes("--simulate-failure");
+
+function parsePaymentMode(): "UPFRONT" | "PNPL" {
+  const raw =
+    process.argv.find((a) => a.startsWith("--payment-mode="))?.split("=")[1] ||
+    process.env.TEST_PAYMENT_MODE?.trim() ||
+    "UPFRONT";
+  return raw.toUpperCase() === "PNPL" ? "PNPL" : "UPFRONT";
+}
+
+/** PNPL on-chain: múltiplo de 8, 2 y 100 (LCM efectivo 400 para cuotas/pool). */
+function isValidBnplItemPriceRaw(itemPrice: string): boolean {
+  try {
+    const p = BigInt(itemPrice);
+    return p > 0n && p % 8n === 0n && p % 2n === 0n && p % 100n === 0n;
+  } catch {
+    return false;
+  }
+}
+
+function resolveTestItemPrice(paymentMode: "UPFRONT" | "PNPL"): string {
+  const fromEnv = process.env.TEST_ITEM_PRICE?.trim();
+  if (fromEnv) return fromEnv;
+  return paymentMode === "PNPL" ? "1000000" : "800";
+}
+
+function assertTestItemPriceForMode(
+  itemPrice: string,
+  paymentMode: "UPFRONT" | "PNPL"
+): void {
+  if (paymentMode !== "PNPL" || isValidBnplItemPriceRaw(itemPrice)) return;
+  throw new Error(
+    `TEST_ITEM_PRICE=${itemPrice} no válido para PNPL (debe ser entero u64 múltiplo de 100, p. ej. 1000000 = 1 USDC con 6 decimales). ` +
+      "No uses el itemId como precio."
+  );
+}
+
+function findUserKeypairRelPath(address: string): string | null {
+  const devnetDir = path.join(walletsRoot, "devnet");
+  if (!fs.existsSync(devnetDir)) return null;
+  const files = fs
+    .readdirSync(devnetDir)
+    .filter((f) => f.endsWith(".json") && f.includes("test-user"))
+    .sort();
+  for (const file of files) {
+    const p = path.join(devnetDir, file);
+    try {
+      const kp = getKeypairFromFile(p);
+      if (kp.publicKey.toBase58() === address) {
+        return path.join("wallets", "devnet", file);
+      }
+    } catch {
+      /* skip */
+    }
+  }
+  return null;
+}
+
+function loadBuyerKeypair(): {
+  keypair: import("@solana/web3.js").Keypair;
+  address: string;
+} {
+  const address = process.env.TEST_USER_ADDRESS?.trim();
+  if (!address) {
+    throw new Error("Define TEST_USER_ADDRESS (pubkey comprador Base58)");
+  }
+  const rel =
+    process.env.TEST_USER_KEYPAIR_PATH?.trim() || process.env.USER_KEYPAIR_PATH?.trim();
+  if (rel) {
+    const p = resolveWalletPath(rel);
+    const kp = getKeypairFromFile(p);
+    if (kp.publicKey.toBase58() !== address) {
+      const hint = findUserKeypairRelPath(address);
+      throw new Error(
+        `Keypair en ${rel} → ${kp.publicKey.toBase58()} no coincide con TEST_USER_ADDRESS (${address}).` +
+          (hint
+            ? ` Usa TEST_USER_KEYPAIR_PATH=${hint}`
+            : " Revisa wallets/devnet/test-user*.json")
+      );
+    }
+    return { keypair: kp, address };
+  }
+  const hinted = findUserKeypairRelPath(address);
+  const candidates = [
+    ...(hinted ? [hinted] : []),
+    "wallets/devnet/test-user-keypair.json",
+    "wallets/devnet/test-user-1.json",
+    "wallets/devnet/test-user-2.json",
+    "wallets/devnet/test-user-3.json",
+    "wallets/devnet/test-user-4.json",
+  ];
+  for (const relPath of candidates) {
+    const p = path.join(repoRoot, relPath);
+    if (!fs.existsSync(p)) continue;
+    const kp = getKeypairFromFile(p);
+    if (kp.publicKey.toBase58() === address) {
+      return { keypair: kp, address };
+    }
+  }
+  throw new Error(
+    `No se encontró keypair para TEST_USER_ADDRESS=${address} en ${walletsRoot}. ` +
+      "Define TEST_USER_KEYPAIR_PATH=wallets/devnet/<archivo>.json"
+  );
+}
 
 function verifyMersoW2Signature(
   secret: string,
@@ -214,7 +366,7 @@ async function mersoBuyItem(
     userAddress: string;
     paymentMode: "UPFRONT" | "PNPL";
   }
-): Promise<{ status: number; body: unknown }> {
+): Promise<{ status: number; body: BuyOk }> {
   const res = await fetch(`${base}/merso-buy-item`, {
     method: "POST",
     headers: {
@@ -228,8 +380,54 @@ async function mersoBuyItem(
       paymentMode: opts.paymentMode,
     }),
   });
-  const body = await res.json().catch(() => ({}));
+  const body = (await res.json().catch(() => ({}))) as BuyOk;
   return { status: res.status, body };
+}
+
+async function mersoBuyItemWithPrefundRetry(params: {
+  base: string;
+  token: string;
+  itemId: string;
+  itemPrice: string;
+  userAddress: string;
+  paymentMode: "UPFRONT" | "PNPL";
+  keypair: import("@solana/web3.js").Keypair;
+  connection: import("@solana/web3.js").Connection;
+}): Promise<{ status: number; body: BuyOk }> {
+  let buy = await mersoBuyItem(params.base, params.token, {
+    itemId: params.itemId,
+    itemPrice: params.itemPrice,
+    userAddress: params.userAddress,
+    paymentMode: params.paymentMode,
+  });
+  if (buy.status === 200 && buy.body.transactionBase64) {
+    return buy;
+  }
+  const prefunded = await maybePrefundWsolAfterBuy422(
+    {
+      ok: buy.status === 200,
+      status: buy.status,
+      data: buy.body,
+    },
+    {
+      apiUrl: params.base,
+      token: params.token,
+      userAddress: params.userAddress,
+      itemPrice: params.itemPrice,
+      connection: params.connection,
+      signer: params.keypair,
+    }
+  );
+  if (prefunded) {
+    console.log("[merso-buy-item] prefund WSOL aplicado; reintentando…");
+    buy = await mersoBuyItem(params.base, params.token, {
+      itemId: params.itemId,
+      itemPrice: params.itemPrice,
+      userAddress: params.userAddress,
+      paymentMode: params.paymentMode,
+    });
+  }
+  return buy;
 }
 
 async function mersoUpfrontConfirm(
@@ -250,25 +448,316 @@ async function mersoUpfrontConfirm(
   return { status: res.status, body };
 }
 
+async function mersoBnplConfirm(
+  base: string,
+  token: string,
+  loanId: string,
+  signature: string
+): Promise<{ status: number; body: unknown }> {
+  const res = await fetch(`${base}/merso-bnpl-confirm`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ loanId, signature }),
+  });
+  const body = await res.json().catch(() => ({}));
+  return { status: res.status, body };
+}
+
+async function signSendAndConfirmApi(params: {
+  base: string;
+  token: string;
+  paymentMode: "UPFRONT" | "PNPL";
+  buyBody: BuyOk;
+  keypair: import("@solana/web3.js").Keypair;
+  connection: import("@solana/web3.js").Connection;
+}): Promise<string> {
+  const txB64 = params.buyBody.transactionBase64;
+  if (!txB64) {
+    throw new Error("Respuesta buy-item sin transactionBase64");
+  }
+  console.log("[on-chain] Firmando y enviando tx…", {
+    skipPreflight: Boolean(params.buyBody.recommendedSkipPreflight),
+  });
+  const signature = await sendTransactionBase64(
+    params.connection,
+    params.keypair,
+    txB64,
+    { preferSkipPreflight: Boolean(params.buyBody.recommendedSkipPreflight) }
+  );
+  console.log("[on-chain] Signature:", signature);
+  const bh = params.buyBody.blockhash?.trim();
+  const lvb =
+    params.buyBody.lastValidBlockHeight != null
+      ? Number(params.buyBody.lastValidBlockHeight)
+      : NaN;
+  if (bh && Number.isFinite(lvb)) {
+    await params.connection.confirmTransaction(
+      { signature, blockhash: bh, lastValidBlockHeight: lvb },
+      "confirmed"
+    );
+  } else {
+    await params.connection.confirmTransaction(signature, "confirmed");
+  }
+  console.log("[on-chain] Confirmada en la red.");
+
+  const mode = (params.buyBody.paymentMode || params.paymentMode).toUpperCase();
+  if (mode === "PNPL") {
+    const loanId = params.buyBody.loanId;
+    if (!loanId) throw new Error("BNPL: respuesta sin loanId");
+    const conf = await mersoBnplConfirm(params.base, params.token, loanId, signature);
+    if (conf.status !== 200) {
+      throw new Error(
+        `merso-bnpl-confirm falló: ${conf.status} ${JSON.stringify(conf.body)}`
+      );
+    }
+    console.log("[merso-bnpl-confirm] OK", JSON.stringify(conf.body));
+  } else {
+    const itemSaleId = params.buyBody.itemSaleId;
+    if (!itemSaleId) throw new Error("UPFRONT: respuesta sin itemSaleId");
+    const conf = await mersoUpfrontConfirm(
+      params.base,
+      params.token,
+      itemSaleId,
+      signature
+    );
+    if (conf.status !== 200) {
+      throw new Error(
+        `merso-upfront-confirm falló: ${conf.status} ${JSON.stringify(conf.body)}`
+      );
+    }
+    console.log("[merso-upfront-confirm] OK", JSON.stringify(conf.body));
+  }
+  return signature;
+}
+
+async function runSimulateFailureFlow(params: {
+  base: string;
+  token: string;
+  itemId: string;
+  itemPrice: string;
+  userAddress: string;
+  paymentMode: "UPFRONT" | "PNPL";
+  receiver: { getCaptured: () => Captured[]; baseUrl: string };
+  scan: number;
+}): Promise<number> {
+  if (params.paymentMode !== "UPFRONT") {
+    console.warn(
+      "[simulate-failure] Solo UPFRONT soporta confirm falsa automática; en PNPL usa timeout del worker."
+    );
+    return params.scan;
+  }
+  const buy1 = await mersoBuyItem(params.base, params.token, {
+    itemId: params.itemId,
+    itemPrice: params.itemPrice,
+    userAddress: params.userAddress,
+    paymentMode: params.paymentMode,
+  });
+  if (buy1.status !== 200 || !buy1.body.itemSaleId) {
+    throw new Error(`buy #1 falló: ${buy1.status} ${JSON.stringify(buy1.body)}`);
+  }
+  const itemSaleId = buy1.body.itemSaleId;
+  console.log("[merso-buy-item #1] OK itemSaleId=", itemSaleId);
+
+  let scan = params.scan;
+  const r1 = await waitForEvent(
+    params.receiver.getCaptured,
+    (j) => j.event === "item.reserved",
+    "item.reserved",
+    15_000,
+    scan
+  );
+  scan = r1.endIndex;
+  if (!r1.cap.verified) throw new Error("[webhook] item.reserved firma inválida");
+  console.log("[webhook] item.reserved:", JSON.stringify(r1.cap.json, null, 2));
+
+  if (!noDoubleBuy) {
+    const buy2 = await mersoBuyItem(params.base, params.token, {
+      itemId: params.itemId,
+      itemPrice: params.itemPrice,
+      userAddress: params.userAddress,
+      paymentMode: params.paymentMode,
+    });
+    if (buy2.status !== 422) {
+      throw new Error(`buy #2 esperaba 422, obtuvo ${buy2.status}`);
+    }
+    console.log("[merso-buy-item #2] OK 422 ITEM_ID_RESERVED");
+  }
+
+  const conf = await mersoUpfrontConfirm(
+    params.base,
+    params.token,
+    itemSaleId,
+    randomBase58Like(87)
+  );
+  console.log(
+    "[merso-upfront-confirm] tx inválida →",
+    conf.status,
+    JSON.stringify(conf.body)
+  );
+
+  const r2 = await waitForEvent(
+    params.receiver.getCaptured,
+    (j) => j.event === "item.released",
+    "item.released",
+    15_000,
+    scan
+  );
+  scan = r2.endIndex;
+  if (!r2.cap.verified) throw new Error("[webhook] item.released firma inválida");
+  console.log("[webhook] item.released:", JSON.stringify(r2.cap.json, null, 2));
+
+  const buy3 = await mersoBuyItem(params.base, params.token, {
+    itemId: params.itemId,
+    itemPrice: params.itemPrice,
+    userAddress: params.userAddress,
+    paymentMode: params.paymentMode,
+  });
+  if (buy3.status !== 200) {
+    throw new Error(`buy #3 falló: ${buy3.status}`);
+  }
+  console.log("[merso-buy-item #3] OK tras released");
+  const r3 = await waitForEvent(
+    params.receiver.getCaptured,
+    (j) => j.event === "item.reserved",
+    "item.reserved (2ª)",
+    15_000,
+    scan
+  );
+  if (!r3.cap.verified) throw new Error("[webhook] 2º item.reserved firma inválida");
+  console.log("[webhook] 2º item.reserved:", JSON.stringify(r3.cap.json, null, 2));
+
+  const id3 = buy3.body.itemSaleId;
+  if (id3) {
+    await mersoUpfrontConfirm(params.base, params.token, id3, randomBase58Like(87));
+    console.log("[cleanup] confirm falsa buy #3 (libera reserva en BD)");
+  }
+  return r3.endIndex;
+}
+
+async function runRealPurchaseFlow(params: {
+  base: string;
+  token: string;
+  itemId: string;
+  itemPrice: string;
+  userAddress: string;
+  paymentMode: "UPFRONT" | "PNPL";
+  keypair: import("@solana/web3.js").Keypair;
+  connection: import("@solana/web3.js").Connection;
+  receiver: { getCaptured: () => Captured[] };
+  scan: number;
+}): Promise<void> {
+  const buy1 = await mersoBuyItemWithPrefundRetry({
+    base: params.base,
+    token: params.token,
+    itemId: params.itemId,
+    itemPrice: params.itemPrice,
+    userAddress: params.userAddress,
+    paymentMode: params.paymentMode,
+    keypair: params.keypair,
+    connection: params.connection,
+  });
+  if (buy1.status !== 200 || !buy1.body.success || !buy1.body.transactionBase64) {
+    console.error("[merso-buy-item] fallo", buy1.status, buy1.body);
+    process.exit(1);
+  }
+  console.log("[merso-buy-item] OK", {
+    paymentMode: buy1.body.paymentMode || params.paymentMode,
+    itemSaleId: buy1.body.itemSaleId,
+    loanId: buy1.body.loanId,
+  });
+
+  let scan = params.scan;
+  const r1 = await waitForEvent(
+    params.receiver.getCaptured,
+    (j) => j.event === "item.reserved",
+    "item.reserved",
+    20_000,
+    scan
+  );
+  scan = r1.endIndex;
+  if (!r1.cap.verified) {
+    console.error("[webhook] item.reserved firma inválida");
+    process.exit(1);
+  }
+  console.log("[webhook] item.reserved:", JSON.stringify(r1.cap.json, null, 2));
+
+  if (!noDoubleBuy) {
+    const buy2 = await mersoBuyItem(params.base, params.token, {
+      itemId: params.itemId,
+      itemPrice: params.itemPrice,
+      userAddress: params.userAddress,
+      paymentMode: params.paymentMode,
+    });
+    if (buy2.status !== 422) {
+      console.error(
+        "[merso-buy-item #2] se esperaba 422 ITEM_ID_RESERVED, obtuve",
+        buy2.status,
+        buy2.body
+      );
+      process.exit(1);
+    }
+    const code = (buy2.body as { code?: string }).code;
+    console.log("[merso-buy-item #2] OK 422", code ?? buy2.body);
+  }
+
+  await signSendAndConfirmApi({
+    base: params.base,
+    token: params.token,
+    paymentMode: params.paymentMode,
+    buyBody: buy1.body,
+    keypair: params.keypair,
+    connection: params.connection,
+  });
+
+  const rPurchased = await waitForEvent(
+    params.receiver.getCaptured,
+    (j) => j.event === "item.purchased",
+    "item.purchased",
+    25_000,
+    scan
+  );
+  if (!rPurchased.cap.verified) {
+    console.error("[webhook] item.purchased firma inválida");
+    process.exit(1);
+  }
+  console.log(
+    "[webhook] item.purchased:",
+    JSON.stringify(rPurchased.cap.json, null, 2)
+  );
+}
+
 async function main(): Promise<void> {
   const base = process.env.API_URL?.trim() || "http://127.0.0.1:3000";
   const companyId = process.env.TEST_COMPANY_ID?.trim();
   const apiKey = process.env.TEST_API_KEY?.trim();
-  const user = process.env.TEST_USER_ADDRESS?.trim();
-  const itemId = process.env.TEST_ITEM_ID?.trim() || "424242";
-  const itemPrice = process.env.TEST_ITEM_PRICE?.trim() || "800";
-  const paymentMode =
-    process.env.TEST_PAYMENT_MODE?.trim().toUpperCase() === "PNPL" ? "PNPL" : "UPFRONT";
+  const paymentMode = parsePaymentMode();
+  const itemId =
+    process.env.TEST_ITEM_ID?.trim() ||
+    String(900_000 + Math.floor(Math.random() * 99_000));
+  const itemPrice = resolveTestItemPrice(paymentMode);
+  assertTestItemPriceForMode(itemPrice, paymentMode);
 
-  if (!companyId || !apiKey || !user) {
-    console.error(
-      "Faltan TEST_COMPANY_ID, TEST_API_KEY y/o TEST_USER_ADDRESS en el entorno o .env"
-    );
+  if (!companyId || !apiKey) {
+    console.error("Faltan TEST_COMPANY_ID y/o TEST_API_KEY");
     process.exit(1);
   }
 
+  const { keypair, address: userAddress } = loadBuyerKeypair();
+  const connection = await makeResilientConnection();
+
   console.log(
-    "[info] API con MERCHANT_WEBHOOK_W2_ENABLED=true y migración 015 (item_id_reservations + webhook en companies)."
+    `[info] Modo: ${
+      simulateFailure ? "simulate-failure (sin tx real)" : "compra real on-chain"
+    } | payment=${paymentMode}`
+  );
+  console.log(
+    `[info] Comprador: ${userAddress} | itemId=${itemId} | itemPrice=${itemPrice}`
+  );
+  console.log(
+    "[info] Requiere MERCHANT_WEBHOOK_W2_ENABLED=true y migración 015 en la API."
   );
 
   const port = parseReceiverPort();
@@ -277,9 +766,7 @@ async function main(): Promise<void> {
   if (skipSetWebhook) {
     const v = process.env.MERCHANT_WEBHOOK_VERIFY_SECRET?.trim() ?? "";
     if (!v) {
-      console.error(
-        "Con --skip-set-webhook define MERCHANT_WEBHOOK_VERIFY_SECRET (plano, igual que companies.webhook_secret)"
-      );
+      console.error("Con --skip-set-webhook define MERCHANT_WEBHOOK_VERIFY_SECRET");
       process.exit(1);
     }
     secretRef.s = v;
@@ -294,138 +781,44 @@ async function main(): Promise<void> {
 
     if (!skipSetWebhook) {
       const secret = await setWebhookUrl(base, token, receiver.baseUrl);
-      if (!secret) {
-        throw new Error("set-webhook-url no devolvió webhookSecret");
-      }
+      if (!secret) throw new Error("set-webhook-url no devolvió webhookSecret");
       secretRef.s = secret;
-      console.log(
-        "[set-webhook-url] OK. Secreto mostrado solo aquí: guárdalo si lo necesitas fuera de este script."
-      );
+      console.log("[set-webhook-url] OK");
     } else {
-      console.log("[set-webhook-url] omitido (--skip-set-webhook)");
+      console.log("[set-webhook-url] omitido");
     }
 
-    const buy1 = await mersoBuyItem(base, token, {
-      itemId,
-      itemPrice,
-      userAddress: user,
-      paymentMode,
-    });
-    if (buy1.status !== 200) {
-      console.error("[merso-buy-item #1] fallo", buy1.status, buy1.body);
-      process.exit(1);
+    if (simulateFailure) {
+      await runSimulateFailureFlow({
+        base,
+        token,
+        itemId,
+        itemPrice,
+        userAddress,
+        paymentMode,
+        receiver,
+        scan: 0,
+      });
+    } else {
+      await runRealPurchaseFlow({
+        base,
+        token,
+        itemId,
+        itemPrice,
+        userAddress,
+        paymentMode,
+        keypair,
+        connection,
+        receiver,
+        scan: 0,
+      });
     }
-    const b1 = buy1.body as { itemSaleId?: string };
-    const itemSaleId = b1.itemSaleId;
-    if (!itemSaleId || typeof itemSaleId !== "string") {
-      console.error("[merso-buy-item] respuesta sin itemSaleId", buy1.body);
-      process.exit(1);
-    }
-    console.log("[merso-buy-item #1] OK itemSaleId=", itemSaleId);
 
-    let scan = 0;
-    const r1 = await waitForEvent(
-      receiver.getCaptured,
-      (j) => j.event === "item.reserved",
-      "item.reserved",
-      15_000,
-      scan
-    );
-    scan = r1.endIndex;
-    const ev1 = r1.cap;
-    if (!ev1.verified) {
-      console.error("[webhook] firma no verificada", ev1.sigHeader?.slice(0, 48));
-      process.exit(1);
-    }
     console.log(
-      "[webhook] item.reserved verificado:",
-      JSON.stringify(ev1.json, null, 2)
+      `\n[ok] Flujo Web2 completado (${
+        simulateFailure ? "simulación fallo confirm" : "compra real + item.purchased"
+      }).`
     );
-
-    if (!noDoubleBuy) {
-      const buy2 = await mersoBuyItem(base, token, {
-        itemId,
-        itemPrice,
-        userAddress: user,
-        paymentMode,
-      });
-      if (buy2.status !== 422) {
-        console.error(
-          "[merso-buy-item #2] se esperaba 422 ITEM_ID_RESERVED, obtuve",
-          buy2.status,
-          buy2.body
-        );
-        process.exit(1);
-      }
-      const code = (buy2.body as { code?: string }).code;
-      if (code === "ITEM_ID_RESERVED") {
-        console.log("[merso-buy-item #2] OK 422 ITEM_ID_RESERVED");
-      } else {
-        console.warn("[merso-buy-item #2] 422 con code:", code, buy2.body);
-      }
-    }
-
-    if (paymentMode === "UPFRONT") {
-      const fakeSig = randomBase58Like(87);
-      const conf = await mersoUpfrontConfirm(base, token, itemSaleId, fakeSig);
-      console.log(
-        "[merso-upfront-confirm] tx inválida esperada →",
-        conf.status,
-        JSON.stringify(conf.body)
-      );
-
-      const r2 = await waitForEvent(
-        receiver.getCaptured,
-        (j) => j.event === "item.released",
-        "item.released",
-        15_000,
-        scan
-      );
-      scan = r2.endIndex;
-      const ev2 = r2.cap;
-      if (!ev2.verified) {
-        console.error("[webhook] item.released sin firma válida");
-        process.exit(1);
-      }
-      console.log(
-        "[webhook] item.released verificado:",
-        JSON.stringify(ev2.json, null, 2)
-      );
-
-      const buy3 = await mersoBuyItem(base, token, {
-        itemId,
-        itemPrice,
-        userAddress: user,
-        paymentMode,
-      });
-      if (buy3.status !== 200) {
-        console.error("[merso-buy-item #3 tras liberar] fallo", buy3.status, buy3.body);
-        process.exit(1);
-      }
-      console.log("[merso-buy-item #3] OK (mismo itemId tras released)");
-      const r3 = await waitForEvent(
-        receiver.getCaptured,
-        (j) => j.event === "item.reserved",
-        "item.reserved (2ª compra)",
-        15_000,
-        scan
-      );
-      const ev3 = r3.cap;
-      if (!ev3.verified) {
-        console.error("[webhook] segundo item.reserved: firma inválida");
-        process.exit(1);
-      }
-      console.log(
-        "[webhook] segundo item.reserved verificado:",
-        JSON.stringify(ev3.json, null, 2)
-      );
-    } else {
-      console.log(
-        "[fin] modo PNPL: no se ejecuta confirm con firma falsa. Para item.released usa timeout del worker o confirma on-chain."
-      );
-    }
-
-    console.log("\n[ok] Flujo de prueba Web2 + reserva item_id completado.");
   } finally {
     await receiver.close().catch(() => {});
   }

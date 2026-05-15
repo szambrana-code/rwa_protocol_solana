@@ -85,9 +85,18 @@ export class MerchantWebhookW2SettingsController {
         webhookSecret,
       });
 
+      const updated = await getCompanyById(companyId);
+      if (webhookUrl !== null && updated?.webhook_url?.trim() !== webhookUrl) {
+        throw new HttpError(
+          503,
+          "No se pudo persistir webhook_url en companies; revisa migración 015 (npm run migrate).",
+          "WEBHOOK_URL_PERSIST_FAILED"
+        );
+      }
+
       res.json({
         success: true,
-        webhookUrl,
+        webhookUrl: updated?.webhook_url ?? webhookUrl,
         webhookSecret,
       });
     } catch (err) {

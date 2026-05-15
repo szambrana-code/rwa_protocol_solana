@@ -47,6 +47,50 @@ export async function connectDatabase(): Promise<void> {
           "(archivo 006_accounts.sql). Hasta entonces las compras BNPL/upfront fallarán al persistir cuentas on-chain."
       );
     }
+
+    const w2Enabled = process.env.MERCHANT_WEBHOOK_W2_ENABLED === "true";
+    const { rows: w2Schema } = await client.query<{
+      has_reservations: boolean;
+      has_webhook_url_col: boolean;
+    }>(
+      `SELECT
+         EXISTS (
+           SELECT 1 FROM information_schema.tables
+           WHERE table_schema = 'public' AND table_name = 'item_id_reservations'
+         ) AS has_reservations,
+         EXISTS (
+           SELECT 1 FROM information_schema.columns
+           WHERE table_schema = 'public' AND table_name = 'companies' AND column_name = 'webhook_url'
+         ) AS has_webhook_url_col`
+    );
+    const hasReservations = Boolean(w2Schema[0]?.has_reservations);
+    const hasWebhookCol = Boolean(w2Schema[0]?.has_webhook_url_col);
+    if (!hasReservations || !hasWebhookCol) {
+      logger.warn(
+        "PostgreSQL: faltan objetos Web2 (migración 015_merchant_webhook_w2_reservations.sql). " +
+          `item_id_reservations=${
+            hasReservations ? "ok" : "NO"
+          }, companies.webhook_url=${hasWebhookCol ? "ok" : "NO"}. ` +
+          "Ejecuta en api/: npm run migrate"
+      );
+    } else if (w2Enabled) {
+      logger.info(
+        "PostgreSQL: esquema Web2 comercio OK (item_id_reservations + companies.webhook_url)"
+      );
+    }
+
+    if (w2Enabled && (!hasReservations || !hasWebhookCol)) {
+      logger.error(
+        "MERCHANT_WEBHOOK_W2_ENABLED=true pero la migración 015 no está aplicada; " +
+          "no se persistirán reservas ni webhook_url en companies hasta npm run migrate"
+      );
+    }
+    if (!w2Enabled) {
+      logger.info(
+        "Webhooks comercio W2: desactivados (MERCHANT_WEBHOOK_W2_ENABLED distinto de true). " +
+          "No se insertan filas en item_id_reservations tras /merso-buy-item."
+      );
+    }
   } finally {
     client.release();
   }

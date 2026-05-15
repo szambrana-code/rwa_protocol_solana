@@ -77,20 +77,42 @@ export async function postMerchantW2EventForCompany(
   });
 }
 
+function isWebhookDeliveryUnreachable(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const msg = err.message.toLowerCase();
+  return (
+    msg.includes("fetch failed") ||
+    msg.includes("econnrefused") ||
+    msg.includes("enotfound") ||
+    msg.includes("econnreset")
+  );
+}
+
 export function fireAndForgetMerchantW2(
   companyId: string,
   payload: MerchantW2Payload,
   logContext: Record<string, unknown>
 ): void {
-  void postMerchantW2EventForCompany(companyId, payload).catch((e) =>
+  void postMerchantW2EventForCompany(companyId, payload).catch((e) => {
+    const base = {
+      event_type: "merchant_w2_webhook_delivery_error",
+      company_id: companyId,
+      ...logContext,
+    };
+    if (isWebhookDeliveryUnreachable(e)) {
+      logger.warn(
+        `${LOG} No se pudo alcanzar webhook_url del comercio (receptor caído o URL incorrecta)`,
+        {
+          ...base,
+          error: e instanceof Error ? e.message : String(e),
+        }
+      );
+      return;
+    }
     logger.error(
       `${LOG} Fallo entrega`,
       e instanceof Error ? e : new Error(String(e)),
-      {
-        event_type: "merchant_w2_webhook_delivery_error",
-        company_id: companyId,
-        ...logContext,
-      }
-    )
-  );
+      base
+    );
+  });
 }
