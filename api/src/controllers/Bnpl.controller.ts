@@ -718,6 +718,7 @@ export class BnplController {
           companyId,
           mode: "UPFRONT",
           itemSaleId,
+          reason: err.code === "TX_INVALID" ? "tx_not_confirmed" : "validation_error",
         }).catch((e) =>
           logger.error(
             "merchantReservationW2 upfront confirm error",
@@ -819,6 +820,7 @@ export class BnplController {
           companyId,
           mode: "PNPL",
           loanId,
+          reason: err.code === "TX_INVALID" ? "tx_not_confirmed" : "validation_error",
         }).catch((e) =>
           logger.error(
             "merchantReservationW2 bnpl confirm error",
