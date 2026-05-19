@@ -1,9 +1,13 @@
-import { getCompanyById } from "../models/company.model";
 import {
-  findUpfrontItemSaleByBuyerItemDeployment,
+  getItemSaleByIdForCompany,
   getLatestTransactionHashForItemSale,
 } from "../models/item-sale.model";
-import type { LoanOnChainSnapshot, LoanRow } from "../models/loan.model";
+import {
+  findLoanByItemSaleForCompany,
+  getLoanByIdForCompany,
+  type LoanOnChainSnapshot,
+  type LoanRow,
+} from "../models/loan.model";
 import { getUserEmailForNotification } from "../models/user.model";
 import {
   sendFinalPaymentEmail,
@@ -14,6 +18,7 @@ import {
   sendWeeklyPaymentEmail,
 } from "../utils/emails";
 import { logger } from "../utils/logger";
+import { getCompanyById } from "../models/company.model";
 
 const LOG = "[RWA API][BlockchainEventEmail]";
 
@@ -35,7 +40,7 @@ function fireAndForget(
   });
 }
 
-/** Un solo correo de confirmación de compra por préstamo / venta (evita duplicados HTTP + evento). */
+/** Un solo correo de confirmación de compra por checkout (modal, API o evento). */
 function claimPurchaseConfirmation(dedupeKey: string): boolean {
   if (sentPurchaseConfirmations.has(dedupeKey)) {
     logger.debug(`${LOG} Confirmación de compra ya enviada; omitiendo duplicado`, {
@@ -58,14 +63,26 @@ async function resolveCompanyName(companyId: string): Promise<string> {
 }
 
 /**
- * Correos de producto (`utils/emails.ts`, inglés) disparados por eventos on-chain.
- * Confirmación de compra: solo aquí (BNPL `sendTokenPurchaseEmail`, upfront `sendUpfrontTokenPurchaseEmail`).
+ * Correos de producto (`utils/emails.ts`, inglés).
+ * Confirmación de compra: solo tras `POST /merso-*-confirm` (mismo flujo modal iframe y API).
+ * Cuotas / impagos: eventos on-chain.
  */
 export class BlockchainEventEmailService {
-  static notifyBnplPurchaseOpened(loan: LoanRow): void {
-    fireAndForget(this.sendBnplPurchaseOpened(loan), {
-      event: "bnplPurchaseOpened",
-      loan_id: loan.id,
+  /**
+   * Correo único de confirmación (inglés) tras confirmación HTTP.
+   * Evita duplicar con eventos on-chain y con webhooks del comercio (demo local).
+   */
+  static notifyPurchaseConfirmed(params: {
+    companyId: string;
+    itemSaleId: string;
+    paymentMode: "UPFRONT" | "PNPL";
+    loanId?: string | null;
+    signature?: string;
+  }): void {
+    fireAndForget(this.sendPurchaseConfirmed(params), {
+      event: "purchase_confirmed_http",
+      item_sale_id: params.itemSaleId,
+      payment_mode: params.paymentMode,
     });
   }
 
@@ -90,30 +107,64 @@ export class BlockchainEventEmailService {
     });
   }
 
-  static notifyUpfrontItemSold(params: {
-    item_id: string;
-    buyer_wallet: string;
-    deployment_id: string;
-    network_id: number;
-    item_price: string;
-  }): void {
-    fireAndForget(this.sendUpfrontItemSold(params), {
-      event: "itemSold",
-      item_id: params.item_id,
-    });
-  }
-
-  private static async sendBnplPurchaseOpened(loan: LoanRow): Promise<void> {
-    const dedupeKey = `purchase:bnpl:${loan.id}`;
+  private static async sendPurchaseConfirmed(params: {
+    companyId: string;
+    itemSaleId: string;
+    paymentMode: "UPFRONT" | "PNPL";
+    loanId?: string | null;
+    signature?: string;
+  }): Promise<void> {
+    const dedupeKey = `purchase:${params.paymentMode}:${params.itemSaleId}`;
     if (!claimPurchaseConfirmation(dedupeKey)) {
       return;
     }
 
-    const to = await getUserEmailForNotification(loan.company_id, loan.user_id);
+    const sale = await getItemSaleByIdForCompany(params.itemSaleId, params.companyId);
+    if (!sale) {
+      logger.debug(`${LOG} Confirmación omitida: item_sales no encontrado`, {
+        item_sale_id: params.itemSaleId,
+      });
+      return;
+    }
+
+    const to = await getUserEmailForNotification(params.companyId, sale.user_id);
     if (!to) {
-      logger.debug(`${LOG} BNPL confirmación omitida: sin email notificable`, {
+      logger.debug(`${LOG} Confirmación omitida: sin email notificable`, {
         event_type: "email_purchase_skipped_no_address",
-        loan_id: loan.id,
+        item_sale_id: params.itemSaleId,
+      });
+      return;
+    }
+
+    if (params.paymentMode === "UPFRONT") {
+      const txHash =
+        params.signature?.trim() ||
+        (await getLatestTransactionHashForItemSale(sale.id, sale.network_id)) ||
+        "pending";
+      logger.info(`${LOG} Enviando confirmación compra upfront (emails.ts)`, {
+        event_type: "email_purchase_confirm_upfront",
+        item_sale_id: sale.id,
+        to,
+      });
+      await sendUpfrontTokenPurchaseEmail(
+        to,
+        sale.item_id,
+        String(sale.total_price_token),
+        txHash
+      );
+      return;
+    }
+
+    let loan: LoanRow | null = null;
+    if (params.loanId) {
+      loan = await getLoanByIdForCompany(params.loanId, params.companyId);
+    }
+    if (!loan) {
+      loan = await findLoanByItemSaleForCompany(params.companyId, params.itemSaleId);
+    }
+    if (!loan) {
+      logger.debug(`${LOG} BNPL confirmación omitida: préstamo no encontrado`, {
+        item_sale_id: params.itemSaleId,
       });
       return;
     }
@@ -165,51 +216,5 @@ export class BlockchainEventEmailService {
     }
     const companyName = await resolveCompanyName(loan.company_id);
     await sendItemRemovedEmail(to, companyName, loan.item_id);
-  }
-
-  private static async sendUpfrontItemSold(params: {
-    item_id: string;
-    buyer_wallet: string;
-    deployment_id: string;
-    network_id: number;
-    item_price: string;
-  }): Promise<void> {
-    const sale = await findUpfrontItemSaleByBuyerItemDeployment({
-      item_id: params.item_id,
-      buyer_wallet: params.buyer_wallet,
-      deployment_id: params.deployment_id,
-    });
-    if (!sale) {
-      logger.debug(`${LOG} itemSold sin item_sales; correo upfront omitido`, {
-        item_id: params.item_id,
-        buyer_wallet: params.buyer_wallet,
-      });
-      return;
-    }
-
-    const dedupeKey = `purchase:upfront:${sale.id}`;
-    if (!claimPurchaseConfirmation(dedupeKey)) {
-      return;
-    }
-
-    const to = await getUserEmailForNotification(sale.company_id, sale.user_id);
-    if (!to) {
-      logger.debug(`${LOG} Upfront confirmación omitida: sin email notificable`, {
-        event_type: "email_purchase_skipped_no_address",
-        item_sale_id: sale.id,
-      });
-      return;
-    }
-
-    const txHash =
-      (await getLatestTransactionHashForItemSale(sale.id, params.network_id)) ??
-      "pending";
-
-    logger.info(`${LOG} Enviando confirmación compra upfront (emails.ts)`, {
-      event_type: "email_purchase_confirm_upfront",
-      item_sale_id: sale.id,
-      to,
-    });
-    await sendUpfrontTokenPurchaseEmail(to, params.item_id, params.item_price, txHash);
   }
 }

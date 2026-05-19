@@ -604,6 +604,7 @@ export class BnplController {
         companyId,
         itemSaleId,
         loanId: null,
+        signature,
       });
       purchaseFlowInfo(
         "POST /merso-upfront-confirm OK",
@@ -684,6 +685,7 @@ export class BnplController {
           companyId,
           itemSaleId: loan.item_sale_id,
           loanId: loan.id,
+          signature,
         });
       }
       purchaseFlowInfo(

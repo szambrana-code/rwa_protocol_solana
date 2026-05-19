@@ -239,7 +239,6 @@ export class BlockchainEventService {
           });
           return;
         }
-        BlockchainEventEmailService.notifyBnplPurchaseOpened(loan);
       });
 
       this.register(program, "bnplPoolLegCompleted", (ev) => {
@@ -581,13 +580,6 @@ export class BlockchainEventService {
           }`
         );
       }
-      BlockchainEventEmailService.notifyUpfrontItemSold({
-        item_id: itemId,
-        buyer_wallet: buyer,
-        deployment_id: deploymentId,
-        network_id: networkId,
-        item_price: price,
-      });
     });
 
     this.register(upfrontProgram, "upfrontPauseSet", (ev) => {

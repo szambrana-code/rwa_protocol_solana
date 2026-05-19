@@ -102,6 +102,21 @@ export async function findLoanByPdaAndNetwork(
   return rows[0] ?? null;
 }
 
+export async function findLoanByItemSaleForCompany(
+  companyId: string,
+  itemSaleId: string
+): Promise<LoanRow | null> {
+  const pool = getPool();
+  const { rows } = await pool.query<LoanRow>(
+    `SELECT * FROM loans
+     WHERE company_id = $1 AND item_sale_id = $2
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [companyId, itemSaleId]
+  );
+  return rows[0] ?? null;
+}
+
 /** Mismas reglas que `insertOrRefreshPendingLoanForBuild` al reutilizar un préstamo borrador. */
 export function assertLoanRowCompatibleForPendingBuild(
   existing: LoanRow,

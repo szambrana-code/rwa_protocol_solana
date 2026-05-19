@@ -23,3 +23,26 @@ export function merchantWebhookRequestTimeoutMs(): number {
   const n = raw !== undefined ? Number(raw) : 10_000;
   return Number.isFinite(n) && n >= 1000 ? n : 10_000;
 }
+
+/**
+ * `item.reserved` hacia webhook localhost suele disparar correos duplicados en la demo/modal.
+ * Por defecto no se envía si la URL es 127.0.0.1/localhost; override con MERCHANT_W2_SKIP_RESERVED_WEBHOOK.
+ */
+export function shouldDeliverItemReservedWebhook(webhookUrl: string): boolean {
+  const flag = process.env.MERCHANT_W2_SKIP_RESERVED_WEBHOOK?.trim().toLowerCase();
+  if (flag === "true") {
+    return false;
+  }
+  if (flag === "false") {
+    return true;
+  }
+  try {
+    const host = new URL(webhookUrl).hostname.toLowerCase();
+    if (host === "localhost" || host === "127.0.0.1") {
+      return false;
+    }
+  } catch {
+    /* URL inválida: no bloquear por hostname */
+  }
+  return true;
+}

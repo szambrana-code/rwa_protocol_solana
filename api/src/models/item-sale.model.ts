@@ -95,6 +95,7 @@ export async function getItemSaleByIdForCompany(
   deployment_id: string;
   network_id: number;
   status: string;
+  total_price_token: number;
 } | null> {
   const pool = getPool();
   const { rows } = await pool.query<{
@@ -105,8 +106,10 @@ export async function getItemSaleByIdForCompany(
     deployment_id: string;
     network_id: number;
     status: string;
+    total_price_token: number;
   }>(
-    `SELECT s.id, s.user_id, s.type, s.item_id, s.deployment_id, s.status, d.network_id
+    `SELECT s.id, s.user_id, s.type, s.item_id, s.deployment_id, s.status,
+            s.total_price_token, d.network_id
      FROM item_sales s
      JOIN deployments d ON d.id = s.deployment_id
      WHERE s.id = $1 AND s.company_id = $2`,
