@@ -20,6 +20,8 @@ import {
 import { findUpfrontItemSaleByBuyerItemDeployment } from "../models/item-sale.model";
 import { logger } from "../utils/logger";
 import { PurchaseFlow, purchaseFlowInfo } from "../utils/purchase-flow-log";
+import { createAssetDeletionEvent } from "./AssetDeletionEvent.service";
+import { getUserEmailForNotification } from "../models/user.model";
 
 const LOG = "[RWA API][BlockchainEvent]";
 
@@ -440,6 +442,10 @@ export class BlockchainEventService {
           loan_completed_on_chain: true,
         };
         await updateLoanOnChainSnapshot(loan.id, snap, "terminated");
+
+        userEmail = await getUserEmailForNotification(loan.company_id, loan.user_id);
+        createAssetDeletionEvent(loan.company_id, loan.company_name, userEmail, loan.user_id, loan.item_id, loan.item_name);
+        
       });
 
       this.register(program, "bnplPauseSet", (ev) => {
