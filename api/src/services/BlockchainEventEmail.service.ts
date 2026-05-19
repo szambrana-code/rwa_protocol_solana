@@ -20,6 +20,9 @@ const LOG = "[RWA API][BlockchainEventEmail]";
 /** Cuotas semanales del 50 % restante tras la apertura BNPL (paridad on-chain / item_sales PNPL). */
 const BNPL_WEEKLY_INSTALLMENTS = 4;
 
+const PURCHASE_CONFIRM_DEDUPE_MAX = 8_000;
+const sentPurchaseConfirmations = new Set<string>();
+
 function fireAndForget(
   work: Promise<void>,
   context: Record<string, string | number | boolean | null | undefined>
@@ -32,14 +35,31 @@ function fireAndForget(
   });
 }
 
+/** Un solo correo de confirmación de compra por préstamo / venta (evita duplicados HTTP + evento). */
+function claimPurchaseConfirmation(dedupeKey: string): boolean {
+  if (sentPurchaseConfirmations.has(dedupeKey)) {
+    logger.debug(`${LOG} Confirmación de compra ya enviada; omitiendo duplicado`, {
+      event_type: "email_purchase_confirm_deduped",
+      dedupe_key: dedupeKey,
+    });
+    return false;
+  }
+  sentPurchaseConfirmations.add(dedupeKey);
+  if (sentPurchaseConfirmations.size > PURCHASE_CONFIRM_DEDUPE_MAX) {
+    sentPurchaseConfirmations.clear();
+    logger.warn(`${LOG} Cola dedupe confirmación compra reiniciada (límite)`);
+  }
+  return true;
+}
+
 async function resolveCompanyName(companyId: string): Promise<string> {
   const company = await getCompanyById(companyId);
   return company?.name?.trim() || "MERSO";
 }
 
 /**
- * Envía los correos de producto definidos en `utils/emails.ts` a partir de eventos on-chain.
- * No bloquea el handler de WebSocket; errores SMTP se registran sin tumbar el listener.
+ * Correos de producto (`utils/emails.ts`, inglés) disparados por eventos on-chain.
+ * Confirmación de compra: solo aquí (BNPL `sendTokenPurchaseEmail`, upfront `sendUpfrontTokenPurchaseEmail`).
  */
 export class BlockchainEventEmailService {
   static notifyBnplPurchaseOpened(loan: LoanRow): void {
@@ -84,10 +104,25 @@ export class BlockchainEventEmailService {
   }
 
   private static async sendBnplPurchaseOpened(loan: LoanRow): Promise<void> {
-    const to = await getUserEmailForNotification(loan.company_id, loan.user_id);
-    if (!to) {
+    const dedupeKey = `purchase:bnpl:${loan.id}`;
+    if (!claimPurchaseConfirmation(dedupeKey)) {
       return;
     }
+
+    const to = await getUserEmailForNotification(loan.company_id, loan.user_id);
+    if (!to) {
+      logger.debug(`${LOG} BNPL confirmación omitida: sin email notificable`, {
+        event_type: "email_purchase_skipped_no_address",
+        loan_id: loan.id,
+      });
+      return;
+    }
+
+    logger.info(`${LOG} Enviando confirmación compra BNPL (emails.ts)`, {
+      event_type: "email_purchase_confirm_bnpl",
+      loan_id: loan.id,
+      to,
+    });
     await sendTokenPurchaseEmail(to, loan.buyer_wallet);
   }
 
@@ -152,8 +187,17 @@ export class BlockchainEventEmailService {
       return;
     }
 
+    const dedupeKey = `purchase:upfront:${sale.id}`;
+    if (!claimPurchaseConfirmation(dedupeKey)) {
+      return;
+    }
+
     const to = await getUserEmailForNotification(sale.company_id, sale.user_id);
     if (!to) {
+      logger.debug(`${LOG} Upfront confirmación omitida: sin email notificable`, {
+        event_type: "email_purchase_skipped_no_address",
+        item_sale_id: sale.id,
+      });
       return;
     }
 
@@ -161,6 +205,11 @@ export class BlockchainEventEmailService {
       (await getLatestTransactionHashForItemSale(sale.id, params.network_id)) ??
       "pending";
 
+    logger.info(`${LOG} Enviando confirmación compra upfront (emails.ts)`, {
+      event_type: "email_purchase_confirm_upfront",
+      item_sale_id: sale.id,
+      to,
+    });
     await sendUpfrontTokenPurchaseEmail(to, params.item_id, params.item_price, txHash);
   }
 }

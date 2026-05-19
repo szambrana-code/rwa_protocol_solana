@@ -8,12 +8,8 @@ import {
 import { logger } from "../utils/logger";
 import type { EmailTemplate } from "../utils/email-templates";
 import {
-  bnplPrepareSignTemplate,
-  bnplPurchaseOpenedTemplate,
   installmentPaymentReceivedTemplate,
   operationalAlertTemplate,
-  upfrontPurchaseCompletedTemplate,
-  upfrontPrepareSignTemplate,
   welcomeUserTemplate,
 } from "../utils/email-templates";
 
@@ -123,13 +119,6 @@ function isNotifiableUserEmail(email: string | null | undefined): email is strin
   return true;
 }
 
-function defaultInstallmentsNote(): string {
-  return (
-    process.env.EMAIL_BNPL_INSTALLMENTS_HINT?.trim() ||
-    "Según las condiciones del programa BNPL de la compañía."
-  );
-}
-
 function adminRecipients(): string[] {
   const raw = process.env.ADMIN_NOTIFY_EMAIL?.trim();
   if (!raw) {
@@ -151,27 +140,27 @@ export class EmailService {
     await sendMailWithRetry(toEmail, t);
   }
 
-  static async sendBnplPrepareSign(params: {
+  /**
+   * Confirmación / preparación de compra: desactivado aquí.
+   * Usar `BlockchainEventEmailService` + plantillas en `utils/emails.ts` (inglés).
+   */
+  static async sendBnplPrepareSign(_params: {
     toEmail: string;
     companyName: string;
     loanPda: string;
     loanId: string;
     itemId: string;
   }): Promise<void> {
-    if (!isNotifiableUserEmail(params.toEmail)) {
-      return;
-    }
-    const t = bnplPrepareSignTemplate({
-      companyName: params.companyName,
-      loanPda: params.loanPda,
-      loanId: params.loanId,
-      itemId: params.itemId,
-      installmentsNote: defaultInstallmentsNote(),
-    });
-    await sendMailWithRetry(params.toEmail, t);
+    logger.debug(
+      "sendBnplPrepareSign omitido (correo de compra vía eventos on-chain)",
+      {
+        event_type: "email_purchase_legacy_skipped",
+        template: "bnpl_prepare_sign",
+      }
+    );
   }
 
-  static async sendBnplPurchaseOpened(params: {
+  static async sendBnplPurchaseOpened(_params: {
     toEmail: string;
     companyName: string;
     loanPda: string;
@@ -179,54 +168,44 @@ export class EmailService {
     itemId: string;
     signature: string;
   }): Promise<void> {
-    if (!isNotifiableUserEmail(params.toEmail)) {
-      return;
-    }
-    const sig = params.signature;
-    const short = sig.length > 20 ? `${sig.slice(0, 10)}…${sig.slice(-8)}` : sig;
-    const t = bnplPurchaseOpenedTemplate({
-      companyName: params.companyName,
-      loanPda: params.loanPda,
-      loanId: params.loanId,
-      itemId: params.itemId,
-      signatureShort: short,
-      installmentsNote: defaultInstallmentsNote(),
-    });
-    await sendMailWithRetry(params.toEmail, t);
+    logger.debug(
+      "sendBnplPurchaseOpened omitido (correo de compra vía eventos on-chain)",
+      {
+        event_type: "email_purchase_legacy_skipped",
+        template: "bnpl_purchase_opened",
+      }
+    );
   }
 
-  static async sendUpfrontPrepareSign(params: {
+  static async sendUpfrontPrepareSign(_params: {
     toEmail: string;
     companyName: string;
     itemSaleId: string;
     itemId: string;
   }): Promise<void> {
-    if (!isNotifiableUserEmail(params.toEmail)) {
-      return;
-    }
-    const t = upfrontPrepareSignTemplate(params);
-    await sendMailWithRetry(params.toEmail, t);
+    logger.debug(
+      "sendUpfrontPrepareSign omitido (correo de compra vía eventos on-chain)",
+      {
+        event_type: "email_purchase_legacy_skipped",
+        template: "upfront_prepare_sign",
+      }
+    );
   }
 
-  static async sendUpfrontCompleted(params: {
+  static async sendUpfrontCompleted(_params: {
     toEmail: string;
     companyName: string;
     itemSaleId: string;
     itemId: string;
     signature: string;
   }): Promise<void> {
-    if (!isNotifiableUserEmail(params.toEmail)) {
-      return;
-    }
-    const sig = params.signature;
-    const short = sig.length > 20 ? `${sig.slice(0, 10)}…${sig.slice(-8)}` : sig;
-    const t = upfrontPurchaseCompletedTemplate({
-      companyName: params.companyName,
-      itemSaleId: params.itemSaleId,
-      itemId: params.itemId,
-      signatureShort: short,
-    });
-    await sendMailWithRetry(params.toEmail, t);
+    logger.debug(
+      "sendUpfrontCompleted omitido (correo de compra vía eventos on-chain)",
+      {
+        event_type: "email_purchase_legacy_skipped",
+        template: "upfront_completed",
+      }
+    );
   }
 
   /**
