@@ -1,7 +1,6 @@
 import type { Request, Response } from "express";
 import { PublicKey } from "@solana/web3.js";
 import { getCompanyById } from "../models/company.model";
-import { getUserEmailForNotification } from "../models/user.model";
 import { HttpError } from "../middleware/errorHandler";
 import {
   BnplPurchaseService,
@@ -18,9 +17,7 @@ import {
   purchaseFlowInfo,
   purchaseFlowWarn,
 } from "../utils/purchase-flow-log";
-import { EmailService } from "../services/Email.service";
 import { getLoanByIdForCompany } from "../models/loan.model";
-import { getItemSaleByIdForCompany } from "../models/item-sale.model";
 import { isWrappedNativeSolMint } from "../utils/native-sol-wrap";
 import { loadMersoPurchaseBuildContext } from "./merso-purchase-load-context";
 import { MerchantReservationW2Service } from "../services/MerchantReservationW2.service";
