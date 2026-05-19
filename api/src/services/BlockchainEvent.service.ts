@@ -444,8 +444,8 @@ export class BlockchainEventService {
         await updateLoanOnChainSnapshot(loan.id, snap, "terminated");
 
         userEmail = await getUserEmailForNotification(loan.company_id, loan.user_id);
-        createAssetDeletionEvent(loan.company_id, loan.company_name, userEmail, loan.user_id, loan.item_id, loan.item_name);
-        
+        await createAssetDeletionEvent(loan.company_id, userEmail, loan.user_id, loan.item_id);
+
       });
 
       this.register(program, "bnplPauseSet", (ev) => {
