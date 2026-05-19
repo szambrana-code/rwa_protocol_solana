@@ -101,9 +101,9 @@ export class BnplController {
             ? { nativeSolToken2022WalletHintEs: ctx.nativeSolToken2022WalletHintEs }
             : {}),
           message:
-            "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-upfront-confirm con itemSaleId y signature.",
+            "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-upfront-confirm con itemSaleId y signature.", //TODO: response message to english
         });
-        {
+        /*{
           const to = await getUserEmailForNotification(companyId, ctx.userId);
           if (to) {
             void EmailService.sendUpfrontPrepareSign({
@@ -119,7 +119,7 @@ export class BnplController {
               )
             );
           }
-        }
+        }*/
         return;
       }
 
@@ -179,9 +179,9 @@ export class BnplController {
           ? { nativeSolToken2022WalletHintEs: ctx.nativeSolToken2022WalletHintEs }
           : {}),
         message:
-          "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature.",
+          "Firma con la wallet del comprador (userAddress) y envía la tx; luego POST /merso-bnpl-confirm con loanId y signature.", //TODO: response message to english
       });
-      {
+      /*{
         const to = await getUserEmailForNotification(companyId, ctx.userId);
         if (to) {
           void EmailService.sendBnplPrepareSign({
@@ -198,7 +198,7 @@ export class BnplController {
             )
           );
         }
-      }
+      }*/
     } catch (err) {
       if (err instanceof HttpError) {
         purchaseFlowWarn(
@@ -411,9 +411,9 @@ export class BnplController {
             ? { nativeSolToken2022WalletHintEs: ctx.nativeSolToken2022WalletHintEs }
             : {}),
           message:
-            "Firma la compra (sin wrap nativo en esta tx). Antes debiste completar phase=wrap si faltaba WSOL en el ATA. Luego POST /merso-upfront-confirm.",
+            "Firma la compra (sin wrap nativo en esta tx). Antes debiste completar phase=wrap si faltaba WSOL en el ATA. Luego POST /merso-upfront-confirm.", //TODO: response message to english
         });
-        const to = await getUserEmailForNotification(companyId, ctx.userId);
+        /*const to = await getUserEmailForNotification(companyId, ctx.userId);
         if (to) {
           void EmailService.sendUpfrontPrepareSign({
             toEmail: to,
@@ -427,7 +427,7 @@ export class BnplController {
               { item_sale_id: result.itemSaleId }
             )
           );
-        }
+        }*/
         return;
       }
 
@@ -477,10 +477,10 @@ export class BnplController {
           ? { nativeSolToken2022WalletHintEs: ctx.nativeSolToken2022WalletHintEs }
           : {}),
         message: twoStepUx
-          ? "Firma solo BNPL (sin wrap nativo en esta tx). Antes: phase=wrap y phase=wrap_topup hasta itemPrice en el ATA. Luego POST /merso-bnpl-confirm."
-          : "Firma BNPL (sin wrap nativo en esta tx). Antes debiste completar phase=wrap si faltaba WSOL. Luego POST /merso-bnpl-confirm.",
+          ? "Firma solo BNPL (sin wrap nativo en esta tx). Antes: phase=wrap y phase=wrap_topup hasta itemPrice en el ATA. Luego POST /merso-bnpl-confirm." //TODO: response message to english
+          : "Firma BNPL (sin wrap nativo en esta tx). Antes debiste completar phase=wrap si faltaba WSOL. Luego POST /merso-bnpl-confirm.", //TODO: response message to english
       });
-      const to = await getUserEmailForNotification(companyId, ctx.userId);
+      /*const to = await getUserEmailForNotification(companyId, ctx.userId);
       if (to) {
         void EmailService.sendBnplPrepareSign({
           toEmail: to,
@@ -495,7 +495,7 @@ export class BnplController {
             { loan_id: result.loanId }
           )
         );
-      }
+      }*/ 
     } catch (err) {
       if (err instanceof HttpError) {
         purchaseFlowWarn(
@@ -674,7 +674,7 @@ export class BnplController {
         itemSaleId,
         loanId: null,
       });
-      const sale = await getItemSaleByIdForCompany(itemSaleId, companyId);
+      /*const sale = await getItemSaleByIdForCompany(itemSaleId, companyId);
       const company = await getCompanyById(companyId);
       if (sale && company) {
         const to = await getUserEmailForNotification(companyId, sale.user_id);
@@ -693,7 +693,7 @@ export class BnplController {
             )
           );
         }
-      }
+      }*/
       purchaseFlowInfo(
         "POST /merso-upfront-confirm OK",
         PurchaseFlow.UPFRONT,
@@ -775,7 +775,7 @@ export class BnplController {
           loanId: loan.id,
         });
       }
-      const company = await getCompanyById(companyId);
+      /*const company = await getCompanyById(companyId);
       if (loan && company) {
         const to = await getUserEmailForNotification(companyId, loan.user_id);
         if (to) {
@@ -794,7 +794,7 @@ export class BnplController {
             )
           );
         }
-      }
+      }*/
       purchaseFlowInfo(
         "POST /merso-bnpl-confirm OK",
         PurchaseFlow.BNPL,
