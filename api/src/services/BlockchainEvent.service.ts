@@ -18,6 +18,7 @@ import {
   type LoanRow,
 } from "../models/loan.model";
 import { findUpfrontItemSaleByBuyerItemDeployment } from "../models/item-sale.model";
+import { BlockchainEventEmailService } from "./BlockchainEventEmail.service";
 import { logger } from "../utils/logger";
 import { PurchaseFlow, purchaseFlowInfo } from "../utils/purchase-flow-log";
 
@@ -236,7 +237,9 @@ export class BlockchainEventService {
             buyer_wallet: buyer,
             item_id: itemId,
           });
+          return;
         }
+        BlockchainEventEmailService.notifyBnplPurchaseOpened(loan);
       });
 
       this.register(program, "bnplPoolLegCompleted", (ev) => {
@@ -337,6 +340,7 @@ export class BlockchainEventService {
             snapshot_source: fromChain ? "chain" : "event_fallback",
           }
         );
+        BlockchainEventEmailService.notifyBnplPortionPaid(loan, snap);
       });
 
       this.register(program, "rwaUnpaymentRecorded", async (ev) => {
@@ -385,6 +389,7 @@ export class BlockchainEventService {
           loan_completed_on_chain: Boolean(loan.loan_completed_on_chain),
         };
         await updateLoanOnChainSnapshot(loan.id, snap);
+        BlockchainEventEmailService.notifyBnplUnpaymentRecorded(loan);
       });
 
       this.register(program, "rwaLoanLiquidatedByUnpayment", async (ev) => {
@@ -440,6 +445,7 @@ export class BlockchainEventService {
           loan_completed_on_chain: true,
         };
         await updateLoanOnChainSnapshot(loan.id, snap, "terminated");
+        BlockchainEventEmailService.notifyBnplLoanLiquidated(loan);
       });
 
       this.register(program, "bnplPauseSet", (ev) => {
@@ -575,6 +581,13 @@ export class BlockchainEventService {
           }`
         );
       }
+      BlockchainEventEmailService.notifyUpfrontItemSold({
+        item_id: itemId,
+        buyer_wallet: buyer,
+        deployment_id: deploymentId,
+        network_id: networkId,
+        item_price: price,
+      });
     });
 
     this.register(upfrontProgram, "upfrontPauseSet", (ev) => {

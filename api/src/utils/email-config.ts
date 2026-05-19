@@ -1,38 +1,42 @@
-import dotenv from "dotenv";
 import nodemailer from "nodemailer";
-import { logger } from "../logger_system/logging-helper.js";
-
-dotenv.config();
-
-const SMTP_USER = process.env.SMTP_USER;
-const SMTP_PASS = process.env.SMTP_PASS;
-
-if (!SMTP_USER || !SMTP_PASS) {
-  throw new Error("SMTP_USER or SMTP_PASS is not set");
-}
+import {
+  getEmailFromAddress,
+  getSmtpTransportOptions,
+  isEmailSendingEnabled,
+} from "../config/email";
+import { logger } from "./logger";
 
 export async function sendEmail(
   to: string,
   subject: string,
   text: string,
   html?: string
-) {
-  const transporter = nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-      user: SMTP_USER,
-      pass: SMTP_PASS,
-    },
-  });
+): Promise<void> {
+  if (!isEmailSendingEnabled()) {
+    logger.debug("Email omitido (SMTP deshabilitado o no configurado)", {
+      event_type: "email_skipped_no_smtp",
+      to,
+      subject,
+    });
+    return;
+  }
 
-  const mailOptions: any = {
-    from: SMTP_USER,
+  const transporter = nodemailer.createTransport(getSmtpTransportOptions());
+  const from = getEmailFromAddress();
+
+  const mailOptions: {
+    from: string;
+    to: string;
+    subject: string;
+    text: string;
+    html?: string;
+  } = {
+    from,
     to,
     subject,
     text,
   };
 
-  // Add HTML if provided
   if (html) {
     mailOptions.html = html;
   }
@@ -43,9 +47,9 @@ export async function sendEmail(
       event_type: "email_send_success",
       to,
       subject,
-      response: info.response,
+      response:
+        typeof info.response === "string" ? info.response.slice(0, 200) : undefined,
     });
-    return info;
   } catch (err) {
     logger.error("Error sending email", err as Error, {
       event_type: "email_send_error",

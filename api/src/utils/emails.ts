@@ -127,7 +127,7 @@ export async function sendItemRemovedEmail(
   MERSO Support Team`,
     `<p>Hey!</p>
   
-  <p>Unfortunately, your payment plan for <b>${companyName} - ${itemId}</b> couldn’t be completed, and the grace period has expired.</p
+  <p>Unfortunately, your payment plan for <b>${companyName} - ${itemId}</b> couldn’t be completed, and the grace period has expired.</p>
   
   <p>As per your agreement, <b>${companyName}</b> has been notified and they will take action.</p>
   
@@ -139,10 +139,7 @@ export async function sendItemRemovedEmail(
   );
 }
 
-export async function sendTokenPurchaseEmail(
-  userEmail: string,
-  userAddress: string
-) {
+export async function sendTokenPurchaseEmail(userEmail: string, userAddress: string) {
   const agreementURL = await generateAgreementDocument(userEmail, userAddress);
   await sendEmail(
     userEmail,

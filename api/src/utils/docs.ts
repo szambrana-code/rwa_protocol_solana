@@ -176,11 +176,7 @@ export async function generateAgreementDocument(
 
   await moveDocument(newDocumentId!, parentFolderId);
 
-  const pdfUrl = await exportDocumentToPDF(
-    newDocumentId!,
-    fileName,
-    parentFolderId
-  );
+  const pdfUrl = await exportDocumentToPDF(newDocumentId!, fileName, parentFolderId);
 
   await deleteDocument(newDocumentId!);
 
