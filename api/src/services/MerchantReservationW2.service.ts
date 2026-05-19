@@ -3,6 +3,7 @@ import {
   isMerchantWebhookW2Enabled,
   merchantReservationTtlMs,
   shouldDeliverItemReservedWebhook,
+  shouldDeliverMerchantWebhook,
 } from "../config/merchant-webhook-w2";
 import { BlockchainEventEmailService } from "./BlockchainEventEmail.service";
 import type { MersoPurchaseBuildContext } from "../controllers/merso-purchase-load-context";
@@ -263,39 +264,63 @@ export class MerchantReservationW2Service {
 
   static async onPurchaseConfirmed(params: {
     companyId: string;
-    itemSaleId: string;
+    itemSaleId?: string | null;
     loanId?: string | null;
     signature?: string;
   }): Promise<void> {
-    const { companyId, itemSaleId, loanId: loanIdParam, signature } = params;
+    const { companyId, loanId: loanIdParam, signature } = params;
+    let itemSaleId =
+      params.itemSaleId && params.itemSaleId.length > 0 ? params.itemSaleId : null;
 
-    const sale = await getItemSaleByIdForCompany(itemSaleId, companyId);
+    let loan =
+      loanIdParam && loanIdParam.length > 0
+        ? await getLoanByIdForCompany(loanIdParam, companyId)
+        : null;
+    if (!itemSaleId && loan?.item_sale_id) {
+      itemSaleId = loan.item_sale_id;
+    }
+
+    let sale = itemSaleId
+      ? await getItemSaleByIdForCompany(itemSaleId, companyId)
+      : null;
+
     if (sale) {
       const paymentMode = sale.type === "UPFRONT" ? "UPFRONT" : "PNPL";
-      let loanIdOut: string | undefined =
-        loanIdParam && loanIdParam.length > 0 ? loanIdParam : undefined;
+      let loanIdOut: string | undefined = loan?.id;
       if (!loanIdOut && paymentMode === "PNPL") {
-        const lid = await findLoanIdByItemSale(companyId, itemSaleId);
-        loanIdOut = lid ?? undefined;
+        loanIdOut = (await findLoanIdByItemSale(companyId, sale.id)) ?? undefined;
       }
       BlockchainEventEmailService.notifyPurchaseConfirmed({
         companyId,
-        itemSaleId,
+        itemSaleId: sale.id,
         paymentMode,
         loanId: loanIdOut ?? null,
         signature,
       });
+    } else if (loan?.item_sale_id) {
+      BlockchainEventEmailService.notifyPurchaseConfirmed({
+        companyId,
+        itemSaleId: loan.item_sale_id,
+        paymentMode: "PNPL",
+        loanId: loan.id,
+        signature,
+      });
+    } else if (loan) {
+      BlockchainEventEmailService.notifyPurchaseConfirmedFromLoan(loan, signature);
     }
 
-    if (!this.isEnabled()) {
+    if (!this.isEnabled() || !itemSaleId) {
       return;
     }
 
     await releaseReservationByItemSaleReturning(companyId, itemSaleId);
 
+    if (!sale) {
+      sale = await getItemSaleByIdForCompany(itemSaleId, companyId);
+    }
     const company = await getCompanyById(companyId);
     const webhookUrl = company?.webhook_url?.trim();
-    if (!sale || !webhookUrl) {
+    if (!sale || !webhookUrl || !shouldDeliverMerchantWebhook(webhookUrl)) {
       return;
     }
 

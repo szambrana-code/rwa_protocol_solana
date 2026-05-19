@@ -1,5 +1,6 @@
 import { sendEmail } from "./email-config.js";
 import { generateAgreementDocument } from "./docs.js";
+import { logger } from "./logger.js";
 
 export async function sendWeeklyPaymentEmail(
   userEmail: string,
@@ -140,7 +141,25 @@ export async function sendItemRemovedEmail(
 }
 
 export async function sendTokenPurchaseEmail(userEmail: string, userAddress: string) {
-  const agreementURL = await generateAgreementDocument(userEmail, userAddress);
+  let agreementURL: string | null = null;
+  try {
+    agreementURL = await generateAgreementDocument(userEmail, userAddress);
+  } catch (err: unknown) {
+    logger.warn("BNPL purchase email: agreement document skipped", {
+      event_type: "email_agreement_doc_skipped",
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  const agreementText = agreementURL
+    ? `Before we proceed, please review your agreement below\n${agreementURL}`
+    : "Your purchase agreement will be available in your MERSO account.";
+
+  const agreementHtml = agreementURL
+    ? `<p>Before we proceed, please review your <b>agreement</b> below<br>
+      <a href="${agreementURL}">View Contract Link</a></p>`
+    : `<p>Your purchase agreement will be available in your <b>MERSO</b> account.</p>`;
+
   await sendEmail(
     userEmail,
     "Your MERSO purchase is confirmed – here's what's next",
@@ -150,8 +169,7 @@ export async function sendTokenPurchaseEmail(userEmail: string, userAddress: str
 
       Now we start a four-week payment plan to complete the purchase.
   
-      Before we proceed, please review your agreement below
-      [View Contract Link]
+      ${agreementText}
   
       Your next payment will be automatically charged in 7 days.
   
@@ -165,8 +183,7 @@ export async function sendTokenPurchaseEmail(userEmail: string, userAddress: str
   
       <p>Now we start a four-week payment plan to complete the purchase.</p>
   
-      <p>Before we proceed, please review your <b>agreement</b> below<br>
-      <a href="${agreementURL}">View Contract Link</a></p>
+      ${agreementHtml}
   
       <p>Your next payment will be automatically charged in 7 days.</p>
   

@@ -80,9 +80,17 @@ export class BlockchainEventEmailService {
     signature?: string;
   }): void {
     fireAndForget(this.sendPurchaseConfirmed(params), {
-      event: "purchase_confirmed_http",
+      event: "purchase_confirmed",
       item_sale_id: params.itemSaleId,
       payment_mode: params.paymentMode,
+    });
+  }
+
+  /** Fallback modal/API sin item_sale_id: dedupe por loan.id */
+  static notifyPurchaseConfirmedFromLoan(loan: LoanRow, signature?: string): void {
+    fireAndForget(this.sendPurchaseConfirmedFromLoan(loan, signature), {
+      event: "purchase_confirmed_loan",
+      loan_id: loan.id,
     });
   }
 
@@ -170,6 +178,43 @@ export class BlockchainEventEmailService {
     }
 
     logger.info(`${LOG} Enviando confirmación compra BNPL (emails.ts)`, {
+      event_type: "email_purchase_confirm_bnpl",
+      loan_id: loan.id,
+      to,
+    });
+    await sendTokenPurchaseEmail(to, loan.buyer_wallet);
+  }
+
+  private static async sendPurchaseConfirmedFromLoan(
+    loan: LoanRow,
+    signature?: string
+  ): Promise<void> {
+    if (loan.item_sale_id) {
+      await this.sendPurchaseConfirmed({
+        companyId: loan.company_id,
+        itemSaleId: loan.item_sale_id,
+        paymentMode: "PNPL",
+        loanId: loan.id,
+        signature,
+      });
+      return;
+    }
+
+    const dedupeKey = `purchase:PNPL:loan:${loan.id}`;
+    if (!claimPurchaseConfirmation(dedupeKey)) {
+      return;
+    }
+
+    const to = await getUserEmailForNotification(loan.company_id, loan.user_id);
+    if (!to) {
+      logger.debug(`${LOG} BNPL confirmación omitida: sin email notificable`, {
+        event_type: "email_purchase_skipped_no_address",
+        loan_id: loan.id,
+      });
+      return;
+    }
+
+    logger.info(`${LOG} Enviando confirmación compra BNPL (emails.ts, por loan)`, {
       event_type: "email_purchase_confirm_bnpl",
       loan_id: loan.id,
       to,

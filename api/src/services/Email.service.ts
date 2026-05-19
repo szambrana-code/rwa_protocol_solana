@@ -15,6 +15,26 @@ import {
 
 const PLACEHOLDER_DOMAIN = "@rwa-api.placeholder";
 
+/**
+ * Plantillas legacy en español (`utils/email-templates.ts`).
+ * Desactivado por defecto: correos de producto solo vía `utils/emails.ts` + BlockchainEventEmailService.
+ * Reactivar temporalmente: EMAIL_LEGACY_SERVICE_ENABLED=true
+ */
+function isLegacyUserEmailEnabled(): boolean {
+  return process.env.EMAIL_LEGACY_SERVICE_ENABLED === "true";
+}
+
+function skipLegacyUserEmail(method: string, template?: string): void {
+  logger.debug(
+    `${method} omitido (EmailService legacy desactivado; usar utils/emails.ts)`,
+    {
+      event_type: "email_legacy_service_disabled",
+      method,
+      ...(template ? { template } : {}),
+    }
+  );
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -130,9 +150,18 @@ function adminRecipients(): string[] {
     .filter(Boolean);
 }
 
+/**
+ * Servicio legacy de correo (plantillas ES en `email-templates.ts`).
+ * **Desactivado por defecto** — no envía a usuarios salvo EMAIL_LEGACY_SERVICE_ENABLED=true.
+ * Correos de producto: `utils/emails.ts` vía {@link BlockchainEventEmailService}.
+ * Alertas internas: {@link sendOperationalAlert} (admins, sigue activo).
+ */
 export class EmailService {
-  /** Bienvenida (opcional §8). */
   static async sendWelcome(toEmail: string, displayName: string): Promise<void> {
+    if (!isLegacyUserEmailEnabled()) {
+      skipLegacyUserEmail("sendWelcome", "welcome");
+      return;
+    }
     if (!isNotifiableUserEmail(toEmail)) {
       return;
     }
@@ -140,10 +169,6 @@ export class EmailService {
     await sendMailWithRetry(toEmail, t);
   }
 
-  /**
-   * Confirmación / preparación de compra: desactivado aquí.
-   * Usar `BlockchainEventEmailService` + plantillas en `utils/emails.ts` (inglés).
-   */
   static async sendBnplPrepareSign(_params: {
     toEmail: string;
     companyName: string;
@@ -151,13 +176,7 @@ export class EmailService {
     loanId: string;
     itemId: string;
   }): Promise<void> {
-    logger.debug(
-      "sendBnplPrepareSign omitido (correo de compra vía eventos on-chain)",
-      {
-        event_type: "email_purchase_legacy_skipped",
-        template: "bnpl_prepare_sign",
-      }
-    );
+    skipLegacyUserEmail("sendBnplPrepareSign", "bnpl_prepare_sign");
   }
 
   static async sendBnplPurchaseOpened(_params: {
@@ -168,13 +187,7 @@ export class EmailService {
     itemId: string;
     signature: string;
   }): Promise<void> {
-    logger.debug(
-      "sendBnplPurchaseOpened omitido (correo de compra vía eventos on-chain)",
-      {
-        event_type: "email_purchase_legacy_skipped",
-        template: "bnpl_purchase_opened",
-      }
-    );
+    skipLegacyUserEmail("sendBnplPurchaseOpened", "bnpl_purchase_opened");
   }
 
   static async sendUpfrontPrepareSign(_params: {
@@ -183,13 +196,7 @@ export class EmailService {
     itemSaleId: string;
     itemId: string;
   }): Promise<void> {
-    logger.debug(
-      "sendUpfrontPrepareSign omitido (correo de compra vía eventos on-chain)",
-      {
-        event_type: "email_purchase_legacy_skipped",
-        template: "upfront_prepare_sign",
-      }
-    );
+    skipLegacyUserEmail("sendUpfrontPrepareSign", "upfront_prepare_sign");
   }
 
   static async sendUpfrontCompleted(_params: {
@@ -199,18 +206,9 @@ export class EmailService {
     itemId: string;
     signature: string;
   }): Promise<void> {
-    logger.debug(
-      "sendUpfrontCompleted omitido (correo de compra vía eventos on-chain)",
-      {
-        event_type: "email_purchase_legacy_skipped",
-        template: "upfront_completed",
-      }
-    );
+    skipLegacyUserEmail("sendUpfrontCompleted", "upfront_completed");
   }
 
-  /**
-   * Pago de cuota (§8). Llamar desde webhook/worker cuando exista reconciliación de pagos parciales.
-   */
   static async sendInstallmentPaymentReceived(params: {
     toEmail: string;
     companyName: string;
@@ -218,6 +216,10 @@ export class EmailService {
     paymentLabel: string;
     remainingNote: string;
   }): Promise<void> {
+    if (!isLegacyUserEmailEnabled()) {
+      skipLegacyUserEmail("sendInstallmentPaymentReceived", "installment");
+      return;
+    }
     if (!isNotifiableUserEmail(params.toEmail)) {
       return;
     }
@@ -225,6 +227,7 @@ export class EmailService {
     await sendMailWithRetry(params.toEmail, t);
   }
 
+  /** Alertas operativas a ADMIN_NOTIFY_EMAIL (no usa plantillas de compra legacy). */
   static async sendOperationalAlert(params: {
     title: string;
     detail: string;

@@ -680,7 +680,7 @@ export class BnplController {
       );
       await PurchaseReconciliationService.confirmPurchase(loanId, companyId, signature);
       const loan = await getLoanByIdForCompany(loanId, companyId);
-      if (loan?.item_sale_id) {
+      if (loan) {
         await MerchantReservationW2Service.onPurchaseConfirmed({
           companyId,
           itemSaleId: loan.item_sale_id,

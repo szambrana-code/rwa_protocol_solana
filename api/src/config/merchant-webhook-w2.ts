@@ -24,25 +24,41 @@ export function merchantWebhookRequestTimeoutMs(): number {
   return Number.isFinite(n) && n >= 1000 ? n : 10_000;
 }
 
-/**
- * `item.reserved` hacia webhook localhost suele disparar correos duplicados en la demo/modal.
- * Por defecto no se envía si la URL es 127.0.0.1/localhost; override con MERCHANT_W2_SKIP_RESERVED_WEBHOOK.
- */
-export function shouldDeliverItemReservedWebhook(webhookUrl: string): boolean {
-  const flag = process.env.MERCHANT_W2_SKIP_RESERVED_WEBHOOK?.trim().toLowerCase();
-  if (flag === "true") {
-    return false;
-  }
-  if (flag === "false") {
-    return true;
-  }
+function isLocalhostWebhookHost(webhookUrl: string): boolean {
   try {
     const host = new URL(webhookUrl).hostname.toLowerCase();
-    if (host === "localhost" || host === "127.0.0.1") {
-      return false;
-    }
+    return host === "localhost" || host === "127.0.0.1";
   } catch {
-    /* URL inválida: no bloquear por hostname */
+    return false;
+  }
+}
+
+/**
+ * Webhooks salientes al comercio. Por defecto no se envían a localhost/127.0.0.1
+ * (la demo/modal iframe suele registrar esa URL y enviar correos ES propios).
+ * Forzar envío local: MERCHANT_W2_DELIVER_LOCALHOST_WEBHOOKS=true
+ */
+export function shouldDeliverMerchantWebhook(webhookUrl: string): boolean {
+  const deliverLocal =
+    process.env.MERCHANT_W2_DELIVER_LOCALHOST_WEBHOOKS?.trim().toLowerCase() === "true";
+  if (deliverLocal) {
+    return true;
+  }
+  if (isLocalhostWebhookHost(webhookUrl)) {
+    return false;
   }
   return true;
+}
+
+/** @deprecated alias — usar {@link shouldDeliverMerchantWebhook} */
+export function shouldDeliverItemReservedWebhook(webhookUrl: string): boolean {
+  const onlyReserved =
+    process.env.MERCHANT_W2_SKIP_RESERVED_WEBHOOK?.trim().toLowerCase();
+  if (onlyReserved === "true") {
+    return false;
+  }
+  if (onlyReserved === "false") {
+    return true;
+  }
+  return shouldDeliverMerchantWebhook(webhookUrl);
 }
