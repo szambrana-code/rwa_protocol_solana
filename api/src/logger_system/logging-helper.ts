@@ -4,7 +4,7 @@
 // ============================================
 
 interface LogContext {
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 interface LoggerConfig {
@@ -31,7 +31,7 @@ class StructuredLogger {
   /**
    * Get base log object with common fields (app, environment, timestamp)
    */
-  private getBaseLog(): Record<string, any> {
+  private getBaseLog(): Record<string, unknown> {
     return {
       app: this.app,
       environment: this.environment,
@@ -50,14 +50,15 @@ class StructuredLogger {
     );
   }
 
-  error(message: string, error?: Error | any, context?: LogContext) {
+  error(message: string, error?: unknown, context?: LogContext) {
+    const err = error instanceof Error ? error : undefined;
     console.error(
       JSON.stringify({
         ...this.getBaseLog(),
         level: "error",
         message,
-        error: error?.message || String(error),
-        stack: error?.stack,
+        error: err?.message ?? (error != null ? String(error) : undefined),
+        stack: err?.stack,
         ...context,
       })
     );

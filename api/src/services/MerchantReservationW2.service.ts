@@ -272,7 +272,7 @@ export class MerchantReservationW2Service {
     let itemSaleId =
       params.itemSaleId && params.itemSaleId.length > 0 ? params.itemSaleId : null;
 
-    let loan =
+    const loan =
       loanIdParam && loanIdParam.length > 0
         ? await getLoanByIdForCompany(loanIdParam, companyId)
         : null;
