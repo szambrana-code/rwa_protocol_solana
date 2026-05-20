@@ -95,6 +95,7 @@ export async function getItemSaleByIdForCompany(
   deployment_id: string;
   network_id: number;
   status: string;
+  total_price_token: number;
 } | null> {
   const pool = getPool();
   const { rows } = await pool.query<{
@@ -105,8 +106,10 @@ export async function getItemSaleByIdForCompany(
     deployment_id: string;
     network_id: number;
     status: string;
+    total_price_token: number;
   }>(
-    `SELECT s.id, s.user_id, s.type, s.item_id, s.deployment_id, s.status, d.network_id
+    `SELECT s.id, s.user_id, s.type, s.item_id, s.deployment_id, s.status,
+            s.total_price_token, d.network_id
      FROM item_sales s
      JOIN deployments d ON d.id = s.deployment_id
      WHERE s.id = $1 AND s.company_id = $2`,
@@ -197,15 +200,22 @@ export async function recordBnplPortionTxOnItemSale(
   );
 }
 
+export type UpfrontItemSaleMatchRow = {
+  id: string;
+  status: string;
+  user_id: string;
+  company_id: string;
+};
+
 /** Correlación evento on-chain `ItemSold` ↔ `item_sales` (mismo deployment, comprador, ítem). */
 export async function findUpfrontItemSaleByBuyerItemDeployment(opts: {
   item_id: string;
   buyer_wallet: string;
   deployment_id: string;
-}): Promise<{ id: string; status: string } | null> {
+}): Promise<UpfrontItemSaleMatchRow | null> {
   const pool = getPool();
-  const { rows } = await pool.query<{ id: string; status: string }>(
-    `SELECT s.id, s.status
+  const { rows } = await pool.query<UpfrontItemSaleMatchRow>(
+    `SELECT s.id, s.status, s.user_id, s.company_id
      FROM item_sales s
      INNER JOIN users u ON u.id = s.user_id
      WHERE s.item_id = $1
@@ -217,4 +227,20 @@ export async function findUpfrontItemSaleByBuyerItemDeployment(opts: {
     [opts.item_id, opts.deployment_id, opts.buyer_wallet]
   );
   return rows[0] ?? null;
+}
+
+/** Última firma registrada para la venta (tabla `transactions`). */
+export async function getLatestTransactionHashForItemSale(
+  saleId: string,
+  networkId: number
+): Promise<string | null> {
+  const pool = getPool();
+  const { rows } = await pool.query<{ hash: string }>(
+    `SELECT hash FROM transactions
+     WHERE sale_id = $1 AND network_id = $2
+     ORDER BY created_at DESC NULLS LAST, id DESC
+     LIMIT 1`,
+    [saleId, networkId]
+  );
+  return rows[0]?.hash ?? null;
 }

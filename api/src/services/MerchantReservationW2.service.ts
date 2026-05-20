@@ -2,7 +2,10 @@ import { HttpError } from "../middleware/errorHandler";
 import {
   isMerchantWebhookW2Enabled,
   merchantReservationTtlMs,
+  shouldDeliverItemReservedWebhook,
+  shouldDeliverMerchantWebhook,
 } from "../config/merchant-webhook-w2";
+import { BlockchainEventEmailService } from "./BlockchainEventEmail.service";
 import type { MersoPurchaseBuildContext } from "../controllers/merso-purchase-load-context";
 import { getPool } from "../config/database";
 import { getCompanyById } from "../models/company.model";
@@ -239,7 +242,8 @@ export class MerchantReservationW2Service {
     });
 
     const company = await getCompanyById(companyId);
-    if (company?.webhook_url?.trim()) {
+    const webhookUrl = company?.webhook_url?.trim();
+    if (webhookUrl && shouldDeliverItemReservedWebhook(webhookUrl)) {
       fireAndForgetMerchantW2(
         companyId,
         {
@@ -260,23 +264,69 @@ export class MerchantReservationW2Service {
 
   static async onPurchaseConfirmed(params: {
     companyId: string;
-    itemSaleId: string;
+    itemSaleId?: string | null;
     loanId?: string | null;
+    signature?: string;
   }): Promise<void> {
-    if (!this.isEnabled()) return;
-    const { companyId, itemSaleId, loanId: loanIdParam } = params;
+    const { companyId, loanId: loanIdParam, signature } = params;
+    let itemSaleId =
+      params.itemSaleId && params.itemSaleId.length > 0 ? params.itemSaleId : null;
+
+    let loan =
+      loanIdParam && loanIdParam.length > 0
+        ? await getLoanByIdForCompany(loanIdParam, companyId)
+        : null;
+    if (!itemSaleId && loan?.item_sale_id) {
+      itemSaleId = loan.item_sale_id;
+    }
+
+    let sale = itemSaleId
+      ? await getItemSaleByIdForCompany(itemSaleId, companyId)
+      : null;
+
+    if (sale) {
+      const paymentMode = sale.type === "UPFRONT" ? "UPFRONT" : "PNPL";
+      let loanIdOut: string | undefined = loan?.id;
+      if (!loanIdOut && paymentMode === "PNPL") {
+        loanIdOut = (await findLoanIdByItemSale(companyId, sale.id)) ?? undefined;
+      }
+      BlockchainEventEmailService.notifyPurchaseConfirmed({
+        companyId,
+        itemSaleId: sale.id,
+        paymentMode,
+        loanId: loanIdOut ?? null,
+        signature,
+      });
+    } else if (loan?.item_sale_id) {
+      BlockchainEventEmailService.notifyPurchaseConfirmed({
+        companyId,
+        itemSaleId: loan.item_sale_id,
+        paymentMode: "PNPL",
+        loanId: loan.id,
+        signature,
+      });
+    } else if (loan) {
+      BlockchainEventEmailService.notifyPurchaseConfirmedFromLoan(loan, signature);
+    }
+
+    if (!this.isEnabled() || !itemSaleId) {
+      return;
+    }
+
     await releaseReservationByItemSaleReturning(companyId, itemSaleId);
 
+    if (!sale) {
+      sale = await getItemSaleByIdForCompany(itemSaleId, companyId);
+    }
     const company = await getCompanyById(companyId);
-    if (!company?.webhook_url?.trim()) return;
-
-    const sale = await getItemSaleByIdForCompany(itemSaleId, companyId);
-    if (!sale) return;
+    const webhookUrl = company?.webhook_url?.trim();
+    if (!sale || !webhookUrl || !shouldDeliverMerchantWebhook(webhookUrl)) {
+      return;
+    }
 
     const userAddress =
       (await getUserWalletForCompany(companyId, sale.user_id)) ?? undefined;
     const paymentMode = sale.type === "UPFRONT" ? "UPFRONT" : "PNPL";
-
     let loanIdOut: string | undefined =
       loanIdParam && loanIdParam.length > 0 ? loanIdParam : undefined;
     if (!loanIdOut && paymentMode === "PNPL") {
@@ -295,6 +345,7 @@ export class MerchantReservationW2Service {
         paymentMode,
         userId: sale.user_id,
         ...(userAddress ? { userAddress } : {}),
+        customerPurchaseEmail: "rwa_api",
       },
       { webhook_event: "item.purchased", item_sale_id: itemSaleId }
     );

@@ -18,6 +18,7 @@ import {
   type LoanRow,
 } from "../models/loan.model";
 import { findUpfrontItemSaleByBuyerItemDeployment } from "../models/item-sale.model";
+import { BlockchainEventEmailService } from "./BlockchainEventEmail.service";
 import { logger } from "../utils/logger";
 import { PurchaseFlow, purchaseFlowInfo } from "../utils/purchase-flow-log";
 
@@ -237,6 +238,7 @@ export class BlockchainEventService {
             item_id: itemId,
           });
         }
+        // Correo de compra (EN): solo POST /merso-bnpl-confirm (modal iframe), no aquí.
       });
 
       this.register(program, "bnplPoolLegCompleted", (ev) => {
@@ -337,6 +339,7 @@ export class BlockchainEventService {
             snapshot_source: fromChain ? "chain" : "event_fallback",
           }
         );
+        BlockchainEventEmailService.notifyBnplPortionPaid(loan, snap);
       });
 
       this.register(program, "rwaUnpaymentRecorded", async (ev) => {
@@ -385,6 +388,7 @@ export class BlockchainEventService {
           loan_completed_on_chain: Boolean(loan.loan_completed_on_chain),
         };
         await updateLoanOnChainSnapshot(loan.id, snap);
+        BlockchainEventEmailService.notifyBnplUnpaymentRecorded(loan);
       });
 
       this.register(program, "rwaLoanLiquidatedByUnpayment", async (ev) => {
@@ -440,6 +444,7 @@ export class BlockchainEventService {
           loan_completed_on_chain: true,
         };
         await updateLoanOnChainSnapshot(loan.id, snap, "terminated");
+        BlockchainEventEmailService.notifyBnplLoanLiquidated(loan);
       });
 
       this.register(program, "bnplPauseSet", (ev) => {
@@ -567,6 +572,7 @@ export class BlockchainEventService {
             item_sale_status: sale.status,
             network_id: networkId,
           });
+          // Correo de compra (EN): solo POST /merso-upfront-confirm (modal iframe), no aquí.
         }
       } catch (e: unknown) {
         logger.warn(
