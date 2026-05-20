@@ -8,16 +8,37 @@ import {
 import { logger } from "../utils/logger";
 import type { EmailTemplate } from "../utils/email-templates";
 import {
-  bnplPrepareSignTemplate,
-  bnplPurchaseOpenedTemplate,
   installmentPaymentReceivedTemplate,
   operationalAlertTemplate,
-  upfrontPurchaseCompletedTemplate,
-  upfrontPrepareSignTemplate,
   welcomeUserTemplate,
 } from "../utils/email-templates";
 
 const PLACEHOLDER_DOMAIN = "@rwa-api.placeholder";
+
+/**
+ * Plantillas legacy en español (`utils/email-templates.ts`).
+ * Compras (prepare sign, purchase opened, upfront): **nunca** — solo `utils/emails.ts` (EN) vía confirm HTTP.
+ * Cuotas legacy opcionales: EMAIL_LEGACY_SERVICE_ENABLED=true
+ */
+function isLegacyUserEmailEnabled(): boolean {
+  return process.env.EMAIL_LEGACY_SERVICE_ENABLED === "true";
+}
+
+/** Compras / bienvenida: no usar plantillas ES aunque EMAIL_LEGACY_SERVICE_ENABLED=true */
+function isLegacyPurchaseEmailEnabled(): boolean {
+  return false;
+}
+
+function skipLegacyUserEmail(method: string, template?: string): void {
+  logger.debug(
+    `${method} omitido (EmailService legacy desactivado; usar utils/emails.ts)`,
+    {
+      event_type: "email_legacy_service_disabled",
+      method,
+      ...(template ? { template } : {}),
+    }
+  );
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -123,13 +144,6 @@ function isNotifiableUserEmail(email: string | null | undefined): email is strin
   return true;
 }
 
-function defaultInstallmentsNote(): string {
-  return (
-    process.env.EMAIL_BNPL_INSTALLMENTS_HINT?.trim() ||
-    "Según las condiciones del programa BNPL de la compañía."
-  );
-}
-
 function adminRecipients(): string[] {
   const raw = process.env.ADMIN_NOTIFY_EMAIL?.trim();
   if (!raw) {
@@ -141,9 +155,18 @@ function adminRecipients(): string[] {
     .filter(Boolean);
 }
 
+/**
+ * Servicio legacy de correo (plantillas ES en `email-templates.ts`).
+ * **Desactivado por defecto** — no envía a usuarios salvo EMAIL_LEGACY_SERVICE_ENABLED=true.
+ * Correos de producto: `utils/emails.ts` vía {@link BlockchainEventEmailService}.
+ * Alertas internas: {@link sendOperationalAlert} (admins, sigue activo).
+ */
 export class EmailService {
-  /** Bienvenida (opcional §8). */
   static async sendWelcome(toEmail: string, displayName: string): Promise<void> {
+    if (!isLegacyPurchaseEmailEnabled() || !isLegacyUserEmailEnabled()) {
+      skipLegacyUserEmail("sendWelcome", "welcome");
+      return;
+    }
     if (!isNotifiableUserEmail(toEmail)) {
       return;
     }
@@ -151,27 +174,18 @@ export class EmailService {
     await sendMailWithRetry(toEmail, t);
   }
 
-  static async sendBnplPrepareSign(params: {
+  static async sendBnplPrepareSign(_params: {
     toEmail: string;
     companyName: string;
     loanPda: string;
     loanId: string;
     itemId: string;
   }): Promise<void> {
-    if (!isNotifiableUserEmail(params.toEmail)) {
-      return;
-    }
-    const t = bnplPrepareSignTemplate({
-      companyName: params.companyName,
-      loanPda: params.loanPda,
-      loanId: params.loanId,
-      itemId: params.itemId,
-      installmentsNote: defaultInstallmentsNote(),
-    });
-    await sendMailWithRetry(params.toEmail, t);
+    skipLegacyUserEmail("sendBnplPrepareSign", "bnpl_prepare_sign");
+    return;
   }
 
-  static async sendBnplPurchaseOpened(params: {
+  static async sendBnplPurchaseOpened(_params: {
     toEmail: string;
     companyName: string;
     loanPda: string;
@@ -179,59 +193,31 @@ export class EmailService {
     itemId: string;
     signature: string;
   }): Promise<void> {
-    if (!isNotifiableUserEmail(params.toEmail)) {
-      return;
-    }
-    const sig = params.signature;
-    const short = sig.length > 20 ? `${sig.slice(0, 10)}…${sig.slice(-8)}` : sig;
-    const t = bnplPurchaseOpenedTemplate({
-      companyName: params.companyName,
-      loanPda: params.loanPda,
-      loanId: params.loanId,
-      itemId: params.itemId,
-      signatureShort: short,
-      installmentsNote: defaultInstallmentsNote(),
-    });
-    await sendMailWithRetry(params.toEmail, t);
+    skipLegacyUserEmail("sendBnplPurchaseOpened", "bnpl_purchase_opened");
+    return;
   }
 
-  static async sendUpfrontPrepareSign(params: {
+  static async sendUpfrontPrepareSign(_params: {
     toEmail: string;
     companyName: string;
     itemSaleId: string;
     itemId: string;
   }): Promise<void> {
-    if (!isNotifiableUserEmail(params.toEmail)) {
-      return;
-    }
-    const t = upfrontPrepareSignTemplate(params);
-    await sendMailWithRetry(params.toEmail, t);
+    skipLegacyUserEmail("sendUpfrontPrepareSign", "upfront_prepare_sign");
+    return;
   }
 
-  static async sendUpfrontCompleted(params: {
+  static async sendUpfrontCompleted(_params: {
     toEmail: string;
     companyName: string;
     itemSaleId: string;
     itemId: string;
     signature: string;
   }): Promise<void> {
-    if (!isNotifiableUserEmail(params.toEmail)) {
-      return;
-    }
-    const sig = params.signature;
-    const short = sig.length > 20 ? `${sig.slice(0, 10)}…${sig.slice(-8)}` : sig;
-    const t = upfrontPurchaseCompletedTemplate({
-      companyName: params.companyName,
-      itemSaleId: params.itemSaleId,
-      itemId: params.itemId,
-      signatureShort: short,
-    });
-    await sendMailWithRetry(params.toEmail, t);
+    skipLegacyUserEmail("sendUpfrontCompleted", "upfront_completed");
+    return;
   }
 
-  /**
-   * Pago de cuota (§8). Llamar desde webhook/worker cuando exista reconciliación de pagos parciales.
-   */
   static async sendInstallmentPaymentReceived(params: {
     toEmail: string;
     companyName: string;
@@ -239,6 +225,10 @@ export class EmailService {
     paymentLabel: string;
     remainingNote: string;
   }): Promise<void> {
+    if (!isLegacyUserEmailEnabled()) {
+      skipLegacyUserEmail("sendInstallmentPaymentReceived", "installment");
+      return;
+    }
     if (!isNotifiableUserEmail(params.toEmail)) {
       return;
     }
@@ -246,6 +236,7 @@ export class EmailService {
     await sendMailWithRetry(params.toEmail, t);
   }
 
+  /** Alertas operativas a ADMIN_NOTIFY_EMAIL (no usa plantillas de compra legacy). */
   static async sendOperationalAlert(params: {
     title: string;
     detail: string;

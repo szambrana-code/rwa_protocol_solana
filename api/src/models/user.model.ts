@@ -1,20 +1,41 @@
 import { getPool } from "../config/database";
 
+const PLACEHOLDER_EMAIL_DOMAIN = "@rwa-api.placeholder";
+
+function normalizeBuyerEmailHint(emailHint?: string): string | undefined {
+  const email = emailHint?.trim();
+  if (!email || !email.includes("@")) {
+    return undefined;
+  }
+  if (email.includes(PLACEHOLDER_EMAIL_DOMAIN)) {
+    return undefined;
+  }
+  return email;
+}
+
 export async function getOrCreateUserByWallet(
   companyId: string,
   walletAddress: string,
   emailHint?: string
 ): Promise<{ id: string }> {
   const pool = getPool();
-  const { rows: existing } = await pool.query<{ id: string }>(
-    "SELECT id FROM users WHERE company_id = $1 AND wallet_address = $2 LIMIT 1",
+  const hint = normalizeBuyerEmailHint(emailHint);
+  const { rows: existing } = await pool.query<{ id: string; email: string }>(
+    "SELECT id, email FROM users WHERE company_id = $1 AND wallet_address = $2 LIMIT 1",
     [companyId, walletAddress]
   );
   if (existing[0]) {
-    return existing[0];
+    if (hint && existing[0].email.includes(PLACEHOLDER_EMAIL_DOMAIN)) {
+      await pool.query(
+        `UPDATE users SET email = $1
+         WHERE id = $2 AND company_id = $3 AND email LIKE '%' || $4`,
+        [hint, existing[0].id, companyId, PLACEHOLDER_EMAIL_DOMAIN]
+      );
+    }
+    return { id: existing[0].id };
   }
   const email =
-    emailHint?.trim() || `wallet-${walletAddress.slice(0, 12)}@rwa-api.placeholder`;
+    hint || `wallet-${walletAddress.slice(0, 12)}${PLACEHOLDER_EMAIL_DOMAIN}`;
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO users (email, wallet_address, company_id)
      VALUES ($1, $2, $3)

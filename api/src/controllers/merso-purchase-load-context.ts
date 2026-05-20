@@ -33,6 +33,17 @@ export type MersoPurchaseBuildContext = {
   nativeSolToken2022WalletHintEs: string | undefined;
 };
 
+/** Email del comprador enviado por la demo/modal (iframe). */
+function buyerEmailFromBody(body: Record<string, unknown>): string | undefined {
+  for (const key of ["buyerEmail", "buyer_email", "userEmail", "user_email", "email"]) {
+    const v = body[key];
+    if (typeof v === "string" && v.trim().length > 0) {
+      return v.trim();
+    }
+  }
+  return undefined;
+}
+
 /**
  * Carga compañía, despliegue, mint, usuario y campos de presentación para
  * `POST /merso-buy-item` y `POST /merso-prepare-wsol-purchase`.
@@ -114,7 +125,12 @@ export async function loadMersoPurchaseBuildContext(params: {
   }
 
   const customerWallet = new PublicKey(company.wallet_address);
-  const userRow = await getOrCreateUserByWallet(companyId, buyerPk.toBase58());
+  const buyerEmailHint = buyerEmailFromBody(body);
+  const userRow = await getOrCreateUserByWallet(
+    companyId,
+    buyerPk.toBase58(),
+    buyerEmailHint
+  );
 
   const nonceBn =
     nonceBody !== undefined && nonceBody !== null && String(nonceBody) !== ""
