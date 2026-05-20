@@ -40,21 +40,39 @@ function fireAndForget(
   });
 }
 
-/** Un solo correo de confirmación de compra por checkout (modal, API o evento). */
-function claimPurchaseConfirmation(dedupeKey: string): boolean {
-  if (sentPurchaseConfirmations.has(dedupeKey)) {
+/** Un solo correo de confirmación de compra por checkout (modal → POST /merso-*-confirm). */
+function claimPurchaseConfirmation(...dedupeKeys: string[]): boolean {
+  const keys = dedupeKeys.map((k) => k.trim()).filter(Boolean);
+  if (keys.length === 0) {
+    return false;
+  }
+  if (keys.some((k) => sentPurchaseConfirmations.has(k))) {
     logger.debug(`${LOG} Confirmación de compra ya enviada; omitiendo duplicado`, {
       event_type: "email_purchase_confirm_deduped",
-      dedupe_key: dedupeKey,
+      dedupe_keys: keys.join(","),
     });
     return false;
   }
-  sentPurchaseConfirmations.add(dedupeKey);
+  for (const k of keys) {
+    sentPurchaseConfirmations.add(k);
+  }
   if (sentPurchaseConfirmations.size > PURCHASE_CONFIRM_DEDUPE_MAX) {
     sentPurchaseConfirmations.clear();
     logger.warn(`${LOG} Cola dedupe confirmación compra reiniciada (límite)`);
   }
   return true;
+}
+
+function purchaseDedupeKeysForSale(
+  paymentMode: "UPFRONT" | "PNPL",
+  itemSaleId: string,
+  loanId?: string | null
+): string[] {
+  const keys = [`purchase:${paymentMode}:${itemSaleId}`];
+  if (paymentMode === "PNPL" && loanId) {
+    keys.push(`purchase:PNPL:loan:${loanId}`);
+  }
+  return keys;
 }
 
 async function resolveCompanyName(companyId: string): Promise<string> {
@@ -64,13 +82,12 @@ async function resolveCompanyName(companyId: string): Promise<string> {
 
 /**
  * Correos de producto (`utils/emails.ts`, inglés).
- * Confirmación de compra: solo tras `POST /merso-*-confirm` (mismo flujo modal iframe y API).
- * Cuotas / impagos: eventos on-chain.
+ * Confirmación de compra: **solo** tras `POST /merso-bnpl-confirm` / `merso-upfront-confirm` (modal iframe).
+ * Cuotas / impagos / liquidación: eventos on-chain.
  */
 export class BlockchainEventEmailService {
   /**
-   * Correo único de confirmación (inglés) tras confirmación HTTP.
-   * Evita duplicar con eventos on-chain y con webhooks del comercio (demo local).
+   * Correo único de confirmación (inglés) tras confirmación HTTP del modal.
    */
   static notifyPurchaseConfirmed(params: {
     companyId: string;
@@ -122,8 +139,15 @@ export class BlockchainEventEmailService {
     loanId?: string | null;
     signature?: string;
   }): Promise<void> {
-    const dedupeKey = `purchase:${params.paymentMode}:${params.itemSaleId}`;
-    if (!claimPurchaseConfirmation(dedupeKey)) {
+    if (
+      !claimPurchaseConfirmation(
+        ...purchaseDedupeKeysForSale(
+          params.paymentMode,
+          params.itemSaleId,
+          params.loanId
+        )
+      )
+    ) {
       return;
     }
 
@@ -200,8 +224,8 @@ export class BlockchainEventEmailService {
       return;
     }
 
-    const dedupeKey = `purchase:PNPL:loan:${loan.id}`;
-    if (!claimPurchaseConfirmation(dedupeKey)) {
+    const loanOnlyKeys = [`purchase:PNPL:loan:${loan.id}`];
+    if (!claimPurchaseConfirmation(...loanOnlyKeys)) {
       return;
     }
 

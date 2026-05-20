@@ -17,11 +17,16 @@ const PLACEHOLDER_DOMAIN = "@rwa-api.placeholder";
 
 /**
  * Plantillas legacy en español (`utils/email-templates.ts`).
- * Desactivado por defecto: correos de producto solo vía `utils/emails.ts` + BlockchainEventEmailService.
- * Reactivar temporalmente: EMAIL_LEGACY_SERVICE_ENABLED=true
+ * Compras (prepare sign, purchase opened, upfront): **nunca** — solo `utils/emails.ts` (EN) vía confirm HTTP.
+ * Cuotas legacy opcionales: EMAIL_LEGACY_SERVICE_ENABLED=true
  */
 function isLegacyUserEmailEnabled(): boolean {
   return process.env.EMAIL_LEGACY_SERVICE_ENABLED === "true";
+}
+
+/** Compras / bienvenida: no usar plantillas ES aunque EMAIL_LEGACY_SERVICE_ENABLED=true */
+function isLegacyPurchaseEmailEnabled(): boolean {
+  return false;
 }
 
 function skipLegacyUserEmail(method: string, template?: string): void {
@@ -158,7 +163,7 @@ function adminRecipients(): string[] {
  */
 export class EmailService {
   static async sendWelcome(toEmail: string, displayName: string): Promise<void> {
-    if (!isLegacyUserEmailEnabled()) {
+    if (!isLegacyPurchaseEmailEnabled() || !isLegacyUserEmailEnabled()) {
       skipLegacyUserEmail("sendWelcome", "welcome");
       return;
     }
@@ -177,6 +182,7 @@ export class EmailService {
     itemId: string;
   }): Promise<void> {
     skipLegacyUserEmail("sendBnplPrepareSign", "bnpl_prepare_sign");
+    return;
   }
 
   static async sendBnplPurchaseOpened(_params: {
@@ -188,6 +194,7 @@ export class EmailService {
     signature: string;
   }): Promise<void> {
     skipLegacyUserEmail("sendBnplPurchaseOpened", "bnpl_purchase_opened");
+    return;
   }
 
   static async sendUpfrontPrepareSign(_params: {
@@ -197,6 +204,7 @@ export class EmailService {
     itemId: string;
   }): Promise<void> {
     skipLegacyUserEmail("sendUpfrontPrepareSign", "upfront_prepare_sign");
+    return;
   }
 
   static async sendUpfrontCompleted(_params: {
@@ -207,6 +215,7 @@ export class EmailService {
     signature: string;
   }): Promise<void> {
     skipLegacyUserEmail("sendUpfrontCompleted", "upfront_completed");
+    return;
   }
 
   static async sendInstallmentPaymentReceived(params: {

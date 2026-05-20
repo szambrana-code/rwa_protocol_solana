@@ -237,18 +237,8 @@ export class BlockchainEventService {
             buyer_wallet: buyer,
             item_id: itemId,
           });
-          return;
         }
-        if (loan.item_sale_id) {
-          BlockchainEventEmailService.notifyPurchaseConfirmed({
-            companyId: loan.company_id,
-            itemSaleId: loan.item_sale_id,
-            paymentMode: "PNPL",
-            loanId: loan.id,
-          });
-        } else {
-          BlockchainEventEmailService.notifyPurchaseConfirmedFromLoan(loan);
-        }
+        // Correo de compra (EN): solo POST /merso-bnpl-confirm (modal iframe), no aquí.
       });
 
       this.register(program, "bnplPoolLegCompleted", (ev) => {
@@ -582,12 +572,7 @@ export class BlockchainEventService {
             item_sale_status: sale.status,
             network_id: networkId,
           });
-          BlockchainEventEmailService.notifyPurchaseConfirmed({
-            companyId: sale.company_id,
-            itemSaleId: sale.id,
-            paymentMode: "UPFRONT",
-            loanId: null,
-          });
+          // Correo de compra (EN): solo POST /merso-upfront-confirm (modal iframe), no aquí.
         }
       } catch (e: unknown) {
         logger.warn(
