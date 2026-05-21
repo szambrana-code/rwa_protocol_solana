@@ -18,3 +18,7 @@ Scripts reutilizados o inspirados en **bnpl_protocol_solana/scripts**, adaptados
 ## Squads
 
 Ver `scripts/squads/README.md`.
+
+## Mainnet (producción)
+
+Guía operativa con todos los `npm run` en orden: `docs/GUIA_EJECUCION_MAINNET.md`.

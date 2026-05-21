@@ -1,5 +1,5 @@
 /**
- * Activa localnet o devnet para scripts RWA, migraciones y tests que lean `.env`.
+ * Activa localnet, devnet o mainnet para scripts RWA, migraciones y tests que lean `.env`.
  *
  * - Fusiona en `.env` las variables del perfil (no borra MERSO_* ni mints: solo cluster/RPC/wallets).
  * - Actualiza `cluster` en `Anchor.toml` → `[provider]` (para `anchor deploy` / CLI).
@@ -7,17 +7,18 @@
  * Uso (raíz del repo):
  *   npm run env:cluster -- localnet
  *   npm run env:cluster -- devnet
+ *   npm run env:cluster -- mainnet
  *   npm run env:cluster -- status
  *   npx ts-node scripts/utils/switch-rwa-cluster.ts devnet --dry-run
  *
- * Primera vez en devnet: crea `wallets/devnet/roles/` y copia o enlaza keypairs
- * (p. ej. desde localnet) o cambia las rutas en `config/rwa-cluster/devnet.profile.env`.
- * Tras desplegar en devnet, actualiza `MERSO_*_PROGRAM_ID` en `.env` y `[programs.devnet]` en Anchor.toml.
+ * Primera vez en devnet/mainnet: crea `wallets/<red>/roles/` y keypairs (no reutilizar devnet en mainnet).
+ * Edita `config/rwa-cluster/<red>.profile.env` (p. ej. TU_HELIUS_API_KEY en mainnet).
+ * Tras desplegar, actualiza `MERSO_*_PROGRAM_ID` en `.env` y `[programs.<red>]` en Anchor.toml.
  */
 import * as fs from "fs";
 import * as path from "path";
 
-type ClusterName = "localnet" | "devnet";
+type ClusterName = "localnet" | "devnet" | "mainnet";
 
 const REPO_ROOT = path.join(__dirname, "..", "..");
 const PROFILES_DIR = path.join(REPO_ROOT, "config", "rwa-cluster");
@@ -27,7 +28,7 @@ const ANCHOR_TOML = path.join(REPO_ROOT, "Anchor.toml");
 function usage(msg?: string): never {
   if (msg) console.error(msg);
   console.error(
-    "Uso: npx ts-node scripts/utils/switch-rwa-cluster.ts <localnet|devnet|status> [--dry-run]"
+    "Uso: npx ts-node scripts/utils/switch-rwa-cluster.ts <localnet|devnet|mainnet|status> [--dry-run]"
   );
   process.exit(1);
 }
@@ -160,6 +161,10 @@ function printStatus(): void {
     "  RWA_ROLES_DIR      ",
     pick("RWA_ROLES_DIR") ?? "(no definido)"
   );
+  console.log(
+    "  HELIUS_RPC_URL     ",
+    pick("HELIUS_RPC_URL") ?? "(no definido)"
+  );
   if (fs.existsSync(ANCHOR_TOML)) {
     const m = fs
       .readFileSync(ANCHOR_TOML, "utf8")
@@ -186,7 +191,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (cmd !== "localnet" && cmd !== "devnet") {
+  if (cmd !== "localnet" && cmd !== "devnet" && cmd !== "mainnet") {
     usage(`Cluster desconocido: ${argv[0]}`);
   }
 
@@ -217,12 +222,23 @@ async function main(): Promise<void> {
     );
   }
   console.log("✅ Anchor.toml → cluster =", `"${cluster}"`);
-  console.log(
-    "\nRecuerda: en devnet los MERSO_*_PROGRAM_ID y [programs.devnet] deben coincidir con tu despliegue."
-  );
-  console.log(
-    "Wallets: si usas rutas bajo wallets/devnet/, crea esas carpetas y keypairs antes de migrar."
-  );
+  if (cluster === "mainnet") {
+    console.log(
+      "\nRecuerda: sustituye TU_HELIUS_API_KEY en .env (perfil mainnet) y crea wallets/mainnet/ sin reutilizar devnet."
+    );
+    console.log(
+      "Tras deploy: MERSO_*_PROGRAM_ID y [programs.mainnet] en Anchor.toml; API con network_id=2."
+    );
+  } else if (cluster === "devnet") {
+    console.log(
+      "\nRecuerda: MERSO_*_PROGRAM_ID y [programs.devnet] deben coincidir con tu despliegue."
+    );
+    console.log(
+      "Wallets: crea wallets/devnet/roles/ y keypairs antes de migrar."
+    );
+  } else {
+    console.log("\nWallets: wallets/localnet/roles/ (validator local).");
+  }
 }
 
 main().catch((e) => {

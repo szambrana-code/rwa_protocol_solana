@@ -1,0 +1,319 @@
+# =============================================================================
+# RWA — devnet | Snapshot localnet antiguo: .env-localnet
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 1. Configuración (cluster, RPC, directorios)
+# -----------------------------------------------------------------------------
+RWA_CLUSTER=mainnet
+# RPC devnet: primario según api/src/config/solana.ts → HELIUS_RPC_URL, luego ANCHOR_PROVIDER_URL, luego SOLANA_RPC_URL.
+# HELIUS + ANCHOR: Helius con api-key. SOLANA_RPC_URL: RPC público Solana (cadena fallback / scripts que solo lean SOLANA_RPC_URL).
+HELIUS_RPC_URL=https://mainnet.helius-rpc.com/?api-key=TU_HELIUS_API_KEY
+SOLANA_RPC_URL=https://mainnet.helius-rpc.com/?api-key=TU_HELIUS_API_KEY
+ANCHOR_PROVIDER_URL=https://mainnet.helius-rpc.com/?api-key=TU_HELIUS_API_KEY
+RWA_ROLES_DIR=wallets/mainnet/roles
+# Deploy de programas (migrations): `solana program deploy` con --max-sign-attempts (default 250).
+# Si devnet va lleno / “transactions pending”, sube p. ej.:
+# MERSO_PROGRAM_DEPLOY_MAX_SIGN_ATTEMPTS=400
+# MERSO_PROGRAM_DEPLOY_CU_PRICE=20000
+
+# -----------------------------------------------------------------------------
+# 2. Program IDs (deploy RWA + programas SPL fijos en la red)
+# -----------------------------------------------------------------------------
+MERSO_MASTER_RWA_PROGRAM_ID=Hy8twh1kPC1VG8zZpEh3qA8hSnAR2hajGkeWXRuF4xdH
+MERSO_AUTHORIZATION_RWA_PROGRAM_ID=4Pce7HVoMp6bnaN3HRuqZxRcRyDPRQDPBbiTvMJRMa27
+MERSO_LIMITS_RWA_PROGRAM_ID=Cn2ihv4aLWDwKX9Z1R3FzJj5Vh2oJx4RWLzo5PeUgxgw
+MERSO_POOL_RWA_PROGRAM_ID=AWs9QDRPWWHXnCDNHjoZFuqudS8f7TN6tyDcNoJ2CZEc
+MERSO_BNPL_RWA_PROGRAM_ID=2HuQzZfPGK2fqkTyiMcVk9oxHXr1PCYBQnRBnq6nJqAh
+MERSO_UPFRONT_RWA_PROGRAM_ID=FVad2nFv7uuurZ9scbapFxqweaRELgXrDXMDNWQrcRVm
+# Upfront on-chain: `UpfrontState.merso_treasury` (config / getters). Los fees SPL de `buy_item_from` van al vault del pool (ATAs con owner = MERSO_POOL_RWA_POOL_STATE_PDA; listado en el bloque “fee vaults” debajo).
+# Comprobar treasury on-chain: SIGNER_WALLET=wallets/devnet/roles/owner.json npx ts-node scripts/test/merso_upfront_rwa/get-merso-treasury.ts
+MERSO_UPFRONT_RWA_MERSO_TREASURY=2b9B5RSz6er1c7SBDkNKqKpGjXXtMSZxomUmew2ijZfW
+
+SPL_TOKEN_LEGACY_PROGRAM_ID=TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA
+SPL_TOKEN_2022_PROGRAM_ID=TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb
+
+# -----------------------------------------------------------------------------
+# 3. PDAs (globales: npm run env:sync-rwa-pdas)
+# -----------------------------------------------------------------------------
+MERSO_MASTER_RWA_MASTER_STATE_PDA=DMhEXwhKw6QSuKRj4DqFJZsxcCkpmxg8MikWorDhjJY5
+MERSO_MASTER_RWA_ROLES_STATE_PDA=CNvACvb8mSK1CnYtL5SF4mP64YJAtar9HRpKq5fSKfZm
+MERSO_LIMITS_RWA_LIMITS_AUTHORITY_PDA=Em5Kogyb6PxEjGrY5EaLiZkKioRAekNZ6vJFuCuk2brZ
+MERSO_POOL_RWA_POOL_STATE_PDA=6ne9vsQw4aNXxTJwXnARXeYyErKbssuamwJFChKPEg5a
+# --- Pool RWA — cuentas SPL donde se acumulan fees (BNPL + upfront) por mint ---
+# Owner de todas estas ATAs: MERSO_POOL_RWA_POOL_STATE_PDA (la PDA `pool_state` no guarda SPL; el saldo está en cada ATA).
+# Orden comercios = sección 5 (IKEA → Amazon → Leroy Merlin → MGI → PC COMPONENTES). Mints = mismas variables RWA_MERCHANT_*_ITEM_MINT_*.
+# Token legacy = Tokenkeg…; Token-2022 = TokenzQd…
+MERSO_POOL_RWA_FEE_VAULT_SPL_LEGACY_IKEA=48GnmXr9kK1yFftSe14faUysqcUh1mDjA28vawnkZXBf
+MERSO_POOL_RWA_FEE_VAULT_SPL_LEGACY_AMAZON=DweuCc9YjCNERd6HfQvnXrZxDGLbumJVVRcgnrZXinND
+MERSO_POOL_RWA_FEE_VAULT_SPL_LEGACY_LEROY_MERLIN=3Sj399kfup95qad6jjDzUoRJ346UeHLZJVb7hzutqKHz
+MERSO_POOL_RWA_FEE_VAULT_SPL_LEGACY_MGI=GavaTJVytZPXnzFtg3Uhv5mqdizaxtHrp4EPF8ogFy2z
+MERSO_POOL_RWA_FEE_VAULT_SPL_LEGACY_PC_COMPONENTES=HcGfA8byxBcvfYC5c6vxqB7bQUtH427nshDwTBzUQPdh
+MERSO_POOL_RWA_FEE_VAULT_TOKEN_2022_IKEA=4STmp76dibyPFVz7FRUhfN1q2Mc7HsR5rUaemR7fhW1F
+MERSO_POOL_RWA_FEE_VAULT_TOKEN_2022_AMAZON=2Av8Lt7ERNrJghmvDiTU8DYDS5343L6GFwgBgRmqheV8
+MERSO_POOL_RWA_FEE_VAULT_TOKEN_2022_LEROY_MERLIN=GEkqzSmYbxs5hT2gjGgAAsYd5SiSa3NAyjV8x3raRvCZ
+MERSO_POOL_RWA_FEE_VAULT_TOKEN_2022_MGI=8RpWAZus5LSSz8ExC5TUmfucDaaBWFoGWVQajzdBeh8b
+MERSO_POOL_RWA_FEE_VAULT_TOKEN_2022_PC_COMPONENTES=7zfzHcpbGGQFvy7G6G3p6Z5RPMHK5i3EtpBicoynA7aQ
+# Mints de prueba sección 6 (MINT / RWA_TEST_MINT_SPL_LEGACY y MINT_2022 / RWA_TEST_MINT_TOKEN_2022)
+MERSO_POOL_RWA_FEE_VAULT_TEST_SPL_LEGACY=G9oTWZAmpR9QGBHr2g7VPJyeKNNFufhNp2DY6Ku8V9A8
+MERSO_POOL_RWA_FEE_VAULT_TEST_TOKEN_2022=BM4WodgnexsPLs3DzBVoEbhgCUPnz4yUD9PuBY5PjnxG
+# Preconfig E2E (bloque BEGIN_PRECONFIG… §10.1: Alpha/Beta/Gamma/Delta; mints = RWA_PRECONFIG_*_LEGACY_MINT / *_TOKEN2022_MINT)
+MERSO_POOL_RWA_FEE_VAULT_PRECONFIG_ALPHA_SPL_LEGACY=EH31r9MzQE3u3mSfA1LhJQFzdt3ZwLE7GPFxy1HNyhfs
+MERSO_POOL_RWA_FEE_VAULT_PRECONFIG_ALPHA_TOKEN_2022=Ghb8n21CQzD3PyAN5C8hFRx58rH2AQq1wGHm9ZJk6Dnk
+MERSO_POOL_RWA_FEE_VAULT_PRECONFIG_BETA_SPL_LEGACY=36kWJg9nDAHEUPvcuM2kuVfH67XD5rgPEcaQXq5KTVVJ
+MERSO_POOL_RWA_FEE_VAULT_PRECONFIG_BETA_TOKEN_2022=7dBqPdRTqUknXEefnEwhZLmCSAAfbaSKC7KQb5jxj96G
+MERSO_POOL_RWA_FEE_VAULT_PRECONFIG_GAMMA_SPL_LEGACY=DGZmm4Ju51nywhumw9NUs97dyrpwiZF8YzCJPmkoet39
+MERSO_POOL_RWA_FEE_VAULT_PRECONFIG_GAMMA_TOKEN_2022=FYc9XKFofXvLnQzFcPZPpGNbJw2U1A5bNSRBeTQ6Y2Lm
+MERSO_POOL_RWA_FEE_VAULT_PRECONFIG_DELTA_SPL_LEGACY=9jAt2ihGPbTz1XLBKDGJ82EiVxrttJPo3QAEADjemAnK
+MERSO_POOL_RWA_FEE_VAULT_PRECONFIG_DELTA_TOKEN_2022=CePwErZnhQtLdLghurPUkiGr1NGndzmw7WmsBmDHPV7u
+MERSO_BNPL_RWA_BNPL_STATE_PDA=CAYyPcNLySuEffkLKpUJmgrbM9pDDWizhp5q1JzaeVyb
+MERSO_UPFRONT_RWA_UPFRONT_STATE_PDA=A1yXhFGHARvTRU2v7qX7rd9Zd9ZsQKd8zpyhzpMWt1X8
+MERSO_POOL_RWA_ALLOWED_BUYER_BNPL_PDA=CLTd7PBZkhChBSoM4TzYx2VXqZph465LKZmyQhixshmr
+MERSO_POOL_RWA_ALLOWED_BUYER_UPFRONT_PDA=HBMrLrnnvvYvHPGgoWTyEhXCmqyR74jivTsDVbPnfMPd
+# Opcional: UpfrontCustomer para RWA_TEST_LIMITS_CUSTOMER_PUBKEY
+MERSO_UPFRONT_RWA_TEST_CUSTOMER_PDA=AmVQspS4DHDtx7g7y1CnHCrSvTttPULoUso9aYkMT1DG
+
+SQUADS_MULTISIG_PDA=HLo6vYEqRpBcPKJHXSwkgJdvXfRWwT4e2gE7GKRaHvyS
+SQUADS_VAULT_PDA=F2ZHf2mtcf9tciTNpPgQJhyVVJqWzLQ3v4GAycJXPrtT
+
+# PDAs por customer/mint (add-new-customer / scripts/test/utils/pdas.ts):
+# ADD_NEW_CUSTOMER_* / MERSO_LIMITS_RWA_TEST_* — recalcular si cambias customer o MINT
+
+# -----------------------------------------------------------------------------
+# 4. Wallets — rutas a keypairs (ficheros JSON bajo wallets/devnet/)
+# -----------------------------------------------------------------------------
+ANCHOR_WALLET=wallets/mainnet/roles/owner.json
+RWA_EXECUTOR_WALLET=wallets/mainnet/roles/executor.json
+
+# --- Squads / protocolo (miembros devnet; `npm run wallet:init-devnet` + scripts/squads/README.md) ---
+# Misma semántica que `protocol-keypair` | `treasury-keypair` | `fee-collector-keypair` bajo wallets/devnet/
+RWA_PROTOCOL_KEYPAIR_PATH=wallets/devnet/protocol-keypair.json
+RWA_TREASURY_KEYPAIR_PATH=wallets/devnet/treasury-keypair.json
+RWA_FEE_COLLECTOR_KEYPAIR_PATH=wallets/devnet/fee-collector-keypair.json
+# Tests limits (merso_limits / BNPL): debe ser el mismo keypair que RWA_PROTOCOL_KEYPAIR_PATH.
+RWA_TEST_LIMITS_BNPL_WALLET=wallets/devnet/protocol-keypair.json
+RWA_TEST_LIMITS_CUSTOMER_WALLET=wallets/devnet/test-customer-keypair.json
+RWA_TEST_LIMITS_USER_WALLET=wallets/devnet/test-user-keypair.json
+
+ATL_V0_KEYPAIR_PATH=wallets/devnet/atl-v0-keypair.json
+
+# -----------------------------------------------------------------------------
+# 5. Wallets — direcciones públicas (pubkeys)
+# -----------------------------------------------------------------------------
+RWA_OWNER_PUBKEY=2b9B5RSz6er1c7SBDkNKqKpGjXXtMSZxomUmew2ijZfW
+RWA_ADMIN_PUBKEY=T8ELNn9ntmvo92G9KhGUur8JkpcMcV4zEH3d4ZrtDhB
+RWA_ADMIN_KEYPAIR_PATH=wallets/devnet/roles/admin.json
+RWA_EXECUTOR_PUBKEY=9pnCgTRxwsHGQeQqrSm5DEXZrFcKqwt6FMrjk1M1GjD6
+
+# --- Squads / protocolo (pubkeys derivadas de RWA_*_KEYPAIR_PATH; `solana-keygen pubkey <fichero.json>`) ---
+RWA_PROTOCOL_PUBKEY=3B74kT6qNLzPALNdwFnLH1uqMhGVgsAUgbDmCbKhDcoX
+RWA_TREASURY_PUBKEY=4WchJrAh9LiFbz8cdzrsS2sHkTYicZ4iNdvMDNNM45Xd
+RWA_FEE_COLLECTOR_PUBKEY=4N5z5avqozWJPG9xQm9f7WmE2GQZffXWqJt78kZU4jJb
+
+# (= RWA_PROTOCOL_PUBKEY) wallet “protocol” usada en tests limits BNPL
+RWA_TEST_LIMITS_BNPL_PUBKEY=3B74kT6qNLzPALNdwFnLH1uqMhGVgsAUgbDmCbKhDcoX
+RWA_TEST_LIMITS_CUSTOMER_PUBKEY=H4zWvh5BdVRcWKabFzmqcpnmnCQtwQYE2ECdVxsoCKFh
+RWA_TEST_LIMITS_USER_PUBKEY=9c3RRRo14wsG8JUx4PxYLG5UpptJhqdq6uYQYJXNdLRk
+
+ATL_V0_WALLET=F4DEmobziKzNdw68RexZRKh9HQ1J7Pakf6Ha4CGFWPQB
+ALT_EXTEND_KEYPAIR_PATH=wallets/devnet/roles/admin.json
+
+# Cliente HTTP / API (npm run env:wallets-save -- devnet)
+TEST_CUSTOMER_ADDRESS=H4zWvh5BdVRcWKabFzmqcpnmnCQtwQYE2ECdVxsoCKFh
+TEST_USER_ADDRESS=9c3RRRo14wsG8JUx4PxYLG5UpptJhqdq6uYQYJXNdLRk
+TEST_USER_1_ADDRESS=5QcmDJAETt3DqQEiL4Rmdnphg5AEX4kMQJjszPxVUAdA
+TEST_USER_2_ADDRESS=AUSnQrqvHTxBPeX1exMgrYiXCaa6Q96DGugrqBDVtXvG
+
+# Comercios / customers BNPL (orden: 1 IKEA → 2 Amazon → 3 Leroy Merlin → 4 MGI → 5 PC COMPONENTES)
+RWA_MERCHANT_IKEA_WALLET=wallets/devnet/merchants/ikea-customer-keypair.json
+RWA_MERCHANT_AMAZON_WALLET=wallets/devnet/merchants/amazon-customer-keypair.json
+RWA_MERCHANT_LEROY_MERLIN_WALLET=wallets/devnet/merchants/leroy-merlin-customer-keypair.json
+RWA_MERCHANT_MGI_WALLET=wallets/devnet/merchants/mgi-customer-keypair.json
+RWA_MERCHANT_PC_COMPONENTES_WALLET=wallets/devnet/merchants/pccomponentes-customer-keypair.json
+RWA_MERCHANT_IKEA_PUBKEY=CjcM3nZBEjhDKivVcWFzhuY2qt5Q9xtsoT46cijHwqTU
+RWA_MERCHANT_AMAZON_PUBKEY=DLWdYmSoh8PHjBcmCGPVmJ36Dts78NE6WbX2Abh1ChG2
+RWA_MERCHANT_LEROY_MERLIN_PUBKEY=5hsAE7bvTFLTDfN5jrzSawzzqZ6QyuJBarANRrB9Cizu
+RWA_MERCHANT_MGI_PUBKEY=F15U4UAD46XpgH2rzDkPD8whhsRd4pPQEdAHZsFffUpR
+RWA_MERCHANT_PC_COMPONENTES_PUBKEY=8KpwB7nyyRChFGmzdXCs98DEdg75BqzHXtH6PpaLejEZ
+
+# Ítem mint SPL legacy por comercio (orden: 1 IKEA → 2 Amazon → 3 Leroy Merlin → 4 MGI → 5 PC COMPONENTES)
+# Token clásico (Tokenkeg…), 9 decimales; 1 token (1e9 unidades mín.) en el ATA del comercio; mint authority = RWA_OWNER_PUBKEY
+RWA_MERCHANT_IKEA_ITEM_MINT_SPL_LEGACY=DauZkoZFtgpPXxUQkrxvat6yjXxGaSvrW1eWnMijHN7B
+RWA_MERCHANT_AMAZON_ITEM_MINT_SPL_LEGACY=6neRY3CmXrNM54t3XxW1EaaJii4AcsQ48qvFyTnzRJNw
+RWA_MERCHANT_LEROY_MERLIN_ITEM_MINT_SPL_LEGACY=Dsm69897TvAdK9guwRZ4U4qCfCE3dN3Mvo6ZbhacKPmd
+RWA_MERCHANT_MGI_ITEM_MINT_SPL_LEGACY=2iQDn1bh6fmUUWyzGX9H8taiXTwhoog5NBEcZsiy5PKj
+RWA_MERCHANT_PC_COMPONENTES_ITEM_MINT_SPL_LEGACY=91kjdh6NUFF8TZGYSwccyUD7daxh2AeZTGc9vzGjQgZh
+
+# Ítem mint Token-2022 por comercio (orden: 1 IKEA → 2 Amazon → 3 Leroy Merlin → 4 MGI → 5 PC COMPONENTES)
+# Programa TokenzQd…; 9 decimales; 1 token (1e9 u.m.) en el ATA del comercio; mint authority = RWA_OWNER_PUBKEY
+RWA_MERCHANT_IKEA_ITEM_MINT_TOKEN_2022=E97HmqhyniJmBoF8FpWHJzT51KJrKro51veHykpkS1Eh
+RWA_MERCHANT_AMAZON_ITEM_MINT_TOKEN_2022=GphaaFsjazBHFoS22KtC1SG4Y1rsMNkJfkzaY8LEbp5i
+RWA_MERCHANT_LEROY_MERLIN_ITEM_MINT_TOKEN_2022=BeGeRxMEJCmqenFPVTBNG7QtCuN9P8JsoWjmKnyvn17V
+RWA_MERCHANT_MGI_ITEM_MINT_TOKEN_2022=6yrtJEf1xv7MRi2BF9bdrf9CaeFB469LMu4HbFNHh5ZL
+RWA_MERCHANT_PC_COMPONENTES_ITEM_MINT_TOKEN_2022=GvQMshrSvH1T5GNgrDd4ZSJUHgzzJXAb3jNyGyggACyP
+RWA_MERCHANT_ITEM_MINT_DECIMALS=9
+
+
+# -----------------------------------------------------------------------------
+# 6. Mints de prueba (cuentas mint SPL en devnet)
+# -----------------------------------------------------------------------------
+MINT=Edsve1Zq6hjRCBRTd8vNnCPC6FbfoSWu4z6kMRzmUbA2
+RWA_TEST_MINT_SPL_LEGACY=Edsve1Zq6hjRCBRTd8vNnCPC6FbfoSWu4z6kMRzmUbA2
+
+MINT_2022=pEka7ugTZMXaHzyPM3gLMKzBqYRLYvTyJcaVNGnAYFH
+RWA_TEST_MINT_TOKEN_2022=pEka7ugTZMXaHzyPM3gLMKzBqYRLYvTyJcaVNGnAYFH
+
+# -----------------------------------------------------------------------------
+# 7. Última compra v0 / digest (merso_authorization) — rellenar tras tx exitosa
+# -----------------------------------------------------------------------------
+# RWA_AUTHORIZATION_LAST_USED_DIGEST_PDA=
+# RWA_AUTHORIZATION_LAST_DIGEST_HEX=
+# RWA_AUTHORIZATION_LAST_PURCHASE_V0_TX=
+# RWA_AUTHORIZATION_LAST_V0_CUSTOMER=
+# RWA_AUTHORIZATION_LAST_V0_USER=
+# RWA_AUTHORIZATION_LAST_V0_ITEM_ID=
+# RWA_AUTHORIZATION_LAST_V0_ITEM_MINT=
+# RWA_AUTHORIZATION_LAST_V0_ITEM_PRICE=
+# RWA_AUTHORIZATION_LAST_V0_NONCE=
+
+# -----------------------------------------------------------------------------
+# 8. Notas
+# -----------------------------------------------------------------------------
+# spl-token / CLI: solana ... -u "$ANCHOR_PROVIDER_URL" (o copia la URL de HELIUS_RPC_URL)
+
+
+# ============================================================================
+# CONFIGURACIÓN DE LA API REST
+# ============================================================================
+
+# Base de Datos PostgreSQL - AWS RDS
+DATABASE_URL=postgres://uirlrgbhinnfv:p91f5a83c1d10dcd88157a8961d640056a4625df2748550784852c296b75cfc9f@c4mf833jfd7vec.cluster-czz5s0kz4scl.eu-west-1.rds.amazonaws.com:5432/d3jel0f7h07hk4
+
+API_URL=http://localhost:3001
+BACKEND_URL=http://localhost:3001
+#HEROKU
+#API_URL=https://protocol-solana-backend-dev-e98854346bd6.herokuapp.com
+#BACKEND_URL=https://protocol-solana-backend-dev-e98854346bd6.herokuapp.com
+
+#CREENCIALES PARA PRUEBAS
+
+JWT_Secret= test_jwt_secret_1766586456440
+
+# JWT
+JWT_MERSO_SECRET=63c5240074d46494336bc0db571d9b40f01058ae8fe0b806e1853663e8664adc00c6f1cb9daf8847bde022c91614b794d7795d507e83a47e2bc5c7015c48a30e
+JWT_EXPIRES_IN=12h
+
+#Auth_token:
+API_TOKEN=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXBlIjoiY29tcGFueSIsImNvbXBhbnlfaWQiOiJkMTA4NTQyZS0xY2I4LTQwM2EtYTQ3OS04ZDcxMDkyODM4OWIiLCJleHBpcmVzX2F0IjoiMjAyNi0wNC0xNVQyMToyNDowMi4wMDBaIiwiaWF0IjoxNzc2MjQ1MDQyLCJleHAiOjE3NzYyODgyNDJ9.SGMLvEH6s-ehwOpOCLG0YtLR31SX47wKQ_t6M0SeOos
+
+# User Configuration
+USER_EMAIL=test@example.com
+TOKEN_ID=1
+TOKEN_PRICE=1000000000
+
+
+# QuickNode Configuration
+#QUICKNODE_RPC_URL=https://yolo-sparkling-friday.solana-devnet.quiknode.pro/3441f2249a52ad2a6436a2ae7d8d727bbbeadcf9/
+#QUICKNODE_API_KEY=QN_52056d9d4773461795cf739d302e90d6
+#QUICKNODE_WEBHOOK_SECRET=qnsec_ZGYyYTA3YjMtNzc5Ni00OTQwLWJjNDktOTljZWVmMWQxYjNl
+
+
+# Habilitar QuickNode (deshabilitar RPC estándar)
+#USE_QUICKNODE=true
+
+# Webhook endpoint para QuickNode
+#QUICKNODE_WEBHOOK_ENABLED=true
+#QUICKNODE_WEBHOOK_PATH=/webhook/quicknode-payment-events
+# QuickNode: Intervalo de polling (60000ms si webhooks habilitados, 10000ms si no)
+
+# ============================================
+# HELIUS (devnet) — URL RPC en sección 1: HELIUS_RPC_URL (+ SOLANA_RPC_URL / ANCHOR_PROVIDER_URL)
+# scripts/client/common-rwa.ts también acepta HELIUS_DEVNET_RPC_URL si lo necesitas como alias:
+# HELIUS_DEVNET_RPC_URL=<misma URL que HELIUS_RPC_URL>
+# ============================================
+USE_HELIUS=true
+
+# Habilitar eventos (recomendado: true)
+ENABLE_BLOCKCHAIN_EVENTS=true
+
+# Workers como fallback (recomendado: true)
+ENABLE_PURCHASE_MONITOR=true
+ENABLE_PAYMENT_MONITOR=true
+
+# Intervalos de fallback (60 segundos)
+PURCHASE_MONITOR_INTERVAL_MS=60000
+PAYMENT_MONITOR_INTERVAL_MS=60000
+
+#Test Extress
+STRESS_TOTAL_PURCHASES=5    #numero total de compras en la prueba
+STRESS_CONCURRENCY=5         # nº de workers concurrentes
+STRESS_START_TOKEN_ID=1121   
+# >>> BEGIN_PRECONFIG_RWA_PURCHASE_E2E (no editar a mano; npm run rwa:preconfig-purchase-e2e)
+# actualizado: 2026-04-13T12:13:36.394Z
+
+# --- Comprador primario (§10.3): auth on-chain = firma; sin JWT de usuario ---
+TEST_USER_ADDRESS=9c3RRRo14wsG8JUx4PxYLG5UpptJhqdq6uYQYJXNdLRk
+USER_KEYPAIR_PATH=wallets/devnet/test-user-keypair.json
+
+# --- Precio ítem alineado con fund-bnpl del script (u.m., 9 dec) ---
+TEST_ITEM_PRICE=1000000000
+
+# --- Red BD (companies.default_network_id) ---
+DEFAULT_NETWORK_ID=1
+
+# --- ALT compra BNPL v0 (también en api/.env para el servidor) ---
+BNPL_PURCHASE_ALT_ADDRESS=F4DEmobziKzNdw68RexZRKh9HQ1J7Pakf6Ha4CGFWPQB
+
+# --- Compañías preconfig (§10.1 POST /auth: company_id + api_key) ---
+# Valores por defecto para pruebas rápidas (Alpha = PNPL + default legacy):
+TEST_COMPANY_ID=122630b1-a39c-4292-8fe4-54c0f18d98ff
+TEST_API_KEY=17c30966958c229f32fb8589
+
+# --- Detalle por comercio (pubkeys y mints; api keys solo devnet) ---
+# --- Compradores extra (mismo comercio: TOKEN_ADDRESS legacy vs Token-2022; cambia USER_KEYPAIR_PATH) ---
+RWA_PRECONFIG_BUYER_EXTRA_1_KEYPAIR_PATH=wallets/devnet/test-user-3.json
+RWA_PRECONFIG_BUYER_EXTRA_1_PUBKEY=EKPCFqS3cnKVrKhswqLnb2JGYVykPMJA8oispxaugZVj
+RWA_PRECONFIG_BUYER_EXTRA_2_KEYPAIR_PATH=wallets/devnet/test-user-4.json
+RWA_PRECONFIG_BUYER_EXTRA_2_PUBKEY=6fkfks2r84bh1a2SiUqTeQdBsQ8WQS9oSTxHhsTBaXrK
+
+# Preconfig RWA Alpha (ALPHA) payment=PNPL defaultToken=legacy
+RWA_PRECONFIG_ALPHA_MERCHANT_PUBKEY=H4zWvh5BdVRcWKabFzmqcpnmnCQtwQYE2ECdVxsoCKFh
+RWA_PRECONFIG_ALPHA_KEYPAIR_PATH=wallets/devnet/test-customer-keypair.json
+RWA_PRECONFIG_ALPHA_LEGACY_MINT=F1eGdJHhCFy2LzbcYz4QwKkS8mNSj8KWp3tPA6kcfwCP
+RWA_PRECONFIG_ALPHA_TOKEN2022_MINT=ESDJRoFaVagFiBSwV5tzNdCjJR4kwkykCiuEHzuySgoi
+RWA_PRECONFIG_ALPHA_COMPANY_ID=122630b1-a39c-4292-8fe4-54c0f18d98ff
+RWA_PRECONFIG_ALPHA_API_KEY=17c30966958c229f32fb8589
+
+# Preconfig RWA Beta (BETA) payment=UPFRONT defaultToken=legacy
+RWA_PRECONFIG_BETA_MERCHANT_PUBKEY=5QcmDJAETt3DqQEiL4Rmdnphg5AEX4kMQJjszPxVUAdA
+RWA_PRECONFIG_BETA_KEYPAIR_PATH=wallets/devnet/test-user-1.json
+RWA_PRECONFIG_BETA_LEGACY_MINT=5zSqAR6sGCX8oPdXiqeny1Zg1gWZLSsfY6AZieFeFr2b
+RWA_PRECONFIG_BETA_TOKEN2022_MINT=HHxUmuUMwDummVnJocyJhy7xp4GBedtaah5XjUvvj845
+RWA_PRECONFIG_BETA_COMPANY_ID=d108542e-1cb8-403a-a479-8d710928389b
+RWA_PRECONFIG_BETA_API_KEY=edd096636dd37207a3c1d0d2
+
+# Preconfig RWA Gamma (GAMMA) payment=PNPL defaultToken=token2022
+RWA_PRECONFIG_GAMMA_MERCHANT_PUBKEY=AUSnQrqvHTxBPeX1exMgrYiXCaa6Q96DGugrqBDVtXvG
+RWA_PRECONFIG_GAMMA_KEYPAIR_PATH=wallets/devnet/test-user-2.json
+RWA_PRECONFIG_GAMMA_LEGACY_MINT=4UXj5YQkmCfFcTevhLRMTBh6dpCg4zAM6KS6U3Fvsb4z
+RWA_PRECONFIG_GAMMA_TOKEN2022_MINT=D1UmeWextwbjP8XEZG999ssPs1enQHKxoqR9Z4YhBZK6
+RWA_PRECONFIG_GAMMA_COMPANY_ID=49a3b6a8-f01a-42ed-90d8-c8367462caea
+RWA_PRECONFIG_GAMMA_API_KEY=29b75809713a46d57bb3c49a
+
+# Preconfig RWA Delta (DELTA) payment=PNPL defaultToken=legacy
+RWA_PRECONFIG_DELTA_MERCHANT_PUBKEY=8H996hfouinLqQt4WhRGQK4AAoacZ7LoBaHdHtqofeFA
+RWA_PRECONFIG_DELTA_KEYPAIR_PATH=wallets/devnet/test-customer-2-keypair.json
+RWA_PRECONFIG_DELTA_LEGACY_MINT=9oozVukCXRxESuUrPkQH9gHcj19SgBaPWwhHDzvuf7sB
+RWA_PRECONFIG_DELTA_TOKEN2022_MINT=7d8uBi92ZQAjAc7SmHU9PEHp515tANmRKWdacgpWrYR7
+RWA_PRECONFIG_DELTA_COMPANY_ID=3e809ede-7f42-459f-abfc-8d6a978b735e
+RWA_PRECONFIG_DELTA_API_KEY=370e3c98153f7c56481f43ae
+
+# Para Beta/Gamma: export TEST_COMPANY_ID=$RWA_PRECONFIG_BETA_COMPANY_ID (etc.) antes de client:rwa:token
+# Siguiente: npm run api:dev → npm run client:rwa:token → npm run client:rwa:stress
+# <<< END_PRECONFIG_RWA_PURCHASE_E2E
+
+# Webhooks Web2 reserva itemID comercio
+MERCHANT_WEBHOOK_W2_ENABLED=true
+MERCHANT_RESERVATION_SWEEP_INTERVAL_MS=45000
+MERCHANT_RESERVATION_TTL_MS=120000
+MERCHANT_WEBHOOK_REQUEST_TIMEOUT_MS=10000
