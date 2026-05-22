@@ -1,6 +1,19 @@
-# Squads (devnet)
+# Squads
 
-Scripts tomados del repo **bnpl_protocol_solana** (`scripts/squads/`), alineados con el flujo RWA: multisig en **devnet** como candidato a `RolesState.owner` en `merso_master_rwa` (`SQUADS_VAULT_PDA`).
+Scripts tomados del repo **bnpl_protocol_solana** (`scripts/squads/`), alineados con el flujo RWA: el **vault** Squads como candidato a `RolesState.owner` en `merso_master_rwa` (`SQUADS_VAULT_PDA`).
+
+## Mainnet Merso RWA (cuentas actuales)
+
+| Cuenta | Dirección |
+|--------|-----------|
+| Multisig | `8bmbMGbsN7P5oS2JNyTuCjadkejBL7yr9tdcce6J6Ejo` |
+| Vault | `7bC79Gvr43LRA51ZknXVgw4cJqXxzUmiTFTUqbcTw3bo` |
+
+Miembros: David `FmCNw8bVjmgccnR995R5gkrQ4iukqj6HqRrkHYPw6SKo` · Carlos `DsjMyXWTv7STHb5MmBgf6k2vwQpA3RCygdSYjjp3ZRAX` · Fran `2f2NFzr3D3THwrcdCs5MGFM6jfxiivWyahViCtxz2SE3`
+
+Detalle en `docs/GUIA_DESPLIEGUE_CONTRATOS_MAINNET.md` y `docs/GUIA_PASO_A_PASO_DEVNET_MAINNET.md` §3.
+
+## Devnet (scripts locales)
 
 ## Requisitos
 

@@ -14,6 +14,8 @@ wallets/
 scripts/squads/.create-key-devnet.json
 .env
 .env-localnet
+.env mainent
+.env devnet
 .env.rwa.pdas.snippet
 output/
 scripts/state/preconfig-rwa-purchase.json

@@ -52,9 +52,16 @@ SELECT
     updated_at
 FROM upfront_purchases;
 
+-- 001_initial_schema crea `accounts.upfront_purchase_id` → FK antes de esta migración
+ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_upfront_purchase_id_fkey;
+
 DROP TABLE upfront_purchases;
 
 ALTER TABLE upfront_purchases__reorder RENAME TO upfront_purchases;
+
+ALTER TABLE accounts
+    ADD CONSTRAINT accounts_upfront_purchase_id_fkey
+    FOREIGN KEY (upfront_purchase_id) REFERENCES upfront_purchases (id) ON DELETE CASCADE;
 
 CREATE INDEX IF NOT EXISTS idx_upfront_purchases_status ON upfront_purchases (status);
 CREATE INDEX IF NOT EXISTS idx_upfront_purchases_customer_wallet ON upfront_purchases (customer_wallet);

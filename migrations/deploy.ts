@@ -18,6 +18,8 @@
  * Los flags se reenvían a cada script individual (misma semántica que en `migrations/test/deploy-*.ts`).
  *
  * Variables: `ANCHOR_PROVIDER_URL`, `ANCHOR_WALLET`, `.env` (vía `loadEnvFileOptional`), etc., como en cada deploy.
+ *
+ * Guía mainnet (init, PDAs, post-deploy): docs/GUIA_DESPLIEGUE_CONTRATOS_MAINNET.md
  */
 
 import { execFileSync } from "child_process";
