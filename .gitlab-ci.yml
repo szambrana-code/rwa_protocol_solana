@@ -1,0 +1,61 @@
+# You can override the included template(s) by including variable overrides
+# SAST customization: https://docs.gitlab.com/ee/user/application_security/sast/#customizing-the-sast-settings
+# Secret Detection customization: https://docs.gitlab.com/user/application_security/secret_detection/pipeline/configure
+# Dependency Scanning customization: https://docs.gitlab.com/ee/user/application_security/dependency_scanning/#customizing-the-dependency-scanning-settings
+# Container Scanning customization: https://docs.gitlab.com/ee/user/application_security/container_scanning/#customizing-the-container-scanning-settings
+# Note that environment variables can be set in several places
+# See https://docs.gitlab.com/ee/ci/variables/#cicd-variable-precedence
+stages:
+  - deploy
+
+  # Comprueba que GitLab inyectó las variables (evita push a git.heroku.com/.git)
+.heroku_deploy_env:
+  before_script:
+    - |
+      if [ -z "${HEROKU_API_KEY:-}" ]; then
+        echo "ERROR: HEROKU_API_KEY vacía o no definida."
+        exit 1
+      fi
+
+
+
+deploy_test:
+  stage: deploy
+  except:
+    - main
+  script:
+    - echo "Deploying to Heroku DEV..."
+    - 'echo "API Key length: ${#HEROKU_API_KEY}"'
+    - curl https://cli-assets.heroku.com/install.sh | sh
+    - echo "Connecting to Heroku..."
+    - git fetch --all --unshallow || git fetch --all
+    - git remote remove heroku || true
+    - git remote add heroku https://heroku:$HEROKU_API_KEY@git.heroku.com/merso-rwa-sol-backend-dev.git
+    - git push heroku HEAD:refs/heads/main --force
+
+deploy_dev:
+  stage: deploy
+  only:
+    - main
+  script:
+    - echo "Deploying to Heroku STAGING..."
+    - curl https://cli-assets.heroku.com/install.sh | sh
+    - echo "Connecting to Heroku..."
+    - git fetch --all --unshallow || git fetch --all
+    - git remote remove heroku || true
+    - git remote add heroku https://heroku:$HEROKU_API_KEY@git.heroku.com/merso-rwa-sol-backend-staging.git
+    - git push heroku HEAD:refs/heads/main --force
+
+deploy_prod:
+  stage: deploy
+  only:
+    - main
+  when: manual
+  script:
+    - echo "Deploying to Heroku PROD..."
+    - curl https://cli-assets.heroku.com/install.sh | sh
+    - echo "Connecting to Heroku..."
+    - git fetch --all --unshallow || git fetch --all
+    - git remote remove heroku || true
+    - git remote add heroku https://heroku:$HEROKU_API_KEY@git.heroku.com/merso-rwa-sol-backend-pro.git
+    - git push heroku HEAD:refs/heads/main --force

@@ -1,0 +1,17 @@
+# Toolchain de HOST (rust-analyzer, `cargo check` en la raíz, etc.).
+#
+# IMPORTANTE: `anchor build` NO usa solo este archivo. Invoca `cargo-build-sbf` de
+# Solana/Agave (~/.local/share/solana/...), con su propio Cargo. Si ves:
+#   Cargo (1.84.0) ... feature `edition2024` is required
+# al construir programas, tu platform-tools es viejo (p. ej. v1.51 + rustc 1.84.1).
+#
+# Solución: actualizar el CLI de Anza hasta que `cargo-build-sbf --version` muestre
+# rustc (y el Cargo interno) >= 1.85, p. ej. Agave 3.1.8+.
+#   https://docs.anza.xyz/cli/install
+#   sh -c "$(curl -sSfL https://release.anza.xyz/stable/install)"
+# o una versión concreta: https://release.anza.xyz/v3.1.8/install
+#
+# Dependencias transitivas (blake3 → constant_time_eq 0.4.2) exigen manifiestos edition 2024.
+[toolchain]
+channel = "1.85.0"
+profile = "default"

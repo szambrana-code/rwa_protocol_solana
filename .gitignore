@@ -1,0 +1,25 @@
+.anchor
+.DS_Store
+target
+**/*.rs.bk
+node_modules
+test-ledger
+.yarn
+docs/
+contracts/
+programas/
+github/
+wallets/
+.wallets/
+scripts/squads/.create-key-devnet.json
+.env
+.env-localnet
+.env mainent
+.env devnet
+.env.rwa.pdas.snippet
+output/
+scripts/state/preconfig-rwa-purchase.json
+solscan-idls-mainnet/
+api/heroku-config-mainnet.env
+api/heroku-config-mainnet.txt
+api/heroku-config-set-mainnet.sh

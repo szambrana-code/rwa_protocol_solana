@@ -1,0 +1,19 @@
+# Postgres opcional para desarrollo local (fase 0+).
+# Puerto 5433 en el host para evitar conflicto con otro PostgreSQL en 5432.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: rwa-api-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: rwa
+      POSTGRES_PASSWORD: rwa
+      POSTGRES_DB: rwa_api
+    ports:
+      - "5433:5432"
+    volumes:
+      - rwa_api_pgdata:/var/lib/postgresql/data
+
+volumes:
+  rwa_api_pgdata:

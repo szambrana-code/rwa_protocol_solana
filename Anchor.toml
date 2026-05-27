@@ -1,0 +1,32 @@
+[toolchain]
+package_manager = "yarn"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+merso_authorization_rwa = "4Pce7HVoMp6bnaN3HRuqZxRcRyDPRQDPBbiTvMJRMa27"
+merso_bnpl_rwa = "2HuQzZfPGK2fqkTyiMcVk9oxHXr1PCYBQnRBnq6nJqAh"
+merso_limits_rwa = "Cn2ihv4aLWDwKX9Z1R3FzJj5Vh2oJx4RWLzo5PeUgxgw"
+merso_master_rwa = "Hy8twh1kPC1VG8zZpEh3qA8hSnAR2hajGkeWXRuF4xdH"
+merso_pool_rwa = "AWs9QDRPWWHXnCDNHjoZFuqudS8f7TN6tyDcNoJ2CZEc"
+merso_upfront_rwa = "FVad2nFv7uuurZ9scbapFxqweaRELgXrDXMDNWQrcRVm"
+
+[programs.mainnet]
+merso_authorization_rwa = "4Pce7HVoMp6bnaN3HRuqZxRcRyDPRQDPBbiTvMJRMa27"
+merso_bnpl_rwa = "2HuQzZfPGK2fqkTyiMcVk9oxHXr1PCYBQnRBnq6nJqAh"
+merso_limits_rwa = "Cn2ihv4aLWDwKX9Z1R3FzJj5Vh2oJx4RWLzo5PeUgxgw"
+merso_master_rwa = "Hy8twh1kPC1VG8zZpEh3qA8hSnAR2hajGkeWXRuF4xdH"
+merso_pool_rwa = "AWs9QDRPWWHXnCDNHjoZFuqudS8f7TN6tyDcNoJ2CZEc"
+merso_upfront_rwa = "FVad2nFv7uuurZ9scbapFxqweaRELgXrDXMDNWQrcRVm"
+
+[registry]
+url = "https://api.apr.dev"
+
+[provider]
+cluster = "mainnet"
+wallet = "wallets/mainnet/roles/owner.json"
+
+[scripts]
+test = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/**/*.ts\""

@@ -1,0 +1,30 @@
+[package]
+name = "merso_upfront_rwa"
+version = "0.1.0"
+description = "Upfront RWA — pago al contado con fee Merso (paridad MersoUpfrontRWA.sol)"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "merso_upfront_rwa"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+
+[dependencies]
+anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
+anchor-spl = { version = "0.32.1", features = ["associated_token", "token", "token_2022"] }
+merso_common = { path = "../../common" }
+merso_pool_rwa = { path = "../merso_pool_rwa", features = ["cpi"] }
+solana-security-txt = { workspace = true }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

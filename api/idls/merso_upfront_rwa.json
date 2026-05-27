@@ -1,0 +1,1481 @@
+{
+  "address": "FVad2nFv7uuurZ9scbapFxqweaRELgXrDXMDNWQrcRVm",
+  "metadata": {
+    "name": "merso_upfront_rwa",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Upfront RWA — pago al contado con fee Merso (paridad MersoUpfrontRWA.sol)"
+  },
+  "instructions": [
+    {
+      "name": "add_new_customer",
+      "discriminator": [
+        234,
+        80,
+        242,
+        86,
+        49,
+        41,
+        149,
+        196
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "merso_master_program"
+        },
+        {
+          "name": "master_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "roles_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "upfront_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  112,
+                  102,
+                  114,
+                  111,
+                  110,
+                  116,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "customer",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  112,
+                  102,
+                  114,
+                  111,
+                  110,
+                  116,
+                  95,
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "fee_bps_1000",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "buy_item_from",
+      "docs": [
+        "Misma tx debe incluir `verify_authorization` y esta instrucción (anti-replay vía `used_digest`)."
+      ],
+      "discriminator": [
+        42,
+        183,
+        201,
+        75,
+        154,
+        58,
+        93,
+        64
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "merso_master_program"
+        },
+        {
+          "name": "master_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "roles_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "upfront_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  112,
+                  102,
+                  114,
+                  111,
+                  110,
+                  116,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "customer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  112,
+                  102,
+                  114,
+                  111,
+                  110,
+                  116,
+                  95,
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "item_mint",
+          "writable": true
+        },
+        {
+          "name": "used_digest"
+        },
+        {
+          "name": "user_token_account",
+          "writable": true
+        },
+        {
+          "name": "customer_token_account",
+          "writable": true
+        },
+        {
+          "name": "pool_program"
+        },
+        {
+          "name": "pool_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "pool_program"
+            }
+          }
+        },
+        {
+          "name": "pool_token_account",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "token_program",
+          "docs": [
+            "Anchor 3008 (`InvalidProgramId`) en algunas combinaciones runtime/Anchor aunque la clave sea correcta.",
+            "La lógica permitida está en `require_allowed_token_program` + `require_mint_and_token_accounts_program`."
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "item_id",
+          "type": "u64"
+        },
+        {
+          "name": "item_price",
+          "type": "u64"
+        },
+        {
+          "name": "user_address",
+          "type": "pubkey"
+        },
+        {
+          "name": "item_token",
+          "type": "pubkey"
+        },
+        {
+          "name": "nonce",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "get_authorization_program",
+      "discriminator": [
+        182,
+        153,
+        13,
+        52,
+        3,
+        109,
+        173,
+        119
+      ],
+      "accounts": [],
+      "args": []
+    },
+    {
+      "name": "get_customer_fee",
+      "discriminator": [
+        230,
+        31,
+        247,
+        161,
+        76,
+        18,
+        218,
+        36
+      ],
+      "accounts": [
+        {
+          "name": "customer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  112,
+                  102,
+                  114,
+                  111,
+                  110,
+                  116,
+                  95,
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "get_customer_payout_wallet",
+      "discriminator": [
+        98,
+        39,
+        148,
+        230,
+        165,
+        33,
+        14,
+        37
+      ],
+      "accounts": [
+        {
+          "name": "customer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  112,
+                  102,
+                  114,
+                  111,
+                  110,
+                  116,
+                  95,
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "get_merso_treasury",
+      "discriminator": [
+        202,
+        168,
+        227,
+        236,
+        104,
+        239,
+        50,
+        220
+      ],
+      "accounts": [
+        {
+          "name": "upfront_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  112,
+                  102,
+                  114,
+                  111,
+                  110,
+                  116,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize",
+      "discriminator": [
+        175,
+        175,
+        109,
+        31,
+        13,
+        152,
+        155,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "upfront_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  112,
+                  102,
+                  114,
+                  111,
+                  110,
+                  116,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "merso_treasury",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "modify_customer_fee",
+      "discriminator": [
+        105,
+        182,
+        242,
+        124,
+        196,
+        190,
+        245,
+        236
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "merso_master_program"
+        },
+        {
+          "name": "master_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "roles_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "upfront_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  112,
+                  102,
+                  114,
+                  111,
+                  110,
+                  116,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "customer",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  112,
+                  102,
+                  114,
+                  111,
+                  110,
+                  116,
+                  95,
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "fee_bps_1000",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "modify_customer_payout_wallet",
+      "discriminator": [
+        132,
+        17,
+        50,
+        168,
+        172,
+        106,
+        169,
+        138
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "merso_master_program"
+        },
+        {
+          "name": "master_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "roles_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "upfront_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  112,
+                  102,
+                  114,
+                  111,
+                  110,
+                  116,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "customer",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  112,
+                  102,
+                  114,
+                  111,
+                  110,
+                  116,
+                  95,
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  109,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "customer_wallet"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "customer_wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "new_payout_wallet",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "set_pause",
+      "discriminator": [
+        63,
+        32,
+        154,
+        2,
+        56,
+        103,
+        79,
+        45
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "merso_master_program"
+        },
+        {
+          "name": "master_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "roles_state",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  108,
+                  101,
+                  115,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "merso_master_program"
+            }
+          }
+        },
+        {
+          "name": "upfront_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  112,
+                  102,
+                  114,
+                  111,
+                  110,
+                  116,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  101
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "stopped",
+          "type": "bool"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "PoolState",
+      "discriminator": [
+        247,
+        237,
+        227,
+        245,
+        215,
+        195,
+        222,
+        70
+      ]
+    },
+    {
+      "name": "UpfrontCustomer",
+      "discriminator": [
+        64,
+        135,
+        31,
+        11,
+        182,
+        231,
+        253,
+        128
+      ]
+    },
+    {
+      "name": "UpfrontState",
+      "discriminator": [
+        82,
+        53,
+        130,
+        182,
+        177,
+        21,
+        156,
+        28
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "AuthorizationProgramRead",
+      "discriminator": [
+        176,
+        41,
+        28,
+        33,
+        88,
+        162,
+        127,
+        121
+      ]
+    },
+    {
+      "name": "CustomerFeeRead",
+      "discriminator": [
+        11,
+        242,
+        247,
+        215,
+        196,
+        186,
+        32,
+        83
+      ]
+    },
+    {
+      "name": "CustomerFeeUpdated",
+      "discriminator": [
+        51,
+        78,
+        43,
+        61,
+        211,
+        200,
+        72,
+        234
+      ]
+    },
+    {
+      "name": "CustomerPayoutWalletRead",
+      "discriminator": [
+        92,
+        8,
+        187,
+        106,
+        160,
+        128,
+        149,
+        252
+      ]
+    },
+    {
+      "name": "CustomerPayoutWalletUpdated",
+      "discriminator": [
+        64,
+        95,
+        153,
+        18,
+        117,
+        98,
+        143,
+        156
+      ]
+    },
+    {
+      "name": "ItemSold",
+      "discriminator": [
+        212,
+        37,
+        218,
+        206,
+        120,
+        171,
+        56,
+        230
+      ]
+    },
+    {
+      "name": "MersoTreasuryRead",
+      "discriminator": [
+        230,
+        219,
+        21,
+        52,
+        93,
+        38,
+        204,
+        92
+      ]
+    },
+    {
+      "name": "NewCustomerAdded",
+      "discriminator": [
+        198,
+        160,
+        251,
+        226,
+        67,
+        176,
+        113,
+        136
+      ]
+    },
+    {
+      "name": "UpfrontInitialized",
+      "discriminator": [
+        146,
+        73,
+        65,
+        176,
+        240,
+        202,
+        86,
+        53
+      ]
+    },
+    {
+      "name": "UpfrontPauseSet",
+      "discriminator": [
+        204,
+        117,
+        177,
+        53,
+        137,
+        114,
+        229,
+        253
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "Unauthorized",
+      "msg": "Unauthorized"
+    },
+    {
+      "code": 6001,
+      "name": "WrongMasterProgram",
+      "msg": "Wrong master program"
+    },
+    {
+      "code": 6002,
+      "name": "WrongPoolProgram",
+      "msg": "Wrong pool program"
+    },
+    {
+      "code": 6003,
+      "name": "InvalidPoolVault",
+      "msg": "Invalid pool vault token account"
+    },
+    {
+      "code": 6004,
+      "name": "ProtocolStopped",
+      "msg": "Protocol stopped or master inactive"
+    },
+    {
+      "code": 6005,
+      "name": "TemporaryStopped",
+      "msg": "Contract temporarily stopped"
+    },
+    {
+      "code": 6006,
+      "name": "InvalidCustomerFee",
+      "msg": "Invalid customer fee (must be 10..=1000 bps)"
+    },
+    {
+      "code": 6007,
+      "name": "InvalidWallet",
+      "msg": "Invalid payout wallet"
+    },
+    {
+      "code": 6008,
+      "name": "InvalidCustomer",
+      "msg": "Invalid customer (not registered)"
+    },
+    {
+      "code": 6009,
+      "name": "ZeroAddress",
+      "msg": "Zero address"
+    },
+    {
+      "code": 6010,
+      "name": "InvalidItemPrice",
+      "msg": "Invalid item price"
+    },
+    {
+      "code": 6011,
+      "name": "InvalidUsedDigest",
+      "msg": "Used digest does not match authorization"
+    },
+    {
+      "code": 6012,
+      "name": "UserMismatch",
+      "msg": "User address does not match signer"
+    },
+    {
+      "code": 6013,
+      "name": "InvalidMint",
+      "msg": "Invalid mint"
+    },
+    {
+      "code": 6014,
+      "name": "InvalidTokenProgram",
+      "msg": "Invalid token program for mint or token accounts"
+    },
+    {
+      "code": 6015,
+      "name": "InvalidAssociatedToken",
+      "msg": "Token account is not the canonical ATA for owner and mint"
+    },
+    {
+      "code": 6016,
+      "name": "TransferFailed",
+      "msg": "Token transfer failed"
+    }
+  ],
+  "types": [
+    {
+      "name": "AuthorizationProgramRead",
+      "docs": [
+        "Paridad `getAuthorizationAddress` (ID del programa de autorización RWA)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authorization_program",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CustomerFeeRead",
+      "docs": [
+        "Paridad `getCustomerFee` (lectura de `customers[c].fee`)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_bps_1000",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CustomerFeeUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_bps_1000",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CustomerPayoutWalletRead",
+      "docs": [
+        "Paridad `getCustomerWallet` (lectura de `customers[c].wallet` → `payout_wallet`)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "payout_wallet",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CustomerPayoutWalletUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "new_payout_wallet",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ItemSold",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "item_id",
+            "type": "u64"
+          },
+          {
+            "name": "user_address",
+            "type": "pubkey"
+          },
+          {
+            "name": "item_price",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MersoTreasuryRead",
+      "docs": [
+        "Paridad `getMersoWallet` (tesorería Merso en `UpfrontState`)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "merso_treasury",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NewCustomerAdded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_bps_1000",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PoolState",
+      "docs": [
+        "Cuenta raíz del pool: autoridad de los vaults SPL (ATA del PDA `pool_state`).",
+        "En Solidity el contrato es `address(this)`; aquí el PDA cumple ese rol."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "UpfrontCustomer",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "customer_key",
+            "docs": [
+              "Clave estable del registro (clave del `mapping` en Solidity)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "payout_wallet",
+            "docs": [
+              "Cartera que recibe `itemPrice - fee` (modificable)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_bps_1000",
+            "type": "u16"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "UpfrontInitialized",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "merso_treasury",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "UpfrontPauseSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "stopped",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "UpfrontState",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "merso_treasury",
+            "docs": [
+              "Recibe la parte de fee Merso (`MERSO_WALLET` en Solidity)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "is_stopped",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    }
+  ]
+}
